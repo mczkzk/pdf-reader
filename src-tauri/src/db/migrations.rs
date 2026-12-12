@@ -7,7 +7,10 @@ use crate::error::{AppError, AppResult};
 /// Ordered list of schema changes. The position in this list (starting at 1)
 /// is the schema version, stored in SQLite's `user_version`.
 /// Never edit or reorder a shipped entry: add a new file instead.
-const MIGRATIONS: &[&str] = &[include_str!("../../migrations/0001_init.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../../migrations/0001_init.sql"),
+    include_str!("../../migrations/0002_zoom_fit.sql"),
+];
 
 pub fn latest_version() -> i64 {
     MIGRATIONS.len() as i64
@@ -103,6 +106,36 @@ mod tests {
         run(&mut conn, &path).unwrap();
 
         assert_eq!(current_version(&conn).unwrap(), latest_version());
+    }
+
+    #[test]
+    fn upgrading_keeps_saved_rows_and_writes_a_backup() {
+        let path = temp_db_path("upgrade");
+        let backup = path.with_extension("v1.bak.db");
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(&backup);
+        let mut conn = Connection::open(&path).unwrap();
+        // A database as the first release left it, with one book being read.
+        conn.execute_batch(MIGRATIONS[0]).unwrap();
+        conn.pragma_update(None, "user_version", 1).unwrap();
+        conn.execute_batch(
+            "INSERT INTO documents (id, file_path, title, page_count) VALUES (1, '/books/a.pdf', 'a', 10);
+             INSERT INTO reading_progress (document_id, current_page, zoom_level) VALUES (1, 7, 1.5);",
+        )
+        .unwrap();
+
+        run(&mut conn, &path).unwrap();
+
+        assert_eq!(current_version(&conn).unwrap(), latest_version());
+        let (page, zoom, fit): (i64, f64, Option<String>) = conn
+            .query_row(
+                "SELECT current_page, zoom_level, zoom_fit FROM reading_progress WHERE document_id = 1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!((page, zoom, fit), (7, 1.5, None));
+        assert!(backup.is_file());
     }
 
     #[test]

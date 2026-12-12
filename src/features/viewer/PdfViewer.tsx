@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
 
 import { readDocumentFile, updateDocumentMetadata, type DocumentEntry } from "@/lib/api/documents";
+import { getReadingProgress, type ReadingPosition } from "@/lib/api/readingProgress";
 import { loadOutline, type OutlineItem } from "@/lib/pdf/outline";
 import { loadPdf, readAuthor, type PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 
 import { ContinuousPages } from "./ContinuousPages";
 import { PAGE_PADDING_PX, pageBoxSize, pageIndexAt, pageTops } from "./layout";
 import { PdfPageCanvas } from "./PdfPageCanvas";
+import { useAutoSavePosition } from "./useAutoSavePosition";
 import { usePageSizes, type PageSize } from "./usePageSizes";
 import { ViewerToolbar, type ViewMode } from "./ViewerToolbar";
-import { renderScale, scaleToPercent, stepZoom, type Zoom } from "./zoom";
+import { renderScale, scaleToPercent, stepZoom, zoomFromSaved, zoomToSaved, type Zoom } from "./zoom";
 
 export type PdfViewerHandle = {
   goToPage: (pageNumber: number) => void;
@@ -26,7 +28,7 @@ type Props = {
 
 type LoadState =
   | { status: "loading" }
-  | { status: "ready"; pdf: PDFDocumentProxy }
+  | { status: "ready"; pdf: PDFDocumentProxy; saved: ReadingPosition | null }
   | { status: "error"; message: string };
 
 // How far down the screen (as a fraction of its height) a page must reach to count as the current
@@ -45,14 +47,18 @@ export function PdfViewer({ document, onMetadataSaved, onOutlineChange, onCurren
 
     (async () => {
       try {
-        const bytes = await readDocumentFile(id);
+        const [bytes, saved] = await Promise.all([
+          readDocumentFile(id),
+          // Losing the saved position is better than not opening the book at all.
+          getReadingProgress(id).catch(() => null),
+        ]);
         const loaded = await loadPdf(bytes);
         destroy = loaded.destroy;
         if (cancelled) {
           await loaded.destroy();
           return;
         }
-        setState({ status: "ready", pdf: loaded.pdf });
+        setState({ status: "ready", pdf: loaded.pdf, saved });
 
         void loadOutline(loaded.pdf).then(
           (outline) => !cancelled && onOutlineChange(outline),
@@ -85,26 +91,36 @@ export function PdfViewer({ document, onMetadataSaved, onOutlineChange, onCurren
     return <CenteredMessage tone="error">{state.message}</CenteredMessage>;
   }
   return (
-    <ReadyViewer ref={ref} pdf={state.pdf} title={document.title} onCurrentPageChange={onCurrentPageChange} />
+    <ReadyViewer
+      ref={ref}
+      documentId={id}
+      pdf={state.pdf}
+      saved={state.saved}
+      title={document.title}
+      onCurrentPageChange={onCurrentPageChange}
+    />
   );
 }
 
 type ReadyViewerProps = {
+  documentId: number;
   pdf: PDFDocumentProxy;
+  /** Where the reader left off, or `null` the first time the document is opened. */
+  saved: ReadingPosition | null;
   title: string;
   onCurrentPageChange: (pageNumber: number) => void;
   ref?: Ref<PdfViewerHandle>;
 };
 
-function ReadyViewer({ pdf, title, onCurrentPageChange, ref }: ReadyViewerProps) {
-  const [currentPage, setCurrentPage] = useState(1);
-  const [mode, setMode] = useState<ViewMode>("single");
-  const [zoom, setZoom] = useState<Zoom>({ kind: "fit-width" });
+function ReadyViewer({ documentId, pdf, saved, title, onCurrentPageChange, ref }: ReadyViewerProps) {
+  const pageCount = pdf.numPages;
+  const [currentPage, setCurrentPage] = useState(() => Math.min(Math.max(saved?.currentPage ?? 1, 1), pageCount));
+  const [mode, setMode] = useState<ViewMode>(saved?.displayMode ?? "single");
+  const [zoom, setZoom] = useState<Zoom>(() => (saved ? zoomFromSaved(saved) : { kind: "fit-width" }));
   // State, not a ref, so the effects below run again once the scroll area exists.
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
   const visible = useVisibleSize(scrollEl);
   const sizes = usePageSizes(pdf);
-  const pageCount = pdf.numPages;
 
   // The pages currently laid out: every page when scrolling, only the open one in single mode.
   const laidOut = useMemo(
@@ -122,6 +138,7 @@ function ReadyViewer({ pdf, title, onCurrentPageChange, ref }: ReadyViewerProps)
     return renderScale(zoom, fitTo, visible);
   }, [laidOut, visible, zoom]);
   const tops = useMemo(() => (laidOut && scale ? pageTops(laidOut, scale) : null), [laidOut, scale]);
+  const percent = scale === null ? 100 : scaleToPercent(scale);
 
   // Where the user last scrolled to. Read from here rather than from the element, because the
   // browser may already have cut the scroll position short when the content shrank.
@@ -135,11 +152,29 @@ function ReadyViewer({ pdf, title, onCurrentPageChange, ref }: ReadyViewerProps)
     [scrollEl],
   );
 
+  // Set once the saved position is on screen. Until then nothing is saved.
+  const restoredRef = useRef(false);
+  const scheduleSave = useAutoSavePosition(documentId, () => {
+    if (!restoredRef.current || !scrollEl || tops === null || laidOut === null || scale === null) return null;
+    const index = mode === "continuous" ? currentPage - 1 : 0;
+    const height = pageBoxSize(laidOut[index], scale).height;
+    const readingLine = lastScrollRef.current.top + scrollEl.clientHeight * READING_LINE;
+    return {
+      currentPage,
+      scrollPosition: Math.min(Math.max((readingLine - tops[index]) / height, 0), 1),
+      ...zoomToSaved(zoom, percent),
+      displayMode: mode,
+      progress: currentPage / pageCount,
+    };
+  });
+  useEffect(() => scheduleSave(), [currentPage, mode, zoom, scheduleSave]);
+
   useEffect(() => {
     if (!scrollEl) return;
     const el = scrollEl;
     function onScroll() {
       lastScrollRef.current = { top: el.scrollTop, left: el.scrollLeft };
+      scheduleSave();
       if (mode !== "continuous" || tops === null) return;
       // The last pages may be too short to ever reach the reading line, so scrolling to the very
       // end counts as being on the last page.
@@ -149,7 +184,7 @@ function ReadyViewer({ pdf, title, onCurrentPageChange, ref }: ReadyViewerProps)
     }
     el.addEventListener("scroll", onScroll, { passive: true });
     return () => el.removeEventListener("scroll", onScroll);
-  }, [scrollEl, mode, tops]);
+  }, [scrollEl, mode, tops, scheduleSave]);
 
   // When the scale or layout changes, keep the same spot of the same page at the top of the screen.
   const previousLayoutRef = useRef<{ scale: number; tops: number[]; laidOut: PageSize[]; mode: ViewMode } | null>(
@@ -160,8 +195,22 @@ function ReadyViewer({ pdf, title, onCurrentPageChange, ref }: ReadyViewerProps)
     const previous = previousLayoutRef.current;
     previousLayoutRef.current = { scale, tops, laidOut, mode };
 
-    if (previous === null || previous.mode !== mode) {
-      // Opening the document or switching layout: start at the top of the current page.
+    if (previous === null) {
+      // Opening the document: put the reading line back where it was on the saved page.
+      const index = mode === "continuous" ? currentPage - 1 : 0;
+      const height = pageBoxSize(laidOut[index], scale).height;
+      const top =
+        saved === null
+          ? tops[index] - PAGE_PADDING_PX
+          : tops[index] + saved.scrollPosition * height - scrollEl.clientHeight * READING_LINE;
+      scrollTo(top, 0);
+      restoredRef.current = true;
+      // Opening a book counts as reading it, even without scrolling.
+      scheduleSave();
+      return;
+    }
+    if (previous.mode !== mode) {
+      // Switching layout: start at the top of the current page.
       scrollTo(mode === "continuous" ? tops[currentPage - 1] - PAGE_PADDING_PX : 0, 0);
       return;
     }
@@ -178,7 +227,8 @@ function ReadyViewer({ pdf, title, onCurrentPageChange, ref }: ReadyViewerProps)
       centerX * (scale / previous.scale) - scrollEl.clientWidth / 2,
     );
     // currentPage is read only when the layout switches, which `mode` already covers.
-  }, [scrollEl, scale, tops, laidOut, mode, scrollTo]);
+    // `saved` is only read on the first layout.
+  }, [scrollEl, scale, tops, laidOut, mode, scrollTo, scheduleSave]);
 
   const goToPage = useCallback(
     (pageNumber: number) => {
@@ -196,8 +246,6 @@ function ReadyViewer({ pdf, title, onCurrentPageChange, ref }: ReadyViewerProps)
   const onCurrentPageChangeRef = useRef(onCurrentPageChange);
   onCurrentPageChangeRef.current = onCurrentPageChange;
   useEffect(() => onCurrentPageChangeRef.current(currentPage), [currentPage]);
-
-  const percent = scale === null ? 100 : scaleToPercent(scale);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {

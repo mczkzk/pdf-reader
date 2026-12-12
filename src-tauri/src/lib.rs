@@ -27,6 +27,8 @@ pub fn run() {
             commands::add_document,
             commands::update_document_metadata,
             commands::read_document_file,
+            commands::get_reading_progress,
+            commands::save_reading_progress,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

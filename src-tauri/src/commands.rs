@@ -7,6 +7,7 @@ use tauri::ipc::Response;
 
 use crate::db::Database;
 use crate::db::documents::{self, Document};
+use crate::db::reading_progress::{self, ReadingPosition, ReadingProgress};
 use crate::error::{AppError, AppResult};
 
 #[derive(Serialize)]
@@ -92,6 +93,26 @@ pub async fn read_document_file(db: State<'_, Database>, id: i64) -> AppResult<R
     }
     let bytes = std::fs::read(&file_path)?;
     Ok(Response::new(bytes))
+}
+
+/// `None` when the document has never been opened.
+#[tauri::command]
+pub fn get_reading_progress(
+    db: State<'_, Database>,
+    id: i64,
+) -> AppResult<Option<ReadingProgress>> {
+    let conn = db.conn()?;
+    reading_progress::get(&conn, id)
+}
+
+#[tauri::command]
+pub fn save_reading_progress(
+    db: State<'_, Database>,
+    id: i64,
+    position: ReadingPosition,
+) -> AppResult<ReadingProgress> {
+    let conn = db.conn()?;
+    reading_progress::save(&conn, id, &position)
 }
 
 /// PDF files start with "%PDF-", but some tools put a few bytes before it,

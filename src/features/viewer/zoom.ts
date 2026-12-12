@@ -1,3 +1,5 @@
+import type { ReadingPosition } from "@/lib/api/readingProgress";
+
 import { PAGE_PADDING_PX } from "./layout";
 import type { PageSize } from "./usePageSizes";
 
@@ -44,4 +46,17 @@ export function stepZoom(currentPercent: number, direction: "in" | "out"): Zoom 
       : [...STEP_PERCENTS].reverse().find((p) => p < currentPercent);
   const fallback = direction === "in" ? MAX_PERCENT : MIN_PERCENT;
   return { kind: "percent", value: next ?? fallback };
+}
+
+export function zoomFromSaved({ zoomFit, zoomLevel }: Pick<ReadingPosition, "zoomFit" | "zoomLevel">): Zoom {
+  if (zoomFit === "width") return { kind: "fit-width" };
+  if (zoomFit === "page") return { kind: "fit-page" };
+  const value = Math.round(zoomLevel * 100);
+  return { kind: "percent", value: Math.min(Math.max(value, MIN_PERCENT), MAX_PERCENT) };
+}
+
+/** `percent` is what is on screen, saved too for "fit" choices as a record of what they gave. */
+export function zoomToSaved(zoom: Zoom, percent: number): Pick<ReadingPosition, "zoomFit" | "zoomLevel"> {
+  const zoomFit = zoom.kind === "fit-width" ? "width" : zoom.kind === "fit-page" ? "page" : null;
+  return { zoomFit, zoomLevel: percent / 100 };
 }

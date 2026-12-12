@@ -1,5 +1,6 @@
 pub mod documents;
 mod migrations;
+pub mod reading_progress;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
