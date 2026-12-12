@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, File, Rows3 } from "lucide-react";
+import { ChevronLeft, ChevronRight, File, Minus, Plus, Rows3 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+
+import { MAX_PERCENT, MIN_PERCENT, PRESET_PERCENTS, stepZoom, type Zoom } from "./zoom";
 
 export type ViewMode = "single" | "continuous";
 
@@ -11,11 +13,25 @@ type Props = {
   currentPage: number;
   pageCount: number;
   mode: ViewMode;
+  zoom: Zoom;
+  /** The zoom actually on screen, also when a "fit" choice is selected. */
+  percent: number;
   onGoToPage: (pageNumber: number) => void;
   onModeChange: (mode: ViewMode) => void;
+  onZoomChange: (zoom: Zoom) => void;
 };
 
-export function ViewerToolbar({ title, currentPage, pageCount, mode, onGoToPage, onModeChange }: Props) {
+export function ViewerToolbar({
+  title,
+  currentPage,
+  pageCount,
+  mode,
+  zoom,
+  percent,
+  onGoToPage,
+  onModeChange,
+  onZoomChange,
+}: Props) {
   return (
     <div className="flex items-center gap-2 border-b px-3 py-1.5">
       <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">{title}</span>
@@ -40,6 +56,28 @@ export function ViewerToolbar({ title, currentPage, pageCount, mode, onGoToPage,
       >
         <ChevronRight />
       </Button>
+
+      <div className="ml-2 flex items-center gap-0.5">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Zoom out"
+          disabled={percent <= MIN_PERCENT}
+          onClick={() => onZoomChange(stepZoom(percent, "out"))}
+        >
+          <Minus />
+        </Button>
+        <ZoomSelect zoom={zoom} percent={percent} onZoomChange={onZoomChange} />
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Zoom in"
+          disabled={percent >= MAX_PERCENT}
+          onClick={() => onZoomChange(stepZoom(percent, "in"))}
+        >
+          <Plus />
+        </Button>
+      </div>
 
       <div className="ml-2 flex rounded-lg border p-0.5" role="group" aria-label="Page layout">
         <ModeButton label="Single page" active={mode === "single"} onClick={() => onModeChange("single")}>
@@ -89,6 +127,36 @@ function PageNumberInput({
       />
       <span className="text-muted-foreground">/ {pageCount}</span>
     </label>
+  );
+}
+
+function ZoomSelect({ zoom, percent, onZoomChange }: Pick<Props, "zoom" | "percent" | "onZoomChange">) {
+  const value = zoom.kind === "percent" ? String(zoom.value) : zoom.kind;
+  // A zoom reached with + and - may not be one of the presets, but the box still has to show it.
+  const percents =
+    zoom.kind === "percent" && !PRESET_PERCENTS.includes(zoom.value)
+      ? [...PRESET_PERCENTS, zoom.value].sort((a, b) => a - b)
+      : PRESET_PERCENTS;
+
+  return (
+    <select
+      aria-label="Zoom"
+      className="border-input bg-background h-7 rounded-md border px-1.5 text-xs tabular-nums"
+      value={value}
+      onChange={(e) => {
+        const next = e.target.value;
+        if (next === "fit-width" || next === "fit-page") onZoomChange({ kind: next });
+        else onZoomChange({ kind: "percent", value: Number(next) });
+      }}
+    >
+      <option value="fit-width">{zoom.kind === "fit-width" ? `Fit width (${percent}%)` : "Fit width"}</option>
+      <option value="fit-page">{zoom.kind === "fit-page" ? `Fit page (${percent}%)` : "Fit page"}</option>
+      {percents.map((p) => (
+        <option key={p} value={String(p)}>
+          {p}%
+        </option>
+      ))}
+    </select>
   );
 }
 

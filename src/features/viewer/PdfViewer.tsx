@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { readDocumentFile, updateDocumentMetadata, type DocumentEntry } from "@/lib/api/documents";
 import { loadPdf, readAuthor, type PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 
-import { ContinuousPages, type ContinuousPagesHandle } from "./ContinuousPages";
+import { ContinuousPages } from "./ContinuousPages";
+import { PAGE_PADDING_PX, pageBoxSize, pageIndexAt, pageTops } from "./layout";
 import { PdfPageCanvas } from "./PdfPageCanvas";
-import { usePageSizes } from "./usePageSizes";
+import { usePageSizes, type PageSize } from "./usePageSizes";
 import { ViewerToolbar, type ViewMode } from "./ViewerToolbar";
+import { renderScale, scaleToPercent, stepZoom, type Zoom } from "./zoom";
 
 type Props = {
   document: DocumentEntry;
@@ -18,7 +20,9 @@ type LoadState =
   | { status: "ready"; pdf: PDFDocumentProxy }
   | { status: "error"; message: string };
 
-const DEFAULT_SCALE = 1.25;
+// How far down the screen (as a fraction of its height) a page must reach to count as the current
+// page while scrolling. Near the top, so jumping to a page, which puts its top there, makes it current.
+const READING_LINE = 0.1;
 
 export function PdfViewer({ document, onMetadataSaved }: Props) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
@@ -70,27 +74,115 @@ export function PdfViewer({ document, onMetadataSaved }: Props) {
 function ReadyViewer({ pdf, title }: { pdf: PDFDocumentProxy; title: string }) {
   const [currentPage, setCurrentPage] = useState(1);
   const [mode, setMode] = useState<ViewMode>("single");
-  const continuousRef = useRef<ContinuousPagesHandle>(null);
-  const singleScrollRef = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState<Zoom>({ kind: "fit-width" });
+  // State, not a ref, so the effects below run again once the scroll area exists.
+  const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
+  const visible = useVisibleSize(scrollEl);
   const sizes = usePageSizes(pdf);
   const pageCount = pdf.numPages;
+
+  // The pages currently laid out: every page when scrolling, only the open one in single mode.
+  const laidOut = useMemo(
+    () => (sizes === null ? null : mode === "continuous" ? sizes : [sizes[currentPage - 1]]),
+    [sizes, mode, currentPage],
+  );
+  // In continuous mode, "fit" uses the largest page so the scale does not change while scrolling
+  // through pages of different sizes.
+  const scale = useMemo(() => {
+    if (laidOut === null || visible === null) return null;
+    const fitTo = {
+      width: Math.max(...laidOut.map((s) => s.width)),
+      height: Math.max(...laidOut.map((s) => s.height)),
+    };
+    return renderScale(zoom, fitTo, visible);
+  }, [laidOut, visible, zoom]);
+  const tops = useMemo(() => (laidOut && scale ? pageTops(laidOut, scale) : null), [laidOut, scale]);
+
+  // Where the user last scrolled to. Read from here rather than from the element, because the
+  // browser may already have cut the scroll position short when the content shrank.
+  const lastScrollRef = useRef({ top: 0, left: 0 });
+  const scrollTo = useCallback(
+    (top: number, left: number) => {
+      if (!scrollEl) return;
+      scrollEl.scrollTo({ top, left });
+      lastScrollRef.current = { top: scrollEl.scrollTop, left: scrollEl.scrollLeft };
+    },
+    [scrollEl],
+  );
+
+  useEffect(() => {
+    if (!scrollEl) return;
+    const el = scrollEl;
+    function onScroll() {
+      lastScrollRef.current = { top: el.scrollTop, left: el.scrollLeft };
+      if (mode !== "continuous" || tops === null) return;
+      // The last pages may be too short to ever reach the reading line, so scrolling to the very
+      // end counts as being on the last page.
+      const atEnd = el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+      const index = atEnd ? tops.length - 1 : pageIndexAt(tops, el.scrollTop + el.clientHeight * READING_LINE);
+      setCurrentPage(index + 1);
+    }
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  }, [scrollEl, mode, tops]);
+
+  // When the scale or layout changes, keep the same spot of the same page at the top of the screen.
+  const previousLayoutRef = useRef<{ scale: number; tops: number[]; laidOut: PageSize[]; mode: ViewMode } | null>(
+    null,
+  );
+  useLayoutEffect(() => {
+    if (!scrollEl || scale === null || tops === null || laidOut === null) return;
+    const previous = previousLayoutRef.current;
+    previousLayoutRef.current = { scale, tops, laidOut, mode };
+
+    if (previous === null || previous.mode !== mode) {
+      // Opening the document or switching layout: start at the top of the current page.
+      scrollTo(mode === "continuous" ? tops[currentPage - 1] - PAGE_PADDING_PX : 0, 0);
+      return;
+    }
+    if (previous.scale === scale) return;
+
+    const { top, left } = lastScrollRef.current;
+    const index = pageIndexAt(previous.tops, top);
+    const oldHeight = pageBoxSize(previous.laidOut[index], previous.scale).height;
+    const newHeight = pageBoxSize(laidOut[index], scale).height;
+    const fraction = Math.min(Math.max((top - previous.tops[index]) / oldHeight, 0), 1);
+    const centerX = left + scrollEl.clientWidth / 2;
+    scrollTo(
+      tops[index] + fraction * newHeight,
+      centerX * (scale / previous.scale) - scrollEl.clientWidth / 2,
+    );
+    // currentPage is read only when the layout switches, which `mode` already covers.
+  }, [scrollEl, scale, tops, laidOut, mode, scrollTo]);
 
   const goToPage = useCallback(
     (pageNumber: number) => {
       const target = Math.min(Math.max(pageNumber, 1), pageCount);
       setCurrentPage(target);
-      if (mode === "continuous") continuousRef.current?.scrollToPage(target);
+      if (mode === "continuous" && tops) scrollTo(tops[target - 1] - PAGE_PADDING_PX, lastScrollRef.current.left);
       // A new page in single mode starts at its top, like turning a page in a book.
-      else singleScrollRef.current?.scrollTo({ top: 0 });
+      else scrollTo(0, lastScrollRef.current.left);
     },
-    [mode, pageCount],
+    [mode, pageCount, tops, scrollTo],
   );
+
+  const percent = scale === null ? 100 : scaleToPercent(scale);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       // Leave keys alone while the user types, for example in the page number box.
-      if (e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable]")) return;
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.target instanceof HTMLElement && e.target.closest("input, textarea, select, [contenteditable]")) return;
+
+      if (e.metaKey || e.ctrlKey) {
+        // ";" is the plus key on Japanese keyboards.
+        if (e.key === "=" || e.key === "+" || e.key === ";") setZoom(stepZoom(percent, "in"));
+        else if (e.key === "-") setZoom(stepZoom(percent, "out"));
+        else if (e.key === "0") setZoom({ kind: "percent", value: 100 });
+        else return;
+        e.preventDefault();
+        return;
+      }
+      if (e.altKey) return;
 
       const keyToPage: Record<string, number> = {
         ArrowLeft: currentPage - 1,
@@ -107,7 +199,9 @@ function ReadyViewer({ pdf, title }: { pdf: PDFDocumentProxy; title: string }) {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [currentPage, mode, pageCount, goToPage]);
+  }, [currentPage, mode, pageCount, percent, goToPage]);
+
+  if (sizes === null) return <CenteredMessage>Laying out pages…</CenteredMessage>;
 
   return (
     <div className="flex h-full flex-col">
@@ -116,32 +210,42 @@ function ReadyViewer({ pdf, title }: { pdf: PDFDocumentProxy; title: string }) {
         currentPage={currentPage}
         pageCount={pageCount}
         mode={mode}
+        zoom={zoom}
+        percent={percent}
         onGoToPage={goToPage}
         onModeChange={setMode}
+        onZoomChange={setZoom}
       />
-      <div className="min-h-0 flex-1">
-        {mode === "single" ? (
-          <div
-            ref={singleScrollRef}
-            className="flex h-full justify-center overflow-auto bg-neutral-200 p-6 dark:bg-neutral-800"
-          >
-            <PdfPageCanvas pdf={pdf} pageNumber={currentPage} scale={DEFAULT_SCALE} />
-          </div>
-        ) : sizes === null ? (
-          <CenteredMessage>Laying out pages…</CenteredMessage>
-        ) : (
-          <ContinuousPages
-            ref={continuousRef}
-            pdf={pdf}
-            sizes={sizes}
-            scale={DEFAULT_SCALE}
-            initialPage={currentPage}
-            onCurrentPageChange={setCurrentPage}
-          />
-        )}
+      <div
+        ref={setScrollEl}
+        className="min-h-0 flex-1 overflow-auto bg-neutral-200 [scrollbar-gutter:stable] dark:bg-neutral-800"
+        style={{ padding: PAGE_PADDING_PX }}
+      >
+        {scale !== null &&
+          laidOut !== null &&
+          scrollEl !== null &&
+          (mode === "single" ? (
+            <div className="mx-auto w-fit bg-white shadow-md" style={pageBoxSize(laidOut[0], scale)}>
+              <PdfPageCanvas pdf={pdf} pageNumber={currentPage} scale={scale} />
+            </div>
+          ) : (
+            <ContinuousPages pdf={pdf} sizes={sizes} scale={scale} scrollRoot={scrollEl} />
+          ))}
       </div>
     </div>
   );
+}
+
+/** The size of the element's visible area, excluding scroll bars, kept up to date as it resizes. */
+function useVisibleSize(el: HTMLElement | null): PageSize | null {
+  const [size, setSize] = useState<PageSize | null>(null);
+  useEffect(() => {
+    if (!el) return;
+    const observer = new ResizeObserver(() => setSize({ width: el.clientWidth, height: el.clientHeight }));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [el]);
+  return size;
 }
 
 function CenteredMessage({ children, tone }: { children: React.ReactNode; tone?: "error" }) {
