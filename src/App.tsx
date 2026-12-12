@@ -1,30 +1,48 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { getDatabaseInfo, type DatabaseInfo } from "@/lib/api/database";
-
-type DatabaseState =
-  | { status: "loading" }
-  | { status: "ready"; info: DatabaseInfo }
-  | { status: "error"; message: string };
+import { LibrarySidebar } from "@/features/library/LibrarySidebar";
+import { useLibrary } from "@/features/library/useLibrary";
+import { PdfViewer } from "@/features/viewer/PdfViewer";
 
 function App() {
-  const [database, setDatabase] = useState<DatabaseState>({ status: "loading" });
+  const { documents, error, addFromDialog, replaceDocument, dismissError } = useLibrary();
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const selected = documents.find((doc) => doc.id === selectedId) ?? null;
 
+  // On launch, reopen the book the user was reading. Runs once, after the library first loads.
+  const restoredRef = useRef(false);
   useEffect(() => {
-    getDatabaseInfo()
-      .then((info) => setDatabase({ status: "ready", info }))
-      .catch((error: unknown) => setDatabase({ status: "error", message: String(error) }));
-  }, []);
+    if (restoredRef.current || documents.length === 0) return;
+    restoredRef.current = true;
+    const lastRead = documents[0];
+    if (lastRead.lastReadAt !== null && lastRead.fileExists) setSelectedId(lastRead.id);
+  }, [documents]);
+
+  async function handleAdd() {
+    const added = await addFromDialog();
+    if (added) setSelectedId(added.id);
+  }
 
   return (
-    <main className="flex h-screen flex-col items-center justify-center gap-2">
-      <h1 className="text-2xl font-semibold">Local PDF Reader</h1>
-      {database.status === "loading" && <p className="text-muted-foreground text-sm">Opening library…</p>}
-      {database.status === "ready" && (
-        <p className="text-muted-foreground text-sm">Library ready (schema v{database.info.schemaVersion})</p>
-      )}
-      {database.status === "error" && <p className="text-destructive text-sm">{database.message}</p>}
-    </main>
+    <div className="flex h-screen overflow-hidden">
+      <LibrarySidebar
+        documents={documents}
+        selectedId={selectedId}
+        error={error}
+        onSelect={setSelectedId}
+        onAdd={() => void handleAdd()}
+        onDismissError={dismissError}
+      />
+      <main className="min-w-0 flex-1">
+        {selected ? (
+          <PdfViewer key={selected.id} document={selected} onMetadataSaved={replaceDocument} />
+        ) : (
+          <div className="text-muted-foreground flex h-full items-center justify-center text-sm">
+            Choose a PDF from the library, or add one with +.
+          </div>
+        )}
+      </main>
+    </div>
   );
 }
 

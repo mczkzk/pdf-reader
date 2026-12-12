@@ -22,6 +22,15 @@ pub enum AppError {
     #[error("file system error: {0}")]
     Io(#[from] std::io::Error),
 
+    #[error("no document with id {0} in the library")]
+    DocumentNotFound(i64),
+
+    #[error("the file is no longer at {0}. It may have been moved or deleted")]
+    FileMissing(String),
+
+    #[error("{0} is not a PDF file")]
+    NotAPdf(String),
+
     #[error("could not find the app data folder: {0}")]
     AppDataDir(String),
 }

@@ -1,3 +1,4 @@
+pub mod documents;
 mod migrations;
 
 use std::path::{Path, PathBuf};
@@ -49,4 +50,13 @@ impl Database {
         let conn = self.conn()?;
         migrations::current_version(&conn)
     }
+}
+
+/// A fresh in-memory database with the full schema, for tests.
+#[cfg(test)]
+pub fn test_connection() -> Connection {
+    let mut conn = Connection::open_in_memory().unwrap();
+    conn.pragma_update(None, "foreign_keys", true).unwrap();
+    migrations::run(&mut conn, Path::new(":memory:")).unwrap();
+    conn
 }

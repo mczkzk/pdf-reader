@@ -10,6 +10,7 @@ use crate::error::AppError;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let data_dir = app
@@ -20,7 +21,13 @@ pub fn run() {
             app.manage(database);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![commands::get_database_info])
+        .invoke_handler(tauri::generate_handler![
+            commands::get_database_info,
+            commands::list_documents,
+            commands::add_document,
+            commands::update_document_metadata,
+            commands::read_document_file,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

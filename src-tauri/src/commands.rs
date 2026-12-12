@@ -1,8 +1,13 @@
+use std::io::Read;
+use std::path::Path;
+
 use serde::Serialize;
 use tauri::State;
+use tauri::ipc::Response;
 
 use crate::db::Database;
-use crate::error::AppResult;
+use crate::db::documents::{self, Document};
+use crate::error::{AppError, AppResult};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -17,4 +22,129 @@ pub fn get_database_info(db: State<'_, Database>) -> AppResult<DatabaseInfo> {
         path: db.path().to_string_lossy().into_owned(),
         schema_version: db.schema_version()?,
     })
+}
+
+/// A library entry plus whether its PDF is still where it was registered.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentEntry {
+    #[serde(flatten)]
+    pub document: Document,
+    pub file_exists: bool,
+}
+
+impl From<Document> for DocumentEntry {
+    fn from(document: Document) -> Self {
+        let file_exists = Path::new(&document.file_path).is_file();
+        Self {
+            document,
+            file_exists,
+        }
+    }
+}
+
+#[tauri::command]
+pub fn list_documents(db: State<'_, Database>) -> AppResult<Vec<DocumentEntry>> {
+    let conn = db.conn()?;
+    Ok(documents::list(&conn)?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+#[tauri::command]
+pub fn add_document(db: State<'_, Database>, path: String) -> AppResult<DocumentEntry> {
+    let file_path = Path::new(&path);
+    ensure_pdf(file_path)?;
+
+    // The file name is usually a better title than the PDF's own title field,
+    // which is often empty or left over from the tool that made it.
+    let title = file_path
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.clone());
+
+    let conn = db.conn()?;
+    Ok(documents::insert_or_get(&conn, &path, &title)?.into())
+}
+
+#[tauri::command]
+pub fn update_document_metadata(
+    db: State<'_, Database>,
+    id: i64,
+    author: Option<String>,
+    page_count: i64,
+) -> AppResult<DocumentEntry> {
+    let conn = db.conn()?;
+    Ok(documents::update_metadata(&conn, id, author.as_deref(), page_count)?.into())
+}
+
+/// Sends the PDF as raw bytes. Only files registered in the library can be read,
+/// so the UI cannot be used to read any other file on the disk.
+#[tauri::command]
+pub async fn read_document_file(db: State<'_, Database>, id: i64) -> AppResult<Response> {
+    let file_path = {
+        let conn = db.conn()?;
+        documents::get(&conn, id)?.file_path
+    };
+    if !Path::new(&file_path).is_file() {
+        return Err(AppError::FileMissing(file_path));
+    }
+    let bytes = std::fs::read(&file_path)?;
+    Ok(Response::new(bytes))
+}
+
+/// PDF files start with "%PDF-", but some tools put a few bytes before it,
+/// so the first 1 KB is searched, as PDF readers commonly do.
+fn ensure_pdf(path: &Path) -> AppResult<()> {
+    let display = path.to_string_lossy().into_owned();
+    if !path.is_file() {
+        return Err(AppError::FileMissing(display));
+    }
+    let mut head = Vec::with_capacity(1024);
+    std::fs::File::open(path)?
+        .take(1024)
+        .read_to_end(&mut head)?;
+    if head.windows(5).any(|window| window == b"%PDF-") {
+        Ok(())
+    } else {
+        Err(AppError::NotAPdf(display))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write_temp(name: &str, contents: &[u8]) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("local-pdf-reader-cmd-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(name);
+        std::fs::write(&path, contents).unwrap();
+        path
+    }
+
+    #[test]
+    fn accepts_file_with_pdf_header() {
+        let path = write_temp("ok.pdf", b"%PDF-1.7\n...");
+        assert!(ensure_pdf(&path).is_ok());
+    }
+
+    #[test]
+    fn accepts_header_after_leading_bytes() {
+        let path = write_temp("prefixed.pdf", b"\xEF\xBB\xBF  %PDF-1.4\n...");
+        assert!(ensure_pdf(&path).is_ok());
+    }
+
+    #[test]
+    fn rejects_non_pdf() {
+        let path = write_temp("fake.pdf", b"hello");
+        assert!(matches!(ensure_pdf(&path), Err(AppError::NotAPdf(_))));
+    }
+
+    #[test]
+    fn reports_missing_file() {
+        let path = std::env::temp_dir().join("local-pdf-reader-does-not-exist.pdf");
+        assert!(matches!(ensure_pdf(&path), Err(AppError::FileMissing(_))));
+    }
 }
