@@ -13,9 +13,9 @@ type Props = {
   onDismissError: () => void;
 };
 
-export function LibrarySidebar({ documents, selectedId, error, onSelect, onAdd, onDismissError }: Props) {
+export function LibraryPanel({ documents, selectedId, error, onSelect, onAdd, onDismissError }: Props) {
   return (
-    <aside className="bg-sidebar text-sidebar-foreground flex h-full w-64 shrink-0 flex-col border-r">
+    <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex items-center justify-between px-3 py-2">
         <h2 className="text-sm font-semibold">Library</h2>
         <Button variant="ghost" size="icon-sm" onClick={onAdd} aria-label="Add PDF">
@@ -55,6 +55,6 @@ export function LibrarySidebar({ documents, selectedId, error, onSelect, onAdd, 
           ))}
         </ul>
       )}
-    </aside>
+    </div>
   );
 }

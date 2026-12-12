@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
 
 import { readDocumentFile, updateDocumentMetadata, type DocumentEntry } from "@/lib/api/documents";
+import { loadOutline, type OutlineItem } from "@/lib/pdf/outline";
 import { loadPdf, readAuthor, type PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 
 import { ContinuousPages } from "./ContinuousPages";
@@ -10,9 +11,17 @@ import { usePageSizes, type PageSize } from "./usePageSizes";
 import { ViewerToolbar, type ViewMode } from "./ViewerToolbar";
 import { renderScale, scaleToPercent, stepZoom, type Zoom } from "./zoom";
 
+export type PdfViewerHandle = {
+  goToPage: (pageNumber: number) => void;
+};
+
 type Props = {
   document: DocumentEntry;
   onMetadataSaved: (updated: DocumentEntry) => void;
+  /** Called with `null` while the PDF is loading, then with its table of contents (empty if none). */
+  onOutlineChange: (outline: OutlineItem[] | null) => void;
+  onCurrentPageChange: (pageNumber: number) => void;
+  ref?: Ref<PdfViewerHandle>;
 };
 
 type LoadState =
@@ -24,7 +33,7 @@ type LoadState =
 // page while scrolling. Near the top, so jumping to a page, which puts its top there, makes it current.
 const READING_LINE = 0.1;
 
-export function PdfViewer({ document, onMetadataSaved }: Props) {
+export function PdfViewer({ document, onMetadataSaved, onOutlineChange, onCurrentPageChange, ref }: Props) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const { id, pageCount } = document;
 
@@ -32,6 +41,7 @@ export function PdfViewer({ document, onMetadataSaved }: Props) {
     let cancelled = false;
     let destroy: (() => Promise<void>) | null = null;
     setState({ status: "loading" });
+    onOutlineChange(null);
 
     (async () => {
       try {
@@ -43,6 +53,12 @@ export function PdfViewer({ document, onMetadataSaved }: Props) {
           return;
         }
         setState({ status: "ready", pdf: loaded.pdf });
+
+        void loadOutline(loaded.pdf).then(
+          (outline) => !cancelled && onOutlineChange(outline),
+          // Reading still works without a table of contents, so show it as empty.
+          () => !cancelled && onOutlineChange([]),
+        );
 
         // Page count is unknown until the first open; save it so the library can show progress later.
         if (pageCount === 0) {
@@ -68,10 +84,19 @@ export function PdfViewer({ document, onMetadataSaved }: Props) {
   if (state.status === "error") {
     return <CenteredMessage tone="error">{state.message}</CenteredMessage>;
   }
-  return <ReadyViewer pdf={state.pdf} title={document.title} />;
+  return (
+    <ReadyViewer ref={ref} pdf={state.pdf} title={document.title} onCurrentPageChange={onCurrentPageChange} />
+  );
 }
 
-function ReadyViewer({ pdf, title }: { pdf: PDFDocumentProxy; title: string }) {
+type ReadyViewerProps = {
+  pdf: PDFDocumentProxy;
+  title: string;
+  onCurrentPageChange: (pageNumber: number) => void;
+  ref?: Ref<PdfViewerHandle>;
+};
+
+function ReadyViewer({ pdf, title, onCurrentPageChange, ref }: ReadyViewerProps) {
   const [currentPage, setCurrentPage] = useState(1);
   const [mode, setMode] = useState<ViewMode>("single");
   const [zoom, setZoom] = useState<Zoom>({ kind: "fit-width" });
@@ -165,6 +190,12 @@ function ReadyViewer({ pdf, title }: { pdf: PDFDocumentProxy; title: string }) {
     },
     [mode, pageCount, tops, scrollTo],
   );
+
+  useImperativeHandle(ref, () => ({ goToPage }), [goToPage]);
+
+  const onCurrentPageChangeRef = useRef(onCurrentPageChange);
+  onCurrentPageChangeRef.current = onCurrentPageChange;
+  useEffect(() => onCurrentPageChangeRef.current(currentPage), [currentPage]);
 
   const percent = scale === null ? 100 : scaleToPercent(scale);
 
