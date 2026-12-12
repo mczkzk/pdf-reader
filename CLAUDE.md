@@ -45,7 +45,6 @@ The `sqlite3` CLI does not enable foreign keys by default, so `ON DELETE CASCADE
 
 Phase 1 (basic viewer). Remaining:
 
-- [ ] Page navigation (prev/next, go to page), single page and continuous scroll
 - [ ] Zoom (in/out, fit width, fit page)
 - [ ] Table of contents (`pdf.getOutline()`) in the left pane
 - [ ] Save and restore reading position (page, scroll within page, zoom, mode, progress, last read). Reopen-on-launch already reads `last_read_at`, but nothing writes it yet
