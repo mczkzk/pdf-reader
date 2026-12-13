@@ -49,6 +49,6 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
 
 - [x] Text selection and copy (PDF.js text layer, `src/lib/pdf/textLayer.css`)
 - [x] Search in the PDF (Cmd+F, Cmd+G, result list, highlights via the CSS Custom Highlight API)
-- [ ] Page thumbnails
+- [x] Page thumbnails (sidebar "Pages" tab)
 - [ ] Links inside the PDF (annotation layer)
 - [ ] Annotations: highlight, pen, sticky notes, comments, undo/redo (SPEC Phase 2)

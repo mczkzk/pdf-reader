@@ -7,6 +7,7 @@ import { OutlineTree } from "@/features/outline/OutlineTree";
 import { SearchPanel } from "@/features/search/SearchPanel";
 import { useSearch } from "@/features/search/useSearch";
 import { Sidebar, type SidebarTab } from "@/features/sidebar/Sidebar";
+import { ThumbnailPanel } from "@/features/thumbnails/ThumbnailPanel";
 import { PdfViewer, type PdfViewerHandle } from "@/features/viewer/PdfViewer";
 import type { DocumentEntry } from "@/lib/api/documents";
 import type { OutlineItem } from "@/lib/pdf/outline";
@@ -80,6 +81,17 @@ function App() {
         onTabChange={setSidebarTab}
         documentTabsEnabled={selected !== null}
         search={<SearchPanel search={search} focusRequest={searchFocusRequest} />}
+        pages={
+          pdf === null ? (
+            <p className="text-muted-foreground px-3 pt-2 text-sm">Opening…</p>
+          ) : (
+            <ThumbnailPanel
+              pdf={pdf}
+              currentPage={currentPage}
+              onSelectPage={(n) => viewerRef.current?.goToPage(n)}
+            />
+          )
+        }
         library={
           <LibraryPanel
             documents={documents}

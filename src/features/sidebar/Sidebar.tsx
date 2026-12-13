@@ -1,11 +1,12 @@
 import { cn } from "@/lib/utils";
 
-export type SidebarTab = "library" | "contents" | "search";
+export type SidebarTab = "library" | "pages" | "contents" | "search";
 
 type Props = {
   tab: SidebarTab;
   onTabChange: (tab: SidebarTab) => void;
   library: React.ReactNode;
+  pages: React.ReactNode;
   contents: React.ReactNode;
   search: React.ReactNode;
   /** Off when no document is open: there is nothing to list or search then. */
@@ -13,15 +14,18 @@ type Props = {
 };
 
 /** The left pane. More tabs (bookmarks, reading history) will join these later. */
-export function Sidebar({ tab, onTabChange, library, contents, search, documentTabsEnabled }: Props) {
+export function Sidebar({ tab, onTabChange, library, pages, contents, search, documentTabsEnabled }: Props) {
   const shown = documentTabsEnabled ? tab : "library";
-  const panels = { library, contents, search };
+  const panels = { library, pages, contents, search };
 
   return (
     <aside className="bg-sidebar text-sidebar-foreground flex h-full w-64 shrink-0 flex-col border-r">
       <div role="tablist" aria-label="Sidebar" className="flex gap-1 border-b px-2 py-1.5">
         <TabButton active={shown === "library"} onClick={() => onTabChange("library")}>
           Library
+        </TabButton>
+        <TabButton active={shown === "pages"} disabled={!documentTabsEnabled} onClick={() => onTabChange("pages")}>
+          Pages
         </TabButton>
         <TabButton
           active={shown === "contents"}
