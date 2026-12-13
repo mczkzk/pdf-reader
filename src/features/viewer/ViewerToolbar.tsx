@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, File, Minus, Plus, Rows3 } from "lucide-react";
+import { Bookmark, ChevronLeft, ChevronRight, File, Minus, Plus, Rows3 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -21,6 +21,8 @@ type Props = {
   onZoomChange: (zoom: Zoom) => void;
   /** The annotation tools, shown after the title. */
   tools: React.ReactNode;
+  bookmarked: boolean;
+  onToggleBookmark: () => void;
 };
 
 export function ViewerToolbar({
@@ -34,12 +36,24 @@ export function ViewerToolbar({
   onModeChange,
   onZoomChange,
   tools,
+  bookmarked,
+  onToggleBookmark,
 }: Props) {
   return (
     <div className="flex items-center gap-2 border-b px-3 py-1.5">
       <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">{title}</span>
       {tools}
 
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={bookmarked ? "Remove bookmark from this page" : "Bookmark this page"}
+        aria-pressed={bookmarked}
+        title={bookmarked ? "Remove bookmark (⌘D)" : "Bookmark this page (⌘D)"}
+        onClick={onToggleBookmark}
+      >
+        <Bookmark className={cn(bookmarked && "fill-red-500 text-red-500")} />
+      </Button>
       <Button
         variant="ghost"
         size="icon-sm"

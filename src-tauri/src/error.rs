@@ -34,6 +34,9 @@ pub enum AppError {
     #[error("{0} is not a library backup from this app")]
     NotABackup(String),
 
+    #[error("no bookmark with id {0}")]
+    BookmarkNotFound(i64),
+
     #[error("no annotation with id {0}")]
     AnnotationNotFound(i64),
 

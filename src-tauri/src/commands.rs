@@ -7,6 +7,7 @@ use tauri::ipc::Response;
 
 use crate::db::Database;
 use crate::db::annotations::{self, Annotation, AnnotationInput};
+use crate::db::bookmarks::{self, Bookmark};
 use crate::db::documents::{self, Document};
 use crate::db::reading_progress::{self, ReadingPosition, ReadingProgress};
 use crate::error::{AppError, AppResult};
@@ -109,6 +110,24 @@ pub fn relink_document(db: State<'_, Database>, id: i64, path: String) -> AppRes
 pub fn remove_document(db: State<'_, Database>, id: i64) -> AppResult<()> {
     let conn = db.conn()?;
     documents::remove(&conn, id)
+}
+
+#[tauri::command]
+pub fn list_bookmarks(db: State<'_, Database>, id: i64) -> AppResult<Vec<Bookmark>> {
+    let conn = db.conn()?;
+    bookmarks::list(&conn, id)
+}
+
+#[tauri::command]
+pub fn add_bookmark(db: State<'_, Database>, id: i64, page_number: i64) -> AppResult<Bookmark> {
+    let conn = db.conn()?;
+    bookmarks::add(&conn, id, page_number)
+}
+
+#[tauri::command]
+pub fn remove_bookmark(db: State<'_, Database>, bookmark_id: i64) -> AppResult<()> {
+    let conn = db.conn()?;
+    bookmarks::remove(&conn, bookmark_id)
 }
 
 /// Writes a copy of the library (not the PDF files) to a file the user picked.

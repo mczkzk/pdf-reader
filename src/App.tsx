@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { AnnotationListPanel } from "@/features/annotations/AnnotationListPanel";
 import { useAnnotations } from "@/features/annotations/useAnnotations";
+import { useBookmarks } from "@/features/bookmarks/useBookmarks";
 import { LibraryPanel } from "@/features/library/LibraryPanel";
 import { useBackup } from "@/features/library/useBackup";
 import { useLibrary } from "@/features/library/useLibrary";
@@ -14,7 +15,7 @@ import { Sidebar, type SidebarTab } from "@/features/sidebar/Sidebar";
 import { ThumbnailPanel } from "@/features/thumbnails/ThumbnailPanel";
 import { PdfViewer, type PdfViewerHandle } from "@/features/viewer/PdfViewer";
 import type { DocumentEntry } from "@/lib/api/documents";
-import type { OutlineItem } from "@/lib/pdf/outline";
+import { sectionTitleAt, type OutlineItem } from "@/lib/pdf/outline";
 import type { PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 
 function App() {
@@ -44,6 +45,7 @@ function App() {
   const search = useSearch(pdf, (match) => viewerRef.current?.goToPage(match.pageNumber));
   // Kept here rather than in the viewer, so the sidebar can list them too.
   const annotations = useAnnotations(selected?.fileExists ? selected.id : null);
+  const bookmarks = useBookmarks(selected?.fileExists ? selected.id : null);
 
   // Cmd+F opens search, Cmd+G and Shift+Cmd+G step through the matches, as in other Mac apps.
   const { next: nextMatch, previous: previousMatch } = search;
@@ -101,10 +103,24 @@ function App() {
         documentTabsEnabled={selected !== null}
         search={<SearchPanel search={search} focusRequest={searchFocusRequest} />}
         notes={
-          <AnnotationListPanel
-            annotations={annotations.all}
-            onSelect={(pageNumber, y) => viewerRef.current?.goToPosition(pageNumber, y)}
-          />
+          <div className="flex min-h-0 flex-1 flex-col">
+            {bookmarks.error && (
+              <p role="alert" className="text-destructive px-3 pt-2 text-xs">
+                {bookmarks.error}{" "}
+                <button type="button" className="underline" onClick={bookmarks.dismissError}>
+                  Dismiss
+                </button>
+              </p>
+            )}
+            <AnnotationListPanel
+              annotations={annotations.all}
+              bookmarks={bookmarks.bookmarks}
+              sectionTitleAt={(page) => (outline ? sectionTitleAt(outline, page) : null)}
+              onSelect={(pageNumber, y) => viewerRef.current?.goToPosition(pageNumber, y)}
+              onSelectPage={(n) => viewerRef.current?.goToPage(n)}
+              onRemoveBookmark={(b) => void bookmarks.remove(b)}
+            />
+          </div>
         }
         pages={
           pdf === null ? (
@@ -113,6 +129,7 @@ function App() {
             <ThumbnailPanel
               pdf={pdf}
               currentPage={currentPage}
+              bookmarkedPages={bookmarks.pages}
               onSelectPage={(n) => viewerRef.current?.goToPage(n)}
             />
           )
@@ -199,6 +216,8 @@ function App() {
             onPdfChange={setPdf}
             search={{ query: search.query, active: search.active }}
             annotations={annotations}
+            bookmarkedPages={bookmarks.pages}
+            onToggleBookmark={(page) => void bookmarks.toggle(page)}
           />
         ) : (
           <div className="text-muted-foreground flex h-full items-center justify-center text-sm">

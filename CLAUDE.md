@@ -58,5 +58,5 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
 - [x] Click a mark to change its color, comment on highlights, list of all annotations ("Notes" tab)
 - [x] Back up and restore the library (Library tab footer). Restore works on a copy, upgrades older
       backups, and keeps the previous library as `library.before-restore.bak.db`
-- [ ] Bookmarks
+- [x] Bookmarks (toolbar button and Cmd+D, listed in the Notes tab, marked on thumbnails)
 - [ ] Library order updates as soon as a book is read

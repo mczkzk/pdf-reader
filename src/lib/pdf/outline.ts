@@ -59,3 +59,16 @@ export async function resolvePageNumber(pdf: PDFDocumentProxy, dest: unknown): P
 function isPageReference(value: unknown): value is { num: number; gen: number } {
   return typeof value === "object" && value !== null && "num" in value && "gen" in value;
 }
+
+/** The title of the last table of contents entry that starts on or before `pageNumber`. */
+export function sectionTitleAt(items: OutlineItem[], pageNumber: number): string | null {
+  let title: string | null = null;
+  const visit = (list: OutlineItem[]) => {
+    for (const item of list) {
+      if (item.pageNumber !== null && item.pageNumber <= pageNumber) title = item.title;
+      visit(item.children);
+    }
+  };
+  visit(items);
+  return title;
+}

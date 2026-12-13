@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Bookmark } from "lucide-react";
 
 import { usePageSizes } from "@/features/viewer/usePageSizes";
 import type { PDFDocumentProxy } from "@/lib/pdf/pdfjs";
@@ -7,13 +8,14 @@ import { cn } from "@/lib/utils";
 type Props = {
   pdf: PDFDocumentProxy;
   currentPage: number;
+  bookmarkedPages: Set<number>;
   onSelectPage: (pageNumber: number) => void;
 };
 
 const THUMBNAIL_WIDTH = 140;
 
 /** Small pictures of every page. Only those near the visible part of the list are drawn. */
-export function ThumbnailPanel({ pdf, currentPage, onSelectPage }: Props) {
+export function ThumbnailPanel({ pdf, currentPage, bookmarkedPages, onSelectPage }: Props) {
   const sizes = usePageSizes(pdf);
   const listRef = useRef<HTMLUListElement>(null);
   const itemRefs = useRef<(HTMLLIElement | null)[]>([]);
@@ -75,12 +77,18 @@ export function ThumbnailPanel({ pdf, currentPage, onSelectPage }: Props) {
             >
               <span
                 className={cn(
-                  "block overflow-hidden rounded-sm bg-white shadow-sm ring-offset-2 transition-shadow",
+                  "relative block overflow-hidden rounded-sm bg-white shadow-sm ring-offset-2 transition-shadow",
                   isCurrent ? "ring-primary ring-2" : "group-hover:ring-border group-hover:ring-2",
                 )}
                 style={{ width: THUMBNAIL_WIDTH, height }}
               >
                 {nearPages.has(pageNumber) && <ThumbnailCanvas pdf={pdf} pageNumber={pageNumber} />}
+                {bookmarkedPages.has(pageNumber) && (
+                  <Bookmark
+                    aria-label="Bookmarked"
+                    className="absolute top-0 right-1.5 size-4 fill-red-500 text-red-500"
+                  />
+                )}
               </span>
               <span className={cn("text-xs tabular-nums", isCurrent ? "font-medium" : "text-muted-foreground")}>
                 {pageNumber}

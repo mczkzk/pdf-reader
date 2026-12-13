@@ -1,26 +1,77 @@
-import { Highlighter, PenLine, StickyNote } from "lucide-react";
+import { Bookmark as BookmarkIcon, Highlighter, PenLine, StickyNote, X } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import type { Annotation } from "@/lib/api/annotations";
+import type { Bookmark } from "@/lib/api/bookmarks";
 
 import { topOf } from "./useAnnotations";
 
 type Props = {
   annotations: Annotation[];
+  bookmarks: Bookmark[];
+  /** The table of contents entry a page belongs to, to name bookmarks. */
+  sectionTitleAt: (pageNumber: number) => string | null;
   onSelect: (pageNumber: number, y: number) => void;
+  onSelectPage: (pageNumber: number) => void;
+  onRemoveBookmark: (bookmark: Bookmark) => void;
 };
 
-/** Every highlight, note and drawing in the book, in reading order. */
-export function AnnotationListPanel({ annotations, onSelect }: Props) {
-  if (annotations.length === 0) {
+/** The book's bookmarks, then every highlight, note and drawing, in reading order. */
+export function AnnotationListPanel({
+  annotations,
+  bookmarks,
+  sectionTitleAt,
+  onSelect,
+  onSelectPage,
+  onRemoveBookmark,
+}: Props) {
+  if (annotations.length === 0 && bookmarks.length === 0) {
     return (
       <p className="text-muted-foreground px-3 pt-2 text-sm">
-        No highlights, notes or drawings yet. Pick a tool in the toolbar to add one.
+        No bookmarks, highlights, notes or drawings yet. Pick a tool in the toolbar, or bookmark a page with ⌘D.
       </p>
     );
   }
 
   return (
-    <ul aria-label="Annotations" className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1.5">
+    <div className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1.5">
+      {bookmarks.length > 0 && (
+        <section aria-label="Bookmarks" className="mb-2">
+          <h3 className="text-muted-foreground px-2 pb-1 text-[11px] font-medium tracking-wide uppercase">Bookmarks</h3>
+          <ul>
+            {bookmarks.map((b) => (
+              <li key={b.id} className="group relative">
+                <button
+                  type="button"
+                  onClick={() => onSelectPage(b.pageNumber)}
+                  className="hover:bg-sidebar-accent flex w-full items-center gap-2 rounded-md py-1.5 pr-8 pl-2 text-left text-xs"
+                >
+                  <BookmarkIcon className="size-3.5 shrink-0 fill-current text-red-500" />
+                  <span className="min-w-0 flex-1 truncate">{sectionTitleAt(b.pageNumber) ?? `Page ${b.pageNumber}`}</span>
+                  <span className="text-muted-foreground shrink-0 tabular-nums">{b.pageNumber}</span>
+                </button>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={`Remove bookmark on page ${b.pageNumber}`}
+                  className="absolute top-1 right-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
+                  onClick={() => onRemoveBookmark(b)}
+                >
+                  <X />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {annotations.length > 0 && <AnnotationList annotations={annotations} onSelect={onSelect} />}
+    </div>
+  );
+}
+
+function AnnotationList({ annotations, onSelect }: Pick<Props, "annotations" | "onSelect">) {
+  return (
+    <ul aria-label="Annotations">
       {annotations.map((a) => (
         <li key={a.id}>
           <button

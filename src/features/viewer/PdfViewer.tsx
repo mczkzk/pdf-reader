@@ -35,6 +35,8 @@ type Props = {
   onPdfChange: (pdf: PDFDocumentProxy | null) => void;
   search: ViewerSearch;
   annotations: AnnotationsState;
+  bookmarkedPages: Set<number>;
+  onToggleBookmark: (pageNumber: number) => void;
   ref?: Ref<PdfViewerHandle>;
 };
 
@@ -57,6 +59,8 @@ export function PdfViewer({
   onPdfChange,
   search,
   annotations,
+  bookmarkedPages,
+  onToggleBookmark,
   ref,
 }: Props) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
@@ -125,6 +129,8 @@ export function PdfViewer({
       title={document.title}
       search={search}
       annotations={annotations}
+      bookmarkedPages={bookmarkedPages}
+      onToggleBookmark={onToggleBookmark}
       onCurrentPageChange={onCurrentPageChange}
     />
   );
@@ -138,6 +144,8 @@ type ReadyViewerProps = {
   title: string;
   search: ViewerSearch;
   annotations: AnnotationsState;
+  bookmarkedPages: Set<number>;
+  onToggleBookmark: (pageNumber: number) => void;
   onCurrentPageChange: (pageNumber: number) => void;
   ref?: Ref<PdfViewerHandle>;
 };
@@ -149,6 +157,8 @@ function ReadyViewer({
   title,
   search,
   annotations,
+  bookmarkedPages,
+  onToggleBookmark,
   onCurrentPageChange,
   ref,
 }: ReadyViewerProps) {
@@ -326,6 +336,11 @@ function ReadyViewer({
       // Leave keys alone while the user types, for example in the page number box.
       if (e.target instanceof HTMLElement && e.target.closest("input, textarea, select, [contenteditable]")) return;
 
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "d") {
+        e.preventDefault();
+        onToggleBookmark(currentPage);
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) void annotations.redo();
@@ -367,7 +382,7 @@ function ReadyViewer({
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [currentPage, mode, pageCount, percent, goToPage, annotations]);
+  }, [currentPage, mode, pageCount, percent, goToPage, annotations, onToggleBookmark]);
 
   if (sizes === null) return <CenteredMessage>Laying out pages…</CenteredMessage>;
 
@@ -383,6 +398,8 @@ function ReadyViewer({
         onGoToPage={goToPage}
         onModeChange={setMode}
         onZoomChange={setZoom}
+        bookmarked={bookmarkedPages.has(currentPage)}
+        onToggleBookmark={() => onToggleBookmark(currentPage)}
         tools={
           <AnnotationTools
             tool={tool}
