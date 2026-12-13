@@ -28,12 +28,12 @@ export function LibraryPanel({
 }: Props) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex items-center justify-between px-3 py-2">
-        <h2 className="text-sm font-semibold">Library</h2>
-        <Button variant="ghost" size="icon-sm" onClick={onAdd} aria-label="Add PDF">
+      <div className="px-1.5 pt-1.5 pb-1">
+        <Button variant="ghost" size="sm" onClick={onAdd} className="text-muted-foreground w-full justify-start">
           <Plus />
+          Add PDF…
         </Button>
-      </header>
+      </div>
 
       {error && (
         <div role="alert" className="text-destructive mx-3 mb-2 rounded-md border p-2 text-xs whitespace-pre-wrap">
@@ -45,7 +45,7 @@ export function LibraryPanel({
       )}
 
       {documents.length === 0 ? (
-        <p className="text-muted-foreground px-3 text-sm">No PDFs yet. Click + to add one.</p>
+        <p className="text-muted-foreground px-3 text-sm">No PDFs yet.</p>
       ) : (
         <ul className="flex-1 overflow-y-auto px-1.5 pb-2">
           {documents.map((doc) => (

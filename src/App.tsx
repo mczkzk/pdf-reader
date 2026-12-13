@@ -153,7 +153,7 @@ function App() {
           />
         ) : (
           <div className="text-muted-foreground flex h-full items-center justify-center text-sm">
-            Choose a PDF from the library, or add one with +.
+            Choose a PDF from the library, or add one with “Add PDF…”.
           </div>
         )}
       </main>

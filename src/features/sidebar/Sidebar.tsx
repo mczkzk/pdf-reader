@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import { cn } from "@/lib/utils";
 
 export type SidebarTab = "library" | "pages" | "contents" | "search";
@@ -13,13 +15,61 @@ type Props = {
   documentTabsEnabled: boolean;
 };
 
+const MIN_WIDTH = 200;
+const MAX_WIDTH = 560;
+const DEFAULT_WIDTH = 288;
+// A window size preference, not reading data, so it lives in the web view's storage, not the library.
+const WIDTH_KEY = "sidebar-width";
+
+function savedWidth(): number {
+  const value = Number(localStorage.getItem(WIDTH_KEY));
+  return Number.isFinite(value) && value >= MIN_WIDTH && value <= MAX_WIDTH ? value : DEFAULT_WIDTH;
+}
+
 /** The left pane. More tabs (bookmarks, reading history) will join these later. */
 export function Sidebar({ tab, onTabChange, library, pages, contents, search, documentTabsEnabled }: Props) {
   const shown = documentTabsEnabled ? tab : "library";
   const panels = { library, pages, contents, search };
+  const [width, setWidth] = useState(savedWidth);
+
+  function startResize(e: React.PointerEvent<HTMLDivElement>) {
+    e.preventDefault();
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    const startX = e.clientX;
+    const startWidth = width;
+    let latest = startWidth;
+    const onMove = (move: PointerEvent) => {
+      latest = Math.min(Math.max(startWidth + move.clientX - startX, MIN_WIDTH), MAX_WIDTH);
+      setWidth(latest);
+    };
+    const onUp = () => {
+      handle.removeEventListener("pointermove", onMove);
+      localStorage.setItem(WIDTH_KEY, String(latest));
+    };
+    handle.addEventListener("pointermove", onMove);
+    handle.addEventListener("pointerup", onUp, { once: true });
+  }
 
   return (
-    <aside className="bg-sidebar text-sidebar-foreground flex h-full w-64 shrink-0 flex-col border-r">
+    <aside
+      className="bg-sidebar text-sidebar-foreground relative flex h-full shrink-0 flex-col border-r"
+      style={{ width }}
+    >
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize sidebar"
+        aria-valuenow={width}
+        aria-valuemin={MIN_WIDTH}
+        aria-valuemax={MAX_WIDTH}
+        className="hover:bg-primary/20 absolute inset-y-0 -right-1 z-20 w-2 cursor-col-resize"
+        onPointerDown={startResize}
+        onDoubleClick={() => {
+          setWidth(DEFAULT_WIDTH);
+          localStorage.setItem(WIDTH_KEY, String(DEFAULT_WIDTH));
+        }}
+      />
       <div role="tablist" aria-label="Sidebar" className="flex gap-1 border-b px-2 py-1.5">
         <TabButton active={shown === "library"} onClick={() => onTabChange("library")}>
           Library
