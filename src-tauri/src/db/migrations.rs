@@ -10,6 +10,7 @@ use crate::error::{AppError, AppResult};
 const MIGRATIONS: &[&str] = &[
     include_str!("../../migrations/0001_init.sql"),
     include_str!("../../migrations/0002_zoom_fit.sql"),
+    include_str!("../../migrations/0003_annotations.sql"),
 ];
 
 pub fn latest_version() -> i64 {

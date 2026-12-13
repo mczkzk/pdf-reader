@@ -72,7 +72,7 @@ export function useLibrary() {
   /** Asks first. Returns true if the entry was removed. */
   const removeWithConfirm = useCallback(async (doc: DocumentEntry): Promise<boolean> => {
     const ok = await confirm(
-      `The PDF file stays on your disk, but the reading position saved for it will be deleted.`,
+      `The PDF file stays on your disk, but its highlights, notes, drawings and reading position will be deleted.`,
       { title: `Remove “${doc.title}” from the library?`, kind: "warning", okLabel: "Remove" },
     );
     if (!ok) return false;

@@ -1,3 +1,4 @@
+pub mod annotations;
 pub mod documents;
 mod migrations;
 pub mod reading_progress;

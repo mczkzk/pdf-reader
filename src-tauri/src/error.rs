@@ -31,6 +31,9 @@ pub enum AppError {
     #[error("{0} is not a PDF file")]
     NotAPdf(String),
 
+    #[error("no annotation with id {0}")]
+    AnnotationNotFound(i64),
+
     #[error("{0} is already in the library as another entry")]
     AlreadyInLibrary(String),
 

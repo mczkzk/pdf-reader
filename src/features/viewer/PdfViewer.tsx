@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
 
 import { readDocumentFile, updateDocumentMetadata, type DocumentEntry } from "@/lib/api/documents";
+import type { PageAnnotations } from "@/features/annotations/AnnotationLayer";
+import { AnnotationTools, TOOL_SHORTCUTS } from "@/features/annotations/AnnotationTools";
+import { isMarkingTool, TOOL_COLORS, type MarkingTool, type Tool } from "@/features/annotations/tools";
+import { useAnnotations } from "@/features/annotations/useAnnotations";
+import type { Annotation } from "@/lib/api/annotations";
 import { getReadingProgress, type ReadingPosition } from "@/lib/api/readingProgress";
 import { loadOutline, type OutlineItem } from "@/lib/pdf/outline";
 import { loadPdf, readAuthor, type PDFDocumentProxy } from "@/lib/pdf/pdfjs";
@@ -38,6 +43,8 @@ type LoadState =
 // How far down the screen (as a fraction of its height) a page must reach to count as the current
 // page while scrolling. Near the top, so jumping to a page, which puts its top there, makes it current.
 const READING_LINE = 0.1;
+
+const NO_ANNOTATIONS: Annotation[] = [];
 
 export function PdfViewer({
   document,
@@ -138,6 +145,22 @@ function ReadyViewer({ documentId, pdf, saved, title, search, onCurrentPageChang
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
   const visible = useVisibleSize(scrollEl);
   const sizes = usePageSizes(pdf);
+  const annotations = useAnnotations(documentId);
+  const [tool, setTool] = useState<Tool>("select");
+  const [colors, setColors] = useState<Record<MarkingTool, string>>({
+    highlight: TOOL_COLORS.highlight[0],
+    pen: TOOL_COLORS.pen[0],
+    note: TOOL_COLORS.note[0],
+  });
+  const color = isMarkingTool(tool) ? colors[tool] : "";
+  const { create, update, remove, byPage } = annotations;
+  const annotationActions = useMemo(() => ({ create, update, remove }), [create, update, remove]);
+  const annotationsFor = (pageNumber: number): PageAnnotations => ({
+    annotations: byPage.get(pageNumber) ?? NO_ANNOTATIONS,
+    tool,
+    color,
+    actions: annotationActions,
+  });
 
   // The pages currently laid out: every page when scrolling, only the open one in single mode.
   const laidOut = useMemo(
@@ -269,6 +292,12 @@ function ReadyViewer({ documentId, pdf, saved, title, search, onCurrentPageChang
       // Leave keys alone while the user types, for example in the page number box.
       if (e.target instanceof HTMLElement && e.target.closest("input, textarea, select, [contenteditable]")) return;
 
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) void annotations.redo();
+        else void annotations.undo();
+        return;
+      }
       if (e.metaKey || e.ctrlKey) {
         // ";" is the plus key on Japanese keyboards.
         if (e.key === "=" || e.key === "+" || e.key === ";") setZoom(stepZoom(percent, "in"));
@@ -279,6 +308,15 @@ function ReadyViewer({ documentId, pdf, saved, title, search, onCurrentPageChang
         return;
       }
       if (e.altKey) return;
+      if (e.key === "Escape") {
+        setTool("select");
+        return;
+      }
+      const toolForKey = TOOL_SHORTCUTS[e.key.toLowerCase()];
+      if (toolForKey && !e.shiftKey) {
+        setTool(toolForKey);
+        return;
+      }
 
       const keyToPage: Record<string, number> = {
         ArrowLeft: currentPage - 1,
@@ -295,7 +333,7 @@ function ReadyViewer({ documentId, pdf, saved, title, search, onCurrentPageChang
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [currentPage, mode, pageCount, percent, goToPage]);
+  }, [currentPage, mode, pageCount, percent, goToPage, annotations]);
 
   if (sizes === null) return <CenteredMessage>Laying out pages…</CenteredMessage>;
 
@@ -311,7 +349,27 @@ function ReadyViewer({ documentId, pdf, saved, title, search, onCurrentPageChang
         onGoToPage={goToPage}
         onModeChange={setMode}
         onZoomChange={setZoom}
+        tools={
+          <AnnotationTools
+            tool={tool}
+            color={color}
+            canUndo={annotations.canUndo}
+            canRedo={annotations.canRedo}
+            onToolChange={setTool}
+            onColorChange={(c) => isMarkingTool(tool) && setColors((prev) => ({ ...prev, [tool]: c }))}
+            onUndo={() => void annotations.undo()}
+            onRedo={() => void annotations.redo()}
+          />
+        }
       />
+      {annotations.error && (
+        <div role="alert" className="text-destructive flex items-center gap-2 border-b px-4 py-1.5 text-xs">
+          <span className="flex-1">{annotations.error}</span>
+          <button type="button" className="underline" onClick={annotations.dismissError}>
+            Dismiss
+          </button>
+        </div>
+      )}
       <div
         ref={setScrollEl}
         className="min-h-0 flex-1 overflow-auto bg-neutral-200 [scrollbar-gutter:stable] dark:bg-neutral-800"
@@ -328,6 +386,7 @@ function ReadyViewer({ documentId, pdf, saved, title, search, onCurrentPageChang
                 scale={scale}
                 search={pageSearch(search, currentPage)}
                 onGoToPage={goToPage}
+                annotations={annotationsFor(currentPage)}
               />
             </div>
           ) : (
@@ -338,6 +397,7 @@ function ReadyViewer({ documentId, pdf, saved, title, search, onCurrentPageChang
               scrollRoot={scrollEl}
               search={search}
               onGoToPage={goToPage}
+              annotationsFor={annotationsFor}
             />
           ))}
       </div>

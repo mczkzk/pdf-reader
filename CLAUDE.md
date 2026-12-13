@@ -36,6 +36,9 @@ The `sqlite3` CLI does not enable foreign keys by default, so `ON DELETE CASCADE
 - **PDF.js 6** (`pdfjs-dist`), worker bundled locally (`src/lib/pdf/pdfjs.ts`). Pages render to a
   canvas at `devicePixelRatio`, with PDF.js's text layer on top for selection.
   Annotations must go in a separate layer, never into the PDF canvas.
+- Annotations are stored in page points at scale 1 (origin top left), never in screen pixels.
+  Their `data` JSON format is defined only by the TypeScript types in `src/lib/api/annotations.ts`.
+  Undo of a delete restores the same id (`restore_annotation`), so the undo history stays valid.
 - Title defaults to the file name; author and page count are filled in on first open
   (`page_count = 0` means "not parsed yet").
 - Frontend layout: `src/features/<feature>/` for feature components and hooks,
@@ -51,4 +54,5 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
 - [x] Search in the PDF (Cmd+F, Cmd+G, result list, highlights via the CSS Custom Highlight API)
 - [x] Page thumbnails (sidebar "Pages" tab)
 - [x] Links inside the PDF (own link layer from `page.getAnnotations()`; web links only http(s), mailto, tel)
-- [ ] Annotations: highlight, pen, sticky notes, comments, undo/redo (SPEC Phase 2)
+- [x] Annotations: highlight, pen, sticky notes, eraser, undo/redo (`annotations` table, migration 0003)
+- [ ] Annotations, next: change color of an existing mark, list of all annotations, comments on highlights

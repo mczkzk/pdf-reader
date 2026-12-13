@@ -19,6 +19,8 @@ type Props = {
   onGoToPage: (pageNumber: number) => void;
   onModeChange: (mode: ViewMode) => void;
   onZoomChange: (zoom: Zoom) => void;
+  /** The annotation tools, shown after the title. */
+  tools: React.ReactNode;
 };
 
 export function ViewerToolbar({
@@ -31,10 +33,12 @@ export function ViewerToolbar({
   onGoToPage,
   onModeChange,
   onZoomChange,
+  tools,
 }: Props) {
   return (
     <div className="flex items-center gap-2 border-b px-3 py-1.5">
       <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">{title}</span>
+      {tools}
 
       <Button
         variant="ghost"

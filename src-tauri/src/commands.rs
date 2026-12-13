@@ -6,6 +6,7 @@ use tauri::State;
 use tauri::ipc::Response;
 
 use crate::db::Database;
+use crate::db::annotations::{self, Annotation, AnnotationInput};
 use crate::db::documents::{self, Document};
 use crate::db::reading_progress::{self, ReadingPosition, ReadingProgress};
 use crate::error::{AppError, AppResult};
@@ -128,6 +129,48 @@ pub fn save_reading_progress(
 ) -> AppResult<ReadingProgress> {
     let conn = db.conn()?;
     reading_progress::save(&conn, id, &position)
+}
+
+#[tauri::command]
+pub fn list_annotations(db: State<'_, Database>, id: i64) -> AppResult<Vec<Annotation>> {
+    let conn = db.conn()?;
+    annotations::list(&conn, id)
+}
+
+#[tauri::command]
+pub fn create_annotation(
+    db: State<'_, Database>,
+    id: i64,
+    annotation: AnnotationInput,
+) -> AppResult<Annotation> {
+    let conn = db.conn()?;
+    annotations::create(&conn, id, &annotation)
+}
+
+#[tauri::command]
+pub fn update_annotation(
+    db: State<'_, Database>,
+    annotation_id: i64,
+    annotation: AnnotationInput,
+) -> AppResult<Annotation> {
+    let conn = db.conn()?;
+    annotations::update(&conn, annotation_id, &annotation)
+}
+
+#[tauri::command]
+pub fn delete_annotation(db: State<'_, Database>, annotation_id: i64) -> AppResult<()> {
+    let conn = db.conn()?;
+    annotations::delete(&conn, annotation_id)
+}
+
+/// Puts back a deleted annotation with its old id, for undo.
+#[tauri::command]
+pub fn restore_annotation(
+    db: State<'_, Database>,
+    annotation: Annotation,
+) -> AppResult<Annotation> {
+    let conn = db.conn()?;
+    annotations::restore(&conn, &annotation)
 }
 
 /// PDF files start with "%PDF-", but some tools put a few bytes before it,

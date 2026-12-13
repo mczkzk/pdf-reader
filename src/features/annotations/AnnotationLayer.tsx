@@ -1,0 +1,346 @@
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { StickyNote, Trash2 } from "lucide-react";
+import { Popover } from "radix-ui";
+
+import { Button } from "@/components/ui/button";
+import type { Annotation, Rect } from "@/lib/api/annotations";
+import { cn } from "@/lib/utils";
+
+import { hitTest, inkPath, mergeLineRects, NOTE_SIZE_PT } from "./geometry";
+import { PEN_WIDTH_PT, type Tool } from "./tools";
+import type { AnnotationsState } from "./useAnnotations";
+
+/** What every page needs to show and change annotations. */
+export type PageAnnotations = {
+  annotations: Annotation[];
+  tool: Tool;
+  color: string;
+  actions: Pick<AnnotationsState, "create" | "update" | "remove">;
+};
+
+type ShapesProps = { annotations: Annotation[]; scale: number };
+
+/**
+ * Highlights and pen strokes. Drawn above the page image but below the invisible text, so the
+ * text can still be selected through them.
+ */
+export function AnnotationShapes({ annotations, scale }: ShapesProps) {
+  return (
+    <svg className="pointer-events-none absolute inset-0 h-full w-full mix-blend-multiply" aria-hidden>
+      {annotations.map((a) => {
+        if (a.kind === "highlight") {
+          return a.data.rects.map((r, i) => (
+            <rect
+              key={`${a.id}:${i}`}
+              x={r.x * scale}
+              y={r.y * scale}
+              width={r.width * scale}
+              height={r.height * scale}
+              rx={2}
+              fill={a.color}
+              fillOpacity={0.45}
+            />
+          ));
+        }
+        if (a.kind === "ink") {
+          return (
+            <path
+              key={a.id}
+              d={inkPath(a.data.points, scale)}
+              fill="none"
+              stroke={a.color}
+              strokeWidth={a.data.width * scale}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          );
+        }
+        return null;
+      })}
+    </svg>
+  );
+}
+
+type ControlsProps = PageAnnotations & {
+  pageNumber: number;
+  scale: number;
+  textLayerRef: RefObject<HTMLDivElement | null>;
+};
+
+/** Sticky notes, and the surface that takes the pen, note and eraser tools. On top of the page. */
+export function AnnotationControls({
+  annotations,
+  tool,
+  color,
+  actions,
+  pageNumber,
+  scale,
+  textLayerRef,
+}: ControlsProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [stroke, setStroke] = useState<[number, number][] | null>(null);
+  // The drag in progress, kept outside React state so every move sees the latest points.
+  const dragRef = useRef<{ pointerId: number; points: [number, number][] } | null>(null);
+  const [openNoteId, setOpenNoteId] = useState<number | null>(null);
+  const erasedRef = useRef(new Set<number>());
+
+  const toPagePoint = (e: { clientX: number; clientY: number }): [number, number] => {
+    const box = rootRef.current!.getBoundingClientRect();
+    return [(e.clientX - box.left) / scale, (e.clientY - box.top) / scale];
+  };
+
+  // With the highlighter, selecting text marks it as soon as the mouse is released.
+  useEffect(() => {
+    if (tool !== "highlight") return;
+    const onPointerUp = () => {
+      // Let the browser finish the selection first.
+      window.setTimeout(() => {
+        const layer = textLayerRef.current;
+        const root = rootRef.current;
+        const selection = window.getSelection();
+        if (!layer || !root || !selection || selection.isCollapsed || selection.rangeCount === 0) return;
+        const marked = selectedPart(selection.getRangeAt(0), layer, root.getBoundingClientRect(), scale);
+        if (!marked) return;
+        void actions.create({
+          kind: "highlight",
+          pageNumber,
+          color,
+          data: { rects: marked.rects },
+          text: marked.text,
+        });
+        // Cleared a moment later, so every page of a selection across pages reads it first.
+        window.setTimeout(() => selection.removeAllRanges(), 0);
+      }, 0);
+    };
+    window.addEventListener("pointerup", onPointerUp);
+    return () => window.removeEventListener("pointerup", onPointerUp);
+  }, [tool, color, scale, pageNumber, actions, textLayerRef]);
+
+  const eraseAt = (x: number, y: number) => {
+    // A few screen pixels of slack, whatever the zoom.
+    const tolerance = 6 / scale;
+    for (const a of annotations) {
+      if (erasedRef.current.has(a.id) || !hitTest(a, x, y, tolerance)) continue;
+      erasedRef.current.add(a.id);
+      void actions.remove(a);
+    }
+  };
+
+  const surfaceActive = tool === "pen" || tool === "eraser" || tool === "note";
+
+  return (
+    <div ref={rootRef} className="pointer-events-none absolute inset-0">
+      {annotations.map((a) =>
+        a.kind === "note" ? (
+          <NoteMarker
+            key={a.id}
+            note={a}
+            scale={scale}
+            open={openNoteId === a.id}
+            onOpenChange={(open) => setOpenNoteId(open ? a.id : null)}
+            actions={actions}
+          />
+        ) : null,
+      )}
+
+      {surfaceActive && (
+        <div
+          className={cn(
+            "pointer-events-auto absolute inset-0 touch-none",
+            // Notes stay clickable while placing notes, but the pen and eraser go over them.
+            tool === "note" ? "z-20 cursor-copy" : "z-40",
+            tool === "pen" && "cursor-crosshair",
+            tool === "eraser" && "cursor-cell",
+          )}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            const [x, y] = toPagePoint(e);
+            if (tool === "note") {
+              // A click beside an open note only closes it, rather than also adding another.
+              if (openNoteId !== null) return;
+              const size = NOTE_SIZE_PT;
+              void actions
+                .create({ kind: "note", pageNumber, color, data: { x: x - size / 2, y: y - size / 2 }, text: "" })
+                .then((created) => created && setOpenNoteId(created.id));
+              return;
+            }
+            // Keeps receiving moves when the pointer leaves the page mid-stroke.
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+              // Without capture the stroke still works while the pointer stays on the page.
+            }
+            dragRef.current = { pointerId: e.pointerId, points: [[x, y]] };
+            if (tool === "pen") setStroke([[x, y]]);
+            else {
+              erasedRef.current = new Set();
+              eraseAt(x, y);
+            }
+          }}
+          onPointerMove={(e) => {
+            const drag = dragRef.current;
+            if (!drag || drag.pointerId !== e.pointerId) return;
+            const [x, y] = toPagePoint(e);
+            if (tool === "pen") {
+              const [lx, ly] = drag.points[drag.points.length - 1];
+              // Skip points too close to the last one; they add size without changing the line.
+              if (Math.hypot(x - lx, y - ly) < 0.75) return;
+              drag.points.push([x, y]);
+              setStroke([...drag.points]);
+            } else if (tool === "eraser") eraseAt(x, y);
+          }}
+          onPointerUp={(e) => {
+            const drag = dragRef.current;
+            if (!drag || drag.pointerId !== e.pointerId) return;
+            dragRef.current = null;
+            if (tool !== "pen") return;
+            const points = drag.points.map(([x, y]) => [round(x), round(y)] as [number, number]);
+            setStroke(null);
+            void actions.create({ kind: "ink", pageNumber, color, data: { width: PEN_WIDTH_PT, points }, text: null });
+          }}
+          onPointerCancel={() => {
+            dragRef.current = null;
+            setStroke(null);
+          }}
+        />
+      )}
+
+      {stroke && (
+        <svg className="pointer-events-none absolute inset-0 z-50 h-full w-full" aria-hidden>
+          <path
+            d={inkPath(stroke, scale)}
+            fill="none"
+            stroke={color}
+            strokeWidth={PEN_WIDTH_PT * scale}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      )}
+    </div>
+  );
+}
+
+function NoteMarker({
+  note,
+  scale,
+  open,
+  onOpenChange,
+  actions,
+}: {
+  note: Extract<Annotation, { kind: "note" }>;
+  scale: number;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  actions: PageAnnotations["actions"];
+}) {
+  const [draft, setDraft] = useState(note.text ?? "");
+  const size = NOTE_SIZE_PT * scale;
+
+  useEffect(() => {
+    if (open) setDraft(note.text ?? "");
+  }, [open, note.text]);
+
+  function close() {
+    onOpenChange(false);
+    // A note left empty is removed, so a stray click does not leave a blank note behind.
+    if (draft.trim() === "") void actions.remove(note);
+    else if (draft !== (note.text ?? "")) void actions.update(note, { ...note, text: draft });
+  }
+
+  return (
+    <Popover.Root open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
+      <Popover.Trigger asChild>
+        <button
+          type="button"
+          aria-label={note.text ? `Note: ${note.text}` : "Empty note"}
+          title={note.text ?? undefined}
+          className="pointer-events-auto absolute z-30 flex items-center justify-center rounded-sm shadow-md ring-1 ring-black/20"
+          style={{ left: note.data.x * scale, top: note.data.y * scale, width: size, height: size, background: note.color }}
+        >
+          <StickyNote className="text-black/70" style={{ width: size * 0.65, height: size * 0.65 }} />
+        </button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          side="right"
+          align="start"
+          sideOffset={6}
+          className="bg-popover text-popover-foreground z-50 flex w-64 flex-col gap-2 rounded-md border p-2 shadow-lg"
+          onKeyDown={(e) => {
+            // Cmd+Enter closes and saves, as in many note apps.
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) close();
+          }}
+        >
+          <textarea
+            autoFocus
+            aria-label="Note"
+            placeholder="Write a note…"
+            className="border-input bg-background min-h-24 resize-y rounded-md border p-2 text-sm"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+          />
+          <div className="flex items-center justify-between">
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Delete note"
+              onClick={() => {
+                onOpenChange(false);
+                void actions.remove(note);
+              }}
+            >
+              <Trash2 />
+            </Button>
+            <Button size="xs" onClick={close}>
+              Done
+            </Button>
+          </div>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
+/**
+ * The part of a selection that is on this page: one box per line in page points, and its text.
+ * Boxes come from the selected text itself, not from the layer's other elements, so dragging
+ * past the last line does not mark the empty rest of the page.
+ */
+function selectedPart(
+  range: Range,
+  layer: HTMLElement,
+  pageBox: DOMRect,
+  scale: number,
+): { rects: Rect[]; text: string } | null {
+  if (!range.intersectsNode(layer)) return null;
+  const part = range.cloneRange();
+  if (!layer.contains(part.startContainer)) part.setStart(layer, 0);
+  if (!layer.contains(part.endContainer)) part.setEnd(layer, layer.childNodes.length);
+
+  const rects: Rect[] = [];
+  const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!part.intersectsNode(node)) continue;
+    const piece = document.createRange();
+    piece.selectNodeContents(node);
+    if (node === part.startContainer) piece.setStart(node, part.startOffset);
+    if (node === part.endContainer) piece.setEnd(node, part.endOffset);
+    for (const r of piece.getClientRects()) {
+      if (r.width < 0.5 || r.height < 0.5) continue;
+      rects.push({
+        x: round((r.left - pageBox.left) / scale),
+        y: round((r.top - pageBox.top) / scale),
+        width: round(r.width / scale),
+        height: round(r.height / scale),
+      });
+    }
+  }
+  const text = part.toString().replace(/\s+/g, " ").trim();
+  return rects.length === 0 ? null : { rects: mergeLineRects(rects), text };
+}
+
+/** Two decimals of a point is far finer than the eye can see, and keeps the stored JSON small. */
+function round(n: number): number {
+  return Math.round(n * 100) / 100;
+}
