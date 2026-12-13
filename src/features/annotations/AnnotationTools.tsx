@@ -60,7 +60,7 @@ export function AnnotationTools({
       {/* Always takes its place, only hidden for tools without colors, so the buttons around it
           never shift when switching tools. */}
       <div
-        className={cn("flex items-center gap-1 px-1", !isMarkingTool(tool) && "invisible")}
+        className={cn("flex items-center gap-1 px-0.5", !isMarkingTool(tool) && "invisible")}
         role="group"
         aria-label="Color"
         aria-hidden={!isMarkingTool(tool)}
@@ -72,7 +72,7 @@ export function AnnotationTools({
             aria-label={`Color ${c}`}
             aria-pressed={color === c}
             className={cn(
-              "size-4 rounded-full ring-offset-1 ring-offset-background",
+              "size-3.5 rounded-full ring-offset-1 ring-offset-background",
               color === c ? "ring-foreground ring-2" : "ring-1 ring-black/20",
             )}
             style={{ background: c }}

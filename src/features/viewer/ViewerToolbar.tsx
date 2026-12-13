@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Bookmark, ChevronLeft, ChevronRight, File, Minus, Plus, Rows3 } from "lucide-react";
+import { Bookmark, ChevronLeft, ChevronRight, File, Minus, Plus, Rows3, Sparkles } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -23,6 +23,8 @@ type Props = {
   tools: React.ReactNode;
   bookmarked: boolean;
   onToggleBookmark: () => void;
+  aiOpen: boolean;
+  onToggleAi: () => void;
 };
 
 export function ViewerToolbar({
@@ -38,44 +40,52 @@ export function ViewerToolbar({
   tools,
   bookmarked,
   onToggleBookmark,
+  aiOpen,
+  onToggleAi,
 }: Props) {
   return (
-    <div className="flex items-center gap-2 border-b px-3 py-1.5">
-      <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">{title}</span>
-      {tools}
+    // The title gives way first when the window is narrow (for example with the AI panel open).
+    // If even that is not enough, whole groups move to a second row, never single buttons.
+    <div className="@container flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-2 py-1.5">
+      <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
+        <span className="hidden @min-[60rem]:inline">{title}</span>
+      </span>
+      <div className="flex shrink-0 items-center">{tools}</div>
 
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={bookmarked ? "Remove bookmark from this page" : "Bookmark this page"}
-        aria-pressed={bookmarked}
-        title={bookmarked ? "Remove bookmark (⌘D)" : "Bookmark this page (⌘D)"}
-        onClick={onToggleBookmark}
-      >
-        <Bookmark className={cn(bookmarked && "fill-red-500 text-red-500")} />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Previous page"
-        disabled={currentPage <= 1}
-        onClick={() => onGoToPage(currentPage - 1)}
-      >
-        <ChevronLeft />
-      </Button>
-      {/* Keyed by page so the box shows the new page number whenever the page changes elsewhere. */}
-      <PageNumberInput key={currentPage} currentPage={currentPage} pageCount={pageCount} onGoToPage={onGoToPage} />
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Next page"
-        disabled={currentPage >= pageCount}
-        onClick={() => onGoToPage(currentPage + 1)}
-      >
-        <ChevronRight />
-      </Button>
+      <div className="flex shrink-0 items-center gap-0.5">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={bookmarked ? "Remove bookmark from this page" : "Bookmark this page"}
+          aria-pressed={bookmarked}
+          title={bookmarked ? "Remove bookmark (⌘D)" : "Bookmark this page (⌘D)"}
+          onClick={onToggleBookmark}
+        >
+          <Bookmark className={cn(bookmarked && "fill-red-500 text-red-500")} />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Previous page"
+          disabled={currentPage <= 1}
+          onClick={() => onGoToPage(currentPage - 1)}
+        >
+          <ChevronLeft />
+        </Button>
+        {/* Keyed by page so the box shows the new page number whenever the page changes elsewhere. */}
+        <PageNumberInput key={currentPage} currentPage={currentPage} pageCount={pageCount} onGoToPage={onGoToPage} />
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Next page"
+          disabled={currentPage >= pageCount}
+          onClick={() => onGoToPage(currentPage + 1)}
+        >
+          <ChevronRight />
+        </Button>
+      </div>
 
-      <div className="ml-2 flex items-center gap-0.5">
+      <div className="flex shrink-0 items-center gap-0.5">
         <Button
           variant="ghost"
           size="icon-sm"
@@ -97,13 +107,26 @@ export function ViewerToolbar({
         </Button>
       </div>
 
-      <div className="ml-2 flex rounded-lg border p-0.5" role="group" aria-label="Page layout">
-        <ModeButton label="Single page" active={mode === "single"} onClick={() => onModeChange("single")}>
-          <File />
-        </ModeButton>
-        <ModeButton label="Continuous scroll" active={mode === "continuous"} onClick={() => onModeChange("continuous")}>
-          <Rows3 />
-        </ModeButton>
+      <div className="flex shrink-0 items-center gap-1">
+        <div className="flex rounded-lg border p-0.5" role="group" aria-label="Page layout">
+          <ModeButton label="Single page" active={mode === "single"} onClick={() => onModeChange("single")}>
+            <File />
+          </ModeButton>
+          <ModeButton label="Continuous scroll" active={mode === "continuous"} onClick={() => onModeChange("continuous")}>
+            <Rows3 />
+          </ModeButton>
+        </div>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={aiOpen ? "Close AI panel" : "Open AI panel"}
+          aria-pressed={aiOpen}
+          title="AI (⌘J)"
+          className={cn(aiOpen && "bg-muted text-foreground")}
+          onClick={onToggleAi}
+        >
+          <Sparkles />
+        </Button>
       </div>
     </div>
   );
@@ -128,7 +151,7 @@ function PageNumberInput({
   }
 
   return (
-    <label className="flex items-center gap-1 text-xs tabular-nums">
+    <label className="flex shrink-0 items-center gap-1 text-xs whitespace-nowrap tabular-nums">
       <input
         aria-label="Page number"
         inputMode="numeric"

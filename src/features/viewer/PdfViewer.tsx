@@ -39,6 +39,8 @@ type Props = {
   onToggleBookmark: (pageNumber: number) => void;
   /** Called each time the reading position is saved, with the new "last read" time. */
   onProgressSaved: (progress: ReadingProgress) => void;
+  aiOpen: boolean;
+  onToggleAi: () => void;
   ref?: Ref<PdfViewerHandle>;
 };
 
@@ -64,6 +66,8 @@ export function PdfViewer({
   bookmarkedPages,
   onToggleBookmark,
   onProgressSaved,
+  aiOpen,
+  onToggleAi,
   ref,
 }: Props) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
@@ -135,6 +139,8 @@ export function PdfViewer({
       bookmarkedPages={bookmarkedPages}
       onToggleBookmark={onToggleBookmark}
       onProgressSaved={onProgressSaved}
+      aiOpen={aiOpen}
+      onToggleAi={onToggleAi}
       onCurrentPageChange={onCurrentPageChange}
     />
   );
@@ -151,6 +157,8 @@ type ReadyViewerProps = {
   bookmarkedPages: Set<number>;
   onToggleBookmark: (pageNumber: number) => void;
   onProgressSaved: (progress: ReadingProgress) => void;
+  aiOpen: boolean;
+  onToggleAi: () => void;
   onCurrentPageChange: (pageNumber: number) => void;
   ref?: Ref<PdfViewerHandle>;
 };
@@ -165,6 +173,8 @@ function ReadyViewer({
   bookmarkedPages,
   onToggleBookmark,
   onProgressSaved,
+  aiOpen,
+  onToggleAi,
   onCurrentPageChange,
   ref,
 }: ReadyViewerProps) {
@@ -406,6 +416,8 @@ function ReadyViewer({
         onZoomChange={setZoom}
         bookmarked={bookmarkedPages.has(currentPage)}
         onToggleBookmark={() => onToggleBookmark(currentPage)}
+        aiOpen={aiOpen}
+        onToggleAi={onToggleAi}
         tools={
           <AnnotationTools
             tool={tool}
@@ -436,7 +448,11 @@ function ReadyViewer({
           laidOut !== null &&
           scrollEl !== null &&
           (mode === "single" ? (
-            <div className="relative mx-auto w-fit bg-white shadow-md" style={pageBoxSize(laidOut[0], scale)}>
+            <div
+              data-page={currentPage}
+              className="relative mx-auto w-fit bg-white shadow-md"
+              style={pageBoxSize(laidOut[0], scale)}
+            >
               <PdfPageCanvas
                 pdf={pdf}
                 pageNumber={currentPage}

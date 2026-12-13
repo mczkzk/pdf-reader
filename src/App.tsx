@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { Button } from "@/components/ui/button";
+import { AiPanel } from "@/features/ai/AiPanel";
+import { useAiAssistant } from "@/features/ai/useAiAssistant";
+import { useTextSelection } from "@/features/ai/useTextSelection";
 import { AnnotationListPanel } from "@/features/annotations/AnnotationListPanel";
 import { useAnnotations } from "@/features/annotations/useAnnotations";
 import { useBookmarks } from "@/features/bookmarks/useBookmarks";
@@ -17,6 +20,7 @@ import { PdfViewer, type PdfViewerHandle } from "@/features/viewer/PdfViewer";
 import type { DocumentEntry } from "@/lib/api/documents";
 import { sectionTitleAt, type OutlineItem } from "@/lib/pdf/outline";
 import type { PDFDocumentProxy } from "@/lib/pdf/pdfjs";
+import { getPageText } from "@/lib/pdf/textSearch";
 
 function App() {
   const {
@@ -47,6 +51,11 @@ function App() {
   // Kept here rather than in the viewer, so the sidebar can list them too.
   const annotations = useAnnotations(selected?.fileExists ? selected.id : null);
   const bookmarks = useBookmarks(selected?.fileExists ? selected.id : null);
+  const [aiOpen, setAiOpen] = useState(false);
+  const assistant = useAiAssistant();
+  const textSelection = useTextSelection(currentPage);
+  const { clear: clearTextSelection } = textSelection;
+  useEffect(() => clearTextSelection(), [selectedId, clearTextSelection]);
 
   // Cmd+F opens search, Cmd+G and Shift+Cmd+G step through the matches, as in other Mac apps.
   const { next: nextMatch, previous: previousMatch } = search;
@@ -54,7 +63,10 @@ function App() {
     function onKeyDown(e: KeyboardEvent) {
       if (!(e.metaKey || e.ctrlKey) || selected === null) return;
       const key = e.key.toLowerCase();
-      if (key === "f") {
+      if (key === "j") {
+        e.preventDefault();
+        setAiOpen((open) => !open);
+      } else if (key === "f") {
         e.preventDefault();
         setSidebarTab("search");
         setSearchFocusRequest((n) => n + 1);
@@ -220,6 +232,8 @@ function App() {
             bookmarkedPages={bookmarks.pages}
             onToggleBookmark={(page) => void bookmarks.toggle(page)}
             onProgressSaved={(progress) => markRead(selected.id, progress.lastReadAt)}
+            aiOpen={aiOpen}
+            onToggleAi={() => setAiOpen((open) => !open)}
           />
         ) : (
           <div className="text-muted-foreground flex h-full items-center justify-center text-sm">
@@ -227,6 +241,16 @@ function App() {
           </div>
         )}
       </main>
+      {aiOpen && selected && pdf && (
+        <AiPanel
+          assistant={assistant}
+          selection={textSelection.selection}
+          onClearSelection={textSelection.clear}
+          currentPage={currentPage}
+          readPage={(n) => getPageText(pdf, n)}
+          onClose={() => setAiOpen(false)}
+        />
+      )}
     </div>
   );
 }

@@ -43,7 +43,9 @@ The `sqlite3` CLI does not enable foreign keys by default, so `ON DELETE CASCADE
   (`page_count = 0` means "not parsed yet").
 - Frontend layout: `src/features/<feature>/` for feature components and hooks,
   `src/components/ui/` for shadcn/ui components.
-- No network access at runtime: no remote fonts, CDNs, telemetry.
+- No network access at runtime: no remote fonts, CDNs, telemetry. The one exception is the AI panel,
+  which talks only to a local Ollama at `http://127.0.0.1:11434` (`src/lib/ai/ollama.ts`), so book
+  text never leaves the machine.
 
 ## Status
 
@@ -60,3 +62,6 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
       backups, and keeps the previous library as `library.before-restore.bak.db`
 - [x] Bookmarks (toolbar button and Cmd+D, listed in the Notes tab, marked on thumbnails)
 - [x] Library order updates as soon as a book is read
+- [x] AI panel (right pane, Cmd+J): explain, translate, summarize the selection or page, and ask
+      questions, through a local Ollama. Answers are in Japanese
+- [ ] AI next: whole-page translation side by side (SPEC Phase 4), a Markdown context of the book
