@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { LibraryPanel } from "@/features/library/LibraryPanel";
 import { useLibrary } from "@/features/library/useLibrary";
 import { OutlineTree } from "@/features/outline/OutlineTree";
 import { Sidebar } from "@/features/sidebar/Sidebar";
 import { PdfViewer, type PdfViewerHandle } from "@/features/viewer/PdfViewer";
+import type { DocumentEntry } from "@/lib/api/documents";
 import type { OutlineItem } from "@/lib/pdf/outline";
 
 function App() {
-  const { documents, error, addFromDialog, replaceDocument, dismissError } = useLibrary();
+  const { documents, error, addFromDialog, relinkFromDialog, removeWithConfirm, replaceDocument, dismissError } =
+    useLibrary();
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const selected = documents.find((doc) => doc.id === selectedId) ?? null;
   const viewerRef = useRef<PdfViewerHandle>(null);
@@ -29,6 +32,20 @@ function App() {
     if (added) setSelectedId(added.id);
   }
 
+  async function handleLocate(doc: DocumentEntry) {
+    const updated = await relinkFromDialog(doc);
+    if (updated) setSelectedId(updated.id);
+  }
+
+  async function handleRemove(doc: DocumentEntry) {
+    // Close the book first, so its last reading position is saved before the entry is deleted
+    // rather than after, which would fail.
+    const wasSelected = selectedId === doc.id;
+    if (wasSelected) setSelectedId(null);
+    const removed = await removeWithConfirm(doc);
+    if (!removed && wasSelected) setSelectedId(doc.id);
+  }
+
   return (
     <div className="flex h-screen overflow-hidden">
       <Sidebar
@@ -40,6 +57,8 @@ function App() {
             error={error}
             onSelect={setSelectedId}
             onAdd={() => void handleAdd()}
+            onLocate={(doc) => void handleLocate(doc)}
+            onRemove={(doc) => void handleRemove(doc)}
             onDismissError={dismissError}
           />
         }
@@ -62,9 +81,26 @@ function App() {
         }
       />
       <main className="min-w-0 flex-1">
-        {selected ? (
+        {selected && !selected.fileExists ? (
+          <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+            <p className="text-sm font-medium">The file for “{selected.title}” was not found.</p>
+            <p className="text-muted-foreground max-w-md text-xs break-all">{selected.filePath}</p>
+            <p className="text-muted-foreground text-xs">
+              If it was moved or renamed, locate it to keep the reading position.
+            </p>
+            <div className="flex gap-2">
+              <Button size="sm" onClick={() => void handleLocate(selected)}>
+                Locate file…
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => void handleRemove(selected)}>
+                Remove from library…
+              </Button>
+            </div>
+          </div>
+        ) : selected ? (
           <PdfViewer
-            key={selected.id}
+            // A new file path means a different file to load, even for the same entry.
+            key={`${selected.id}:${selected.filePath}`}
             ref={viewerRef}
             document={selected}
             onMetadataSaved={replaceDocument}

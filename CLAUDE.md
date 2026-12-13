@@ -43,6 +43,4 @@ The `sqlite3` CLI does not enable foreign keys by default, so `ON DELETE CASCADE
 
 ## Status
 
-Phase 1 (basic viewer). Remaining:
-
-- [ ] Remove from library, relink a missing file
+Phase 1 (basic viewer) is feature complete. Next: Phase 2 (annotations), see SPEC.md.

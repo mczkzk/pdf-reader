@@ -1,7 +1,13 @@
-import { open } from "@tauri-apps/plugin-dialog";
+import { confirm, open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useState } from "react";
 
-import { addDocument, listDocuments, type DocumentEntry } from "@/lib/api/documents";
+import {
+  addDocument,
+  listDocuments,
+  relinkDocument,
+  removeDocument,
+  type DocumentEntry,
+} from "@/lib/api/documents";
 
 export function useLibrary() {
   const [documents, setDocuments] = useState<DocumentEntry[]>([]);
@@ -44,9 +50,53 @@ export function useLibrary() {
     return lastAdded;
   }, [refresh]);
 
+  /** Returns the updated entry, or null if the user canceled or it failed. */
+  const relinkFromDialog = useCallback(async (doc: DocumentEntry): Promise<DocumentEntry | null> => {
+    const path = await open({
+      multiple: false,
+      directory: false,
+      title: `Locate “${doc.title}”`,
+      filters: [{ name: "PDF", extensions: ["pdf"] }],
+    });
+    if (path === null) return null;
+    try {
+      const updated = await relinkDocument(doc.id, path);
+      setDocuments((current) => current.map((d) => (d.id === updated.id ? updated : d)));
+      return updated;
+    } catch (e) {
+      setError(String(e));
+      return null;
+    }
+  }, []);
+
+  /** Asks first. Returns true if the entry was removed. */
+  const removeWithConfirm = useCallback(async (doc: DocumentEntry): Promise<boolean> => {
+    const ok = await confirm(
+      `The PDF file stays on your disk, but the reading position saved for it will be deleted.`,
+      { title: `Remove “${doc.title}” from the library?`, kind: "warning", okLabel: "Remove" },
+    );
+    if (!ok) return false;
+    try {
+      await removeDocument(doc.id);
+      setDocuments((current) => current.filter((d) => d.id !== doc.id));
+      return true;
+    } catch (e) {
+      setError(String(e));
+      return false;
+    }
+  }, []);
+
   const replaceDocument = useCallback((updated: DocumentEntry) => {
     setDocuments((current) => current.map((doc) => (doc.id === updated.id ? updated : doc)));
   }, []);
 
-  return { documents, error, addFromDialog, replaceDocument, dismissError: () => setError(null) };
+  return {
+    documents,
+    error,
+    addFromDialog,
+    relinkFromDialog,
+    removeWithConfirm,
+    replaceDocument,
+    dismissError: () => setError(null),
+  };
 }

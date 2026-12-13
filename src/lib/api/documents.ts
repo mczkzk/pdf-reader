@@ -29,6 +29,16 @@ export function updateDocumentMetadata(
   return invoke<DocumentEntry>("update_document_metadata", { id, ...metadata });
 }
 
+/** Points the entry at a file that was moved or renamed. Title and reading position are kept. */
+export function relinkDocument(id: number, path: string): Promise<DocumentEntry> {
+  return invoke<DocumentEntry>("relink_document", { id, path });
+}
+
+/** Removes the entry and what was saved about it. The PDF file itself is not touched. */
+export function removeDocument(id: number): Promise<void> {
+  return invoke<void>("remove_document", { id });
+}
+
 export async function readDocumentFile(id: number): Promise<Uint8Array> {
   // The command sends raw bytes, which Tauri delivers as an ArrayBuffer.
   const buffer = await invoke<ArrayBuffer>("read_document_file", { id });

@@ -89,6 +89,43 @@ pub fn update_metadata(
     get(conn, id)
 }
 
+/// Points an entry at a file that was moved or renamed. Title and reading position are kept.
+/// The page count is cleared so the viewer reads it again, in case the file is a different edition.
+pub fn relink(conn: &Connection, id: i64, file_path: &str) -> AppResult<Document> {
+    let taken_by: Option<i64> = conn
+        .query_row(
+            "SELECT id FROM documents WHERE file_path = ?1",
+            [file_path],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match taken_by {
+        Some(other) if other != id => return Err(AppError::AlreadyInLibrary(file_path.to_owned())),
+        _ => {}
+    }
+
+    let changed = conn.execute(
+        "UPDATE documents
+         SET file_path = ?2, page_count = 0, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         WHERE id = ?1",
+        params![id, file_path],
+    )?;
+    if changed == 0 {
+        return Err(AppError::DocumentNotFound(id));
+    }
+    get(conn, id)
+}
+
+/// Removes the entry and everything saved about it (reading position, and later notes).
+/// The PDF file itself is not touched.
+pub fn remove(conn: &Connection, id: i64) -> AppResult<()> {
+    let changed = conn.execute("DELETE FROM documents WHERE id = ?1", [id])?;
+    if changed == 0 {
+        return Err(AppError::DocumentNotFound(id));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -128,6 +165,65 @@ mod tests {
         assert!(matches!(
             update_metadata(&conn, 42, None, 1),
             Err(AppError::DocumentNotFound(42))
+        ));
+    }
+
+    #[test]
+    fn relink_changes_path_and_keeps_title() {
+        let conn = test_connection();
+        let doc = insert_or_get(&conn, "/books/a.pdf", "a").unwrap();
+        update_metadata(&conn, doc.id, None, 120).unwrap();
+
+        let moved = relink(&conn, doc.id, "/moved/a-renamed.pdf").unwrap();
+
+        assert_eq!(moved.id, doc.id);
+        assert_eq!(moved.file_path, "/moved/a-renamed.pdf");
+        assert_eq!(moved.title, "a");
+        assert_eq!(moved.page_count, 0);
+    }
+
+    #[test]
+    fn relink_to_own_path_is_allowed() {
+        let conn = test_connection();
+        let doc = insert_or_get(&conn, "/books/a.pdf", "a").unwrap();
+
+        assert!(relink(&conn, doc.id, "/books/a.pdf").is_ok());
+    }
+
+    #[test]
+    fn relink_to_a_path_another_entry_uses_is_refused() {
+        let conn = test_connection();
+        let a = insert_or_get(&conn, "/books/a.pdf", "a").unwrap();
+        insert_or_get(&conn, "/books/b.pdf", "b").unwrap();
+
+        assert!(matches!(
+            relink(&conn, a.id, "/books/b.pdf"),
+            Err(AppError::AlreadyInLibrary(_))
+        ));
+    }
+
+    #[test]
+    fn remove_deletes_entry_and_its_reading_position() {
+        let conn = test_connection();
+        let doc = insert_or_get(&conn, "/books/a.pdf", "a").unwrap();
+        conn.execute(
+            "INSERT INTO reading_progress (document_id, current_page) VALUES (?1, 5)",
+            [doc.id],
+        )
+        .unwrap();
+
+        remove(&conn, doc.id).unwrap();
+
+        assert!(list(&conn).unwrap().is_empty());
+        let progress_rows: i64 = conn
+            .query_row("SELECT COUNT(*) FROM reading_progress", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(progress_rows, 0);
+        assert!(matches!(
+            remove(&conn, doc.id),
+            Err(AppError::DocumentNotFound(_))
         ));
     }
 

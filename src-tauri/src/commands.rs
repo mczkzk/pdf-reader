@@ -95,6 +95,21 @@ pub async fn read_document_file(db: State<'_, Database>, id: i64) -> AppResult<R
     Ok(Response::new(bytes))
 }
 
+/// For a file that was moved or renamed outside the app.
+#[tauri::command]
+pub fn relink_document(db: State<'_, Database>, id: i64, path: String) -> AppResult<DocumentEntry> {
+    ensure_pdf(Path::new(&path))?;
+    let conn = db.conn()?;
+    Ok(documents::relink(&conn, id, &path)?.into())
+}
+
+/// Removes the entry only. The PDF file stays where it is.
+#[tauri::command]
+pub fn remove_document(db: State<'_, Database>, id: i64) -> AppResult<()> {
+    let conn = db.conn()?;
+    documents::remove(&conn, id)
+}
+
 /// `None` when the document has never been opened.
 #[tauri::command]
 pub fn get_reading_progress(

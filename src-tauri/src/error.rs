@@ -31,6 +31,9 @@ pub enum AppError {
     #[error("{0} is not a PDF file")]
     NotAPdf(String),
 
+    #[error("{0} is already in the library as another entry")]
+    AlreadyInLibrary(String),
+
     #[error("could not find the app data folder: {0}")]
     AppDataDir(String),
 }
