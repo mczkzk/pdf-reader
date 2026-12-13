@@ -4,7 +4,7 @@ import { readDocumentFile, updateDocumentMetadata, type DocumentEntry } from "@/
 import type { PageAnnotations } from "@/features/annotations/AnnotationLayer";
 import { AnnotationTools, TOOL_SHORTCUTS } from "@/features/annotations/AnnotationTools";
 import { isMarkingTool, TOOL_COLORS, type MarkingTool, type Tool } from "@/features/annotations/tools";
-import { useAnnotations } from "@/features/annotations/useAnnotations";
+import type { AnnotationsState } from "@/features/annotations/useAnnotations";
 import type { Annotation } from "@/lib/api/annotations";
 import { getReadingProgress, type ReadingPosition } from "@/lib/api/readingProgress";
 import { loadOutline, type OutlineItem } from "@/lib/pdf/outline";
@@ -21,6 +21,8 @@ import { renderScale, scaleToPercent, stepZoom, zoomFromSaved, zoomToSaved, type
 
 export type PdfViewerHandle = {
   goToPage: (pageNumber: number) => void;
+  /** Opens a page with the spot `y` (page points from its top) a little below the top of the screen. */
+  goToPosition: (pageNumber: number, y: number) => void;
 };
 
 type Props = {
@@ -32,6 +34,7 @@ type Props = {
   /** Called with the parsed PDF once it is open, and with `null` while loading or after closing. */
   onPdfChange: (pdf: PDFDocumentProxy | null) => void;
   search: ViewerSearch;
+  annotations: AnnotationsState;
   ref?: Ref<PdfViewerHandle>;
 };
 
@@ -53,6 +56,7 @@ export function PdfViewer({
   onCurrentPageChange,
   onPdfChange,
   search,
+  annotations,
   ref,
 }: Props) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
@@ -120,6 +124,7 @@ export function PdfViewer({
       saved={state.saved}
       title={document.title}
       search={search}
+      annotations={annotations}
       onCurrentPageChange={onCurrentPageChange}
     />
   );
@@ -132,11 +137,21 @@ type ReadyViewerProps = {
   saved: ReadingPosition | null;
   title: string;
   search: ViewerSearch;
+  annotations: AnnotationsState;
   onCurrentPageChange: (pageNumber: number) => void;
   ref?: Ref<PdfViewerHandle>;
 };
 
-function ReadyViewer({ documentId, pdf, saved, title, search, onCurrentPageChange, ref }: ReadyViewerProps) {
+function ReadyViewer({
+  documentId,
+  pdf,
+  saved,
+  title,
+  search,
+  annotations,
+  onCurrentPageChange,
+  ref,
+}: ReadyViewerProps) {
   const pageCount = pdf.numPages;
   const [currentPage, setCurrentPage] = useState(() => Math.min(Math.max(saved?.currentPage ?? 1, 1), pageCount));
   const [mode, setMode] = useState<ViewMode>(saved?.displayMode ?? "single");
@@ -145,7 +160,6 @@ function ReadyViewer({ documentId, pdf, saved, title, search, onCurrentPageChang
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
   const visible = useVisibleSize(scrollEl);
   const sizes = usePageSizes(pdf);
-  const annotations = useAnnotations(documentId);
   const [tool, setTool] = useState<Tool>("select");
   const [colors, setColors] = useState<Record<MarkingTool, string>>({
     highlight: TOOL_COLORS.highlight[0],
@@ -281,7 +295,27 @@ function ReadyViewer({ documentId, pdf, saved, title, search, onCurrentPageChang
     [mode, pageCount, tops, scrollTo],
   );
 
-  useImperativeHandle(ref, () => ({ goToPage }), [goToPage]);
+  // A spot to scroll to once its page is laid out: in single mode the page (and maybe the scale)
+  // changes first, so the position is only known after that render.
+  const pendingSpotRef = useRef<{ pageNumber: number; y: number } | null>(null);
+  const goToPosition = useCallback(
+    (pageNumber: number, y: number) => {
+      pendingSpotRef.current = { pageNumber, y };
+      goToPage(pageNumber);
+    },
+    [goToPage],
+  );
+  useLayoutEffect(() => {
+    const spot = pendingSpotRef.current;
+    if (!spot || !scrollEl || tops === null || scale === null) return;
+    const index = mode === "continuous" ? spot.pageNumber - 1 : 0;
+    if (mode === "single" && spot.pageNumber !== currentPage) return;
+    pendingSpotRef.current = null;
+    // Leave some room above, so the mark is not stuck to the top edge.
+    scrollTo(tops[index] + spot.y * scale - scrollEl.clientHeight * 0.25, lastScrollRef.current.left);
+  });
+
+  useImperativeHandle(ref, () => ({ goToPage, goToPosition }), [goToPage, goToPosition]);
 
   const onCurrentPageChangeRef = useRef(onCurrentPageChange);
   onCurrentPageChangeRef.current = onCurrentPageChange;

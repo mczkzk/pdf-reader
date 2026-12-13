@@ -3,7 +3,11 @@ import { invoke } from "@tauri-apps/api/core";
 // Positions are in PDF points from the top left of the page as shown at scale 1,
 // so annotations stay in place at any zoom.
 export type Rect = { x: number; y: number; width: number; height: number };
-export type HighlightData = { rects: Rect[] };
+export type HighlightData = {
+  rects: Rect[];
+  // The reader's own comment on the highlighted words.
+  comment?: string;
+};
 export type InkData = { width: number; points: [number, number][] };
 export type NoteData = { x: number; y: number };
 

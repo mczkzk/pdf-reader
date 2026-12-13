@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { cn } from "@/lib/utils";
 
-export type SidebarTab = "library" | "pages" | "contents" | "search";
+export type SidebarTab = "library" | "pages" | "contents" | "search" | "notes";
 
 type Props = {
   tab: SidebarTab;
@@ -11,6 +11,7 @@ type Props = {
   pages: React.ReactNode;
   contents: React.ReactNode;
   search: React.ReactNode;
+  notes: React.ReactNode;
   /** Off when no document is open: there is nothing to list or search then. */
   documentTabsEnabled: boolean;
 };
@@ -27,9 +28,18 @@ function savedWidth(): number {
 }
 
 /** The left pane. More tabs (bookmarks, reading history) will join these later. */
-export function Sidebar({ tab, onTabChange, library, pages, contents, search, documentTabsEnabled }: Props) {
+export function Sidebar({
+  tab,
+  onTabChange,
+  library,
+  pages,
+  contents,
+  search,
+  notes,
+  documentTabsEnabled,
+}: Props) {
   const shown = documentTabsEnabled ? tab : "library";
-  const panels = { library, pages, contents, search };
+  const panels = { library, pages, contents, search, notes };
   const [width, setWidth] = useState(savedWidth);
 
   function startResize(e: React.PointerEvent<HTMLDivElement>) {
@@ -70,7 +80,7 @@ export function Sidebar({ tab, onTabChange, library, pages, contents, search, do
           localStorage.setItem(WIDTH_KEY, String(DEFAULT_WIDTH));
         }}
       />
-      <div role="tablist" aria-label="Sidebar" className="flex gap-1 border-b px-2 py-1.5">
+      <div role="tablist" aria-label="Sidebar" className="flex gap-0.5 border-b px-1.5 py-1.5">
         <TabButton active={shown === "library"} onClick={() => onTabChange("library")}>
           Library
         </TabButton>
@@ -86,6 +96,9 @@ export function Sidebar({ tab, onTabChange, library, pages, contents, search, do
         </TabButton>
         <TabButton active={shown === "search"} disabled={!documentTabsEnabled} onClick={() => onTabChange("search")}>
           Search
+        </TabButton>
+        <TabButton active={shown === "notes"} disabled={!documentTabsEnabled} onClick={() => onTabChange("notes")}>
+          Notes
         </TabButton>
       </div>
       <div role="tabpanel" className="flex min-h-0 flex-1 flex-col">
@@ -114,7 +127,8 @@ function TabButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "rounded-md px-2 py-1 text-xs font-medium disabled:opacity-40",
+        // Equal shares of the width, so all tabs fit even when the sidebar is narrow.
+        "min-w-0 flex-1 truncate rounded-md px-1 py-1 text-xs font-medium disabled:opacity-40",
         active ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-muted-foreground hover:text-foreground",
       )}
     >

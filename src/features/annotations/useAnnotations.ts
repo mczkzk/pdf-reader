@@ -20,7 +20,8 @@ type Change =
 
 const HISTORY_LIMIT = 200;
 
-export function useAnnotations(documentId: number) {
+/** `documentId` is `null` while no document is open. */
+export function useAnnotations(documentId: number | null) {
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
   const [error, setError] = useState<string | null>(null);
   const undoStack = useRef<Change[]>([]);
@@ -30,6 +31,14 @@ export function useAnnotations(documentId: number) {
   const queue = useRef<Promise<unknown>>(Promise.resolve());
 
   useEffect(() => {
+    // Another book has its own history: undo never reaches into the previous one.
+    undoStack.current = [];
+    redoStack.current = [];
+    syncHistorySize();
+    setAnnotations([]);
+    setError(null);
+    if (documentId === null) return;
+
     let cancelled = false;
     listAnnotations(documentId).then(
       (list) => !cancelled && setAnnotations(list),
@@ -39,6 +48,12 @@ export function useAnnotations(documentId: number) {
       cancelled = true;
     };
   }, [documentId]);
+
+  /** In reading order: by page, then from the top of the page down. */
+  const all = useMemo(
+    () => [...annotations].sort((a, b) => a.pageNumber - b.pageNumber || topOf(a) - topOf(b)),
+    [annotations],
+  );
 
   const byPage = useMemo(() => {
     const map = new Map<number, Annotation[]>();
@@ -76,6 +91,7 @@ export function useAnnotations(documentId: number) {
   const create = useCallback(
     (input: AnnotationInput) =>
       run(async () => {
+        if (documentId === null) throw new Error("no document is open");
         const created = await createAnnotation(documentId, input);
         put(created);
         record({ type: "create", after: created });
@@ -149,6 +165,7 @@ export function useAnnotations(documentId: number) {
   );
 
   return {
+    all,
     byPage,
     create,
     update,
@@ -163,3 +180,15 @@ export function useAnnotations(documentId: number) {
 }
 
 export type AnnotationsState = ReturnType<typeof useAnnotations>;
+
+/** The highest point of an annotation on its page, in page points. */
+export function topOf(a: Annotation): number {
+  switch (a.kind) {
+    case "highlight":
+      return Math.min(...a.data.rects.map((r) => r.y));
+    case "ink":
+      return Math.min(...a.data.points.map(([, y]) => y));
+    case "note":
+      return a.data.y;
+  }
+}

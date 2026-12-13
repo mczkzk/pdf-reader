@@ -55,4 +55,4 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
 - [x] Page thumbnails (sidebar "Pages" tab)
 - [x] Links inside the PDF (own link layer from `page.getAnnotations()`; web links only http(s), mailto, tel)
 - [x] Annotations: highlight, pen, sticky notes, eraser, undo/redo (`annotations` table, migration 0003)
-- [ ] Annotations, next: change color of an existing mark, list of all annotations, comments on highlights
+- [x] Click a mark to change its color, comment on highlights, list of all annotations ("Notes" tab)

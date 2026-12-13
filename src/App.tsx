@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { AnnotationListPanel } from "@/features/annotations/AnnotationListPanel";
+import { useAnnotations } from "@/features/annotations/useAnnotations";
 import { LibraryPanel } from "@/features/library/LibraryPanel";
 import { useLibrary } from "@/features/library/useLibrary";
 import { OutlineTree } from "@/features/outline/OutlineTree";
@@ -25,6 +27,8 @@ function App() {
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>("library");
   const [searchFocusRequest, setSearchFocusRequest] = useState(0);
   const search = useSearch(pdf, (match) => viewerRef.current?.goToPage(match.pageNumber));
+  // Kept here rather than in the viewer, so the sidebar can list them too.
+  const annotations = useAnnotations(selected?.fileExists ? selected.id : null);
 
   // Cmd+F opens search, Cmd+G and Shift+Cmd+G step through the matches, as in other Mac apps.
   const { next: nextMatch, previous: previousMatch } = search;
@@ -81,6 +85,12 @@ function App() {
         onTabChange={setSidebarTab}
         documentTabsEnabled={selected !== null}
         search={<SearchPanel search={search} focusRequest={searchFocusRequest} />}
+        notes={
+          <AnnotationListPanel
+            annotations={annotations.all}
+            onSelect={(pageNumber, y) => viewerRef.current?.goToPosition(pageNumber, y)}
+          />
+        }
         pages={
           pdf === null ? (
             <p className="text-muted-foreground px-3 pt-2 text-sm">Opening…</p>
@@ -150,6 +160,7 @@ function App() {
             onCurrentPageChange={setCurrentPage}
             onPdfChange={setPdf}
             search={{ query: search.query, active: search.active }}
+            annotations={annotations}
           />
         ) : (
           <div className="text-muted-foreground flex h-full items-center justify-center text-sm">

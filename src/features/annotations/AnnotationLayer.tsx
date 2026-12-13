@@ -7,7 +7,7 @@ import type { Annotation, Rect } from "@/lib/api/annotations";
 import { cn } from "@/lib/utils";
 
 import { hitTest, inkPath, mergeLineRects, NOTE_SIZE_PT } from "./geometry";
-import { PEN_WIDTH_PT, type Tool } from "./tools";
+import { PEN_WIDTH_PT, TOOL_COLORS, type Tool } from "./tools";
 import type { AnnotationsState } from "./useAnnotations";
 
 /** What every page needs to show and change annotations. */
@@ -29,18 +29,34 @@ export function AnnotationShapes({ annotations, scale }: ShapesProps) {
     <svg className="pointer-events-none absolute inset-0 h-full w-full mix-blend-multiply" aria-hidden>
       {annotations.map((a) => {
         if (a.kind === "highlight") {
-          return a.data.rects.map((r, i) => (
-            <rect
-              key={`${a.id}:${i}`}
-              x={r.x * scale}
-              y={r.y * scale}
-              width={r.width * scale}
-              height={r.height * scale}
-              rx={2}
-              fill={a.color}
-              fillOpacity={0.45}
-            />
-          ));
+          const last = a.data.rects[a.data.rects.length - 1];
+          return (
+            <g key={a.id}>
+              {a.data.rects.map((r, i) => (
+                <rect
+                  key={i}
+                  x={r.x * scale}
+                  y={r.y * scale}
+                  width={r.width * scale}
+                  height={r.height * scale}
+                  rx={2}
+                  fill={a.color}
+                  fillOpacity={0.45}
+                />
+              ))}
+              {/* A dot at the end of a highlight that has a comment. */}
+              {a.data.comment && last && (
+                <circle
+                  cx={(last.x + last.width) * scale}
+                  cy={last.y * scale}
+                  r={4}
+                  fill={a.color}
+                  stroke="rgb(0 0 0 / 0.45)"
+                  strokeWidth={1}
+                />
+              )}
+            </g>
+          );
         }
         if (a.kind === "ink") {
           return (
@@ -83,6 +99,25 @@ export function AnnotationControls({
   const dragRef = useRef<{ pointerId: number; points: [number, number][] } | null>(null);
   const [openNoteId, setOpenNoteId] = useState<number | null>(null);
   const erasedRef = useRef(new Set<number>());
+  // A highlight or stroke clicked with the select tool, and where, to open its editor there.
+  const [editing, setEditing] = useState<{ id: number; x: number; y: number } | null>(null);
+  const editingAnnotation = editing ? annotations.find((a) => a.id === editing.id) : undefined;
+
+  useEffect(() => {
+    if (tool !== "select") return;
+    const page = rootRef.current?.parentElement;
+    if (!page) return;
+    const onClick = (e: MouseEvent) => {
+      // A drag that selected text, or a click on a link or note, is not a click on a mark.
+      if (!window.getSelection()?.isCollapsed) return;
+      if (e.target instanceof Element && e.target.closest("button")) return;
+      const [x, y] = toPagePoint(e);
+      const hit = [...annotations].reverse().find((a) => a.kind !== "note" && hitTest(a, x, y, 3 / scale));
+      if (hit) setEditing({ id: hit.id, x, y });
+    };
+    page.addEventListener("click", onClick);
+    return () => page.removeEventListener("click", onClick);
+  });
 
   const toPagePoint = (e: { clientX: number; clientY: number }): [number, number] => {
     const box = rootRef.current!.getBoundingClientRect();
@@ -205,6 +240,17 @@ export function AnnotationControls({
         />
       )}
 
+      {editing && editingAnnotation && (
+        <MarkEditor
+          key={editing.id}
+          annotation={editingAnnotation}
+          left={editing.x * scale}
+          top={editing.y * scale}
+          actions={actions}
+          onClose={() => setEditing(null)}
+        />
+      )}
+
       {stroke && (
         <svg className="pointer-events-none absolute inset-0 z-50 h-full w-full" aria-hidden>
           <path
@@ -218,6 +264,97 @@ export function AnnotationControls({
         </svg>
       )}
     </div>
+  );
+}
+
+/** Color, comment and delete for a highlight or pen stroke, opened by clicking it. */
+function MarkEditor({
+  annotation,
+  left,
+  top,
+  actions,
+  onClose,
+}: {
+  annotation: Annotation;
+  left: number;
+  top: number;
+  actions: PageAnnotations["actions"];
+  onClose: () => void;
+}) {
+  const isHighlight = annotation.kind === "highlight";
+  const savedComment = annotation.kind === "highlight" ? (annotation.data.comment ?? "") : "";
+  const [comment, setComment] = useState(savedComment);
+  const palette = isHighlight ? TOOL_COLORS.highlight : TOOL_COLORS.pen;
+
+  function close() {
+    onClose();
+    if (annotation.kind === "highlight" && comment.trim() !== savedComment) {
+      const trimmed = comment.trim();
+      void actions.update(annotation, {
+        ...annotation,
+        data: { ...annotation.data, comment: trimmed === "" ? undefined : trimmed },
+      });
+    }
+  }
+
+  return (
+    <Popover.Root open onOpenChange={(open) => !open && close()}>
+      <Popover.Anchor asChild>
+        <span className="absolute" style={{ left, top }} />
+      </Popover.Anchor>
+      <Popover.Portal>
+        <Popover.Content
+          side="bottom"
+          align="start"
+          sideOffset={8}
+          className="bg-popover text-popover-foreground z-50 flex w-64 flex-col gap-2 rounded-md border p-2 shadow-lg"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) close();
+          }}
+        >
+          {isHighlight && annotation.text && (
+            <p className="text-muted-foreground line-clamp-3 text-xs">“{annotation.text}”</p>
+          )}
+          <div className="flex items-center gap-1.5" role="group" aria-label="Color">
+            {palette.map((c) => (
+              <button
+                key={c}
+                type="button"
+                aria-label={`Color ${c}`}
+                aria-pressed={annotation.color === c}
+                className={cn(
+                  "ring-offset-background size-5 rounded-full ring-offset-1",
+                  annotation.color === c ? "ring-foreground ring-2" : "ring-1 ring-black/20",
+                )}
+                style={{ background: c }}
+                onClick={() => annotation.color !== c && void actions.update(annotation, { ...annotation, color: c })}
+              />
+            ))}
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="ml-auto"
+              aria-label={isHighlight ? "Delete highlight" : "Delete drawing"}
+              onClick={() => {
+                onClose();
+                void actions.remove(annotation);
+              }}
+            >
+              <Trash2 />
+            </Button>
+          </div>
+          {isHighlight && (
+            <textarea
+              aria-label="Comment"
+              placeholder="Add a comment…"
+              className="border-input bg-background min-h-16 resize-y rounded-md border p-2 text-sm"
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+            />
+          )}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
 
