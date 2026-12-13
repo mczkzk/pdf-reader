@@ -57,24 +57,30 @@ export function AnnotationTools({
         ))}
       </div>
 
-      {isMarkingTool(tool) && (
-        <div className="flex items-center gap-1 px-1" role="group" aria-label="Color">
-          {TOOL_COLORS[tool].map((c) => (
-            <button
-              key={c}
-              type="button"
-              aria-label={`Color ${c}`}
-              aria-pressed={color === c}
-              className={cn(
-                "size-4 rounded-full ring-offset-1 ring-offset-background",
-                color === c ? "ring-foreground ring-2" : "ring-1 ring-black/20",
-              )}
-              style={{ background: c }}
-              onClick={() => onColorChange(c)}
-            />
-          ))}
-        </div>
-      )}
+      {/* Always takes its place, only hidden for tools without colors, so the buttons around it
+          never shift when switching tools. */}
+      <div
+        className={cn("flex items-center gap-1 px-1", !isMarkingTool(tool) && "invisible")}
+        role="group"
+        aria-label="Color"
+        aria-hidden={!isMarkingTool(tool)}
+      >
+        {(isMarkingTool(tool) ? TOOL_COLORS[tool] : TOOL_COLORS.pen).map((c) => (
+          <button
+            key={c}
+            type="button"
+            aria-label={`Color ${c}`}
+            aria-pressed={color === c}
+            className={cn(
+              "size-4 rounded-full ring-offset-1 ring-offset-background",
+              color === c ? "ring-foreground ring-2" : "ring-1 ring-black/20",
+            )}
+            style={{ background: c }}
+            tabIndex={isMarkingTool(tool) ? undefined : -1}
+            onClick={() => onColorChange(c)}
+          />
+        ))}
+      </div>
 
       <Button variant="ghost" size="icon-xs" aria-label="Undo" title="Undo (⌘Z)" disabled={!canUndo} onClick={onUndo}>
         <Undo2 />
