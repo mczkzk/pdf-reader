@@ -56,3 +56,7 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
 - [x] Links inside the PDF (own link layer from `page.getAnnotations()`; web links only http(s), mailto, tel)
 - [x] Annotations: highlight, pen, sticky notes, eraser, undo/redo (`annotations` table, migration 0003)
 - [x] Click a mark to change its color, comment on highlights, list of all annotations ("Notes" tab)
+- [x] Back up and restore the library (Library tab footer). Restore works on a copy, upgrades older
+      backups, and keeps the previous library as `library.before-restore.bak.db`
+- [ ] Bookmarks
+- [ ] Library order updates as soon as a book is read

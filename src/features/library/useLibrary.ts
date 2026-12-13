@@ -93,6 +93,7 @@ export function useLibrary() {
   return {
     documents,
     error,
+    refresh,
     addFromDialog,
     relinkFromDialog,
     removeWithConfirm,

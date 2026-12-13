@@ -111,6 +111,22 @@ pub fn remove_document(db: State<'_, Database>, id: i64) -> AppResult<()> {
     documents::remove(&conn, id)
 }
 
+/// Writes a copy of the library (not the PDF files) to a file the user picked.
+#[tauri::command]
+pub fn export_backup(db: State<'_, Database>, path: String) -> AppResult<()> {
+    db.export_backup(Path::new(&path))
+}
+
+/// Replaces the library with a backup the user picked. Returns where the previous library was
+/// saved, so the user can be told how to go back.
+#[tauri::command]
+pub fn import_backup(db: State<'_, Database>, path: String) -> AppResult<String> {
+    Ok(db
+        .import_backup(Path::new(&path))?
+        .to_string_lossy()
+        .into_owned())
+}
+
 /// `None` when the document has never been opened.
 #[tauri::command]
 pub fn get_reading_progress(

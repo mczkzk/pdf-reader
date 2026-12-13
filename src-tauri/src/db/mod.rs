@@ -1,4 +1,5 @@
 pub mod annotations;
+mod backup;
 pub mod documents;
 mod migrations;
 pub mod reading_progress;
@@ -46,6 +47,22 @@ impl Database {
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// Writes a copy of the whole library to `dest`.
+    pub fn export_backup(&self, dest: &Path) -> AppResult<()> {
+        let conn = self.conn()?;
+        backup::export(&conn, dest)
+    }
+
+    /// Replaces the library with a backup. Returns where the library as it was just before is
+    /// kept, so the user can go back to it.
+    pub fn import_backup(&self, source: &Path) -> AppResult<PathBuf> {
+        let work_dir = self.path.parent().unwrap_or(Path::new("."));
+        let safety_copy = self.path.with_extension("before-restore.bak.db");
+        let mut conn = self.conn()?;
+        backup::import(&mut conn, source, work_dir, &safety_copy)?;
+        Ok(safety_copy)
     }
 
     pub fn schema_version(&self) -> AppResult<i64> {

@@ -31,6 +31,9 @@ pub enum AppError {
     #[error("{0} is not a PDF file")]
     NotAPdf(String),
 
+    #[error("{0} is not a library backup from this app")]
+    NotABackup(String),
+
     #[error("no annotation with id {0}")]
     AnnotationNotFound(i64),
 

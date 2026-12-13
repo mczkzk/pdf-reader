@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { Button } from "@/components/ui/button";
 import { AnnotationListPanel } from "@/features/annotations/AnnotationListPanel";
 import { useAnnotations } from "@/features/annotations/useAnnotations";
 import { LibraryPanel } from "@/features/library/LibraryPanel";
+import { useBackup } from "@/features/library/useBackup";
 import { useLibrary } from "@/features/library/useLibrary";
 import { OutlineTree } from "@/features/outline/OutlineTree";
 import { SearchPanel } from "@/features/search/SearchPanel";
@@ -16,11 +18,24 @@ import type { OutlineItem } from "@/lib/pdf/outline";
 import type { PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 
 function App() {
-  const { documents, error, addFromDialog, relinkFromDialog, removeWithConfirm, replaceDocument, dismissError } =
-    useLibrary();
+  const {
+    documents,
+    error,
+    refresh,
+    addFromDialog,
+    relinkFromDialog,
+    removeWithConfirm,
+    replaceDocument,
+    dismissError,
+  } = useLibrary();
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const selected = documents.find((doc) => doc.id === selectedId) ?? null;
   const viewerRef = useRef<PdfViewerHandle>(null);
+  const backup = useBackup({
+    // Closed right away, so the viewer's final save goes out before the restore does.
+    beforeRestore: () => flushSync(() => setSelectedId(null)),
+    afterRestore: () => void refresh(),
+  });
   const [outline, setOutline] = useState<OutlineItem[] | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
@@ -112,6 +127,29 @@ function App() {
             onLocate={(doc) => void handleLocate(doc)}
             onRemove={(doc) => void handleRemove(doc)}
             onDismissError={dismissError}
+            footer={
+              <div className="flex flex-col gap-1 border-t px-1.5 py-1.5">
+                {backup.message && (
+                  <div
+                    role={backup.message.tone === "error" ? "alert" : "status"}
+                    className={`rounded-md border p-2 text-xs break-all ${backup.message.tone === "error" ? "text-destructive" : "text-muted-foreground"}`}
+                  >
+                    {backup.message.text}
+                    <button type="button" className="mt-1 block underline" onClick={backup.dismissMessage}>
+                      Dismiss
+                    </button>
+                  </div>
+                )}
+                <div className="flex gap-1">
+                  <Button variant="ghost" size="xs" className="text-muted-foreground flex-1" onClick={() => void backup.backUp()}>
+                    Back up…
+                  </Button>
+                  <Button variant="ghost" size="xs" className="text-muted-foreground flex-1" onClick={() => void backup.restore()}>
+                    Restore…
+                  </Button>
+                </div>
+              </div>
+            }
           />
         }
         contents={

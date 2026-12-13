@@ -13,6 +13,8 @@ type Props = {
   onAdd: () => void;
   onLocate: (doc: DocumentEntry) => void;
   onRemove: (doc: DocumentEntry) => void;
+  /** Back up and restore controls, shown at the bottom. */
+  footer: React.ReactNode;
   onDismissError: () => void;
 };
 
@@ -25,6 +27,7 @@ export function LibraryPanel({
   onLocate,
   onRemove,
   onDismissError,
+  footer,
 }: Props) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -45,7 +48,7 @@ export function LibraryPanel({
       )}
 
       {documents.length === 0 ? (
-        <p className="text-muted-foreground px-3 text-sm">No PDFs yet.</p>
+        <p className="text-muted-foreground flex-1 px-3 text-sm">No PDFs yet.</p>
       ) : (
         <ul className="flex-1 overflow-y-auto px-1.5 pb-2">
           {documents.map((doc) => (
@@ -68,6 +71,7 @@ export function LibraryPanel({
           ))}
         </ul>
       )}
+      {footer}
     </div>
   );
 }

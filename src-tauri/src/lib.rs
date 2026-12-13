@@ -31,6 +31,8 @@ pub fn run() {
             commands::remove_document,
             commands::get_reading_progress,
             commands::save_reading_progress,
+            commands::export_backup,
+            commands::import_backup,
             commands::list_annotations,
             commands::create_annotation,
             commands::update_annotation,
