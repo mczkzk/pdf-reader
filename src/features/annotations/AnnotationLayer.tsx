@@ -181,7 +181,7 @@ export function AnnotationControls({
       {surfaceActive && (
         <div
           className={cn(
-            "pointer-events-auto absolute inset-0 touch-none",
+            "pointer-events-auto absolute inset-0 touch-none select-none",
             // Notes stay clickable while placing notes, but the pen and eraser go over them.
             tool === "note" ? "z-20 cursor-copy" : "z-40",
             tool === "pen" && "cursor-crosshair",
@@ -189,6 +189,12 @@ export function AnnotationControls({
           )}
           onPointerDown={(e) => {
             if (e.button !== 0) return;
+            // Without this the browser may start selecting text or dragging the current
+            // selection, and then stops sending the moves the stroke needs.
+            if (tool !== "note") {
+              e.preventDefault();
+              window.getSelection()?.removeAllRanges();
+            }
             const [x, y] = toPagePoint(e);
             if (tool === "note") {
               // A click beside an open note only closes it, rather than also adding another.

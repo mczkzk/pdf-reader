@@ -58,5 +58,8 @@ function distanceToSegment(x: number, y: number, [ax, ay]: [number, number], [bx
 }
 
 export function inkPath(points: [number, number][], scale: number): string {
+  // A single point (a click with the pen) is drawn as a dot: a line of zero length with round
+  // ends. A lone "move to" with no line would draw nothing at all.
+  if (points.length === 1) points = [points[0], points[0]];
   return points.map(([x, y], i) => `${i === 0 ? "M" : "L"}${(x * scale).toFixed(1)} ${(y * scale).toFixed(1)}`).join(" ");
 }
