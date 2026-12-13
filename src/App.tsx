@@ -27,6 +27,7 @@ function App() {
     relinkFromDialog,
     removeWithConfirm,
     replaceDocument,
+    markRead,
     dismissError,
   } = useLibrary();
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -218,6 +219,7 @@ function App() {
             annotations={annotations}
             bookmarkedPages={bookmarks.pages}
             onToggleBookmark={(page) => void bookmarks.toggle(page)}
+            onProgressSaved={(progress) => markRead(selected.id, progress.lastReadAt)}
           />
         ) : (
           <div className="text-muted-foreground flex h-full items-center justify-center text-sm">

@@ -6,7 +6,7 @@ import { AnnotationTools, TOOL_SHORTCUTS } from "@/features/annotations/Annotati
 import { isMarkingTool, TOOL_COLORS, type MarkingTool, type Tool } from "@/features/annotations/tools";
 import type { AnnotationsState } from "@/features/annotations/useAnnotations";
 import type { Annotation } from "@/lib/api/annotations";
-import { getReadingProgress, type ReadingPosition } from "@/lib/api/readingProgress";
+import { getReadingProgress, type ReadingPosition, type ReadingProgress } from "@/lib/api/readingProgress";
 import { loadOutline, type OutlineItem } from "@/lib/pdf/outline";
 import { loadPdf, readAuthor, type PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 
@@ -37,6 +37,8 @@ type Props = {
   annotations: AnnotationsState;
   bookmarkedPages: Set<number>;
   onToggleBookmark: (pageNumber: number) => void;
+  /** Called each time the reading position is saved, with the new "last read" time. */
+  onProgressSaved: (progress: ReadingProgress) => void;
   ref?: Ref<PdfViewerHandle>;
 };
 
@@ -61,6 +63,7 @@ export function PdfViewer({
   annotations,
   bookmarkedPages,
   onToggleBookmark,
+  onProgressSaved,
   ref,
 }: Props) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
@@ -131,6 +134,7 @@ export function PdfViewer({
       annotations={annotations}
       bookmarkedPages={bookmarkedPages}
       onToggleBookmark={onToggleBookmark}
+      onProgressSaved={onProgressSaved}
       onCurrentPageChange={onCurrentPageChange}
     />
   );
@@ -146,6 +150,7 @@ type ReadyViewerProps = {
   annotations: AnnotationsState;
   bookmarkedPages: Set<number>;
   onToggleBookmark: (pageNumber: number) => void;
+  onProgressSaved: (progress: ReadingProgress) => void;
   onCurrentPageChange: (pageNumber: number) => void;
   ref?: Ref<PdfViewerHandle>;
 };
@@ -159,6 +164,7 @@ function ReadyViewer({
   annotations,
   bookmarkedPages,
   onToggleBookmark,
+  onProgressSaved,
   onCurrentPageChange,
   ref,
 }: ReadyViewerProps) {
@@ -230,7 +236,7 @@ function ReadyViewer({
       displayMode: mode,
       progress: currentPage / pageCount,
     };
-  });
+  }, onProgressSaved);
   useEffect(() => scheduleSave(), [currentPage, mode, zoom, scheduleSave]);
 
   useEffect(() => {

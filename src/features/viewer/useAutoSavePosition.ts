@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 
-import { saveReadingProgress, type ReadingPosition } from "@/lib/api/readingProgress";
+import { saveReadingProgress, type ReadingPosition, type ReadingProgress } from "@/lib/api/readingProgress";
 
 // Long enough that scrolling does not write on every frame, short enough that little is lost if
 // the app is force-quit.
@@ -13,9 +13,15 @@ const SAVE_DELAY_MS = 500;
  * never overwrites where the reader left off with page 1.
  * Returns `schedule`, to call whenever the position may have changed.
  */
-export function useAutoSavePosition(documentId: number, getPosition: () => ReadingPosition | null): () => void {
+export function useAutoSavePosition(
+  documentId: number,
+  getPosition: () => ReadingPosition | null,
+  onSaved: (progress: ReadingProgress) => void,
+): () => void {
   const getPositionRef = useRef(getPosition);
   getPositionRef.current = getPosition;
+  const onSavedRef = useRef(onSaved);
+  onSavedRef.current = onSaved;
   const timerRef = useRef<number | null>(null);
   const lastSavedRef = useRef<string | null>(null);
 
@@ -31,10 +37,13 @@ export function useAutoSavePosition(documentId: number, getPosition: () => Readi
     const key = JSON.stringify(position);
     if (key === lastSavedRef.current) return;
     lastSavedRef.current = key;
-    saveReadingProgress(documentId, position).catch((e: unknown) => {
-      lastSavedRef.current = null;
-      console.error("Could not save the reading position", e);
-    });
+    saveReadingProgress(documentId, position).then(
+      (saved) => onSavedRef.current(saved),
+      (e: unknown) => {
+        lastSavedRef.current = null;
+        console.error("Could not save the reading position", e);
+      },
+    );
   }, [documentId]);
 
   const schedule = useCallback(() => {

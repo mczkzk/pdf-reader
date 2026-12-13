@@ -86,6 +86,13 @@ export function useLibrary() {
     }
   }, []);
 
+  /** Moves a book to where its new "last read" time puts it, without asking the database again. */
+  const markRead = useCallback((id: number, lastReadAt: string | null) => {
+    setDocuments((current) =>
+      sortLikeLibrary(current.map((doc) => (doc.id === id ? { ...doc, lastReadAt } : doc))),
+    );
+  }, []);
+
   const replaceDocument = useCallback((updated: DocumentEntry) => {
     setDocuments((current) => current.map((doc) => (doc.id === updated.id ? updated : doc)));
   }, []);
@@ -98,6 +105,17 @@ export function useLibrary() {
     relinkFromDialog,
     removeWithConfirm,
     replaceDocument,
+    markRead,
     dismissError: () => setError(null),
   };
+}
+
+/** The same order as `documents::list` in src-tauri: recently read first, then newest added. */
+function sortLikeLibrary(documents: DocumentEntry[]): DocumentEntry[] {
+  return [...documents].sort((a, b) => {
+    if ((a.lastReadAt === null) !== (b.lastReadAt === null)) return a.lastReadAt === null ? 1 : -1;
+    if (a.lastReadAt !== b.lastReadAt) return (b.lastReadAt ?? "").localeCompare(a.lastReadAt ?? "");
+    if (a.createdAt !== b.createdAt) return b.createdAt.localeCompare(a.createdAt);
+    return b.id - a.id;
+  });
 }
