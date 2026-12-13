@@ -35,10 +35,14 @@ async function toOutlineItem(pdf: PDFDocumentProxy, item: RawOutlineItem, id: st
   };
 }
 
-async function resolvePageNumber(pdf: PDFDocumentProxy, dest: RawOutlineItem["dest"]): Promise<number | null> {
+/**
+ * The 1-based page a PDF destination points to, or `null` when it cannot be worked out.
+ * Used by both the table of contents and links inside pages.
+ */
+export async function resolvePageNumber(pdf: PDFDocumentProxy, dest: unknown): Promise<number | null> {
   try {
     // A destination is either a name to look up, or a list whose first value says which page.
-    const explicit = typeof dest === "string" ? await pdf.getDestination(dest) : dest;
+    const explicit = typeof dest === "string" ? await pdf.getDestination(dest) : Array.isArray(dest) ? dest : null;
     const target: unknown = explicit?.[0];
     if (isPageReference(target)) return (await pdf.getPageIndex(target)) + 1;
     // Some files give the page as a 0-based number instead of a reference.

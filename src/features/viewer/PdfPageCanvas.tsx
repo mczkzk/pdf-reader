@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { clearSearchHighlights, setSearchHighlights } from "@/features/search/searchHighlights";
 import { TextLayer, type PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 import { findRangesInTextLayer } from "@/lib/pdf/textSearch";
+
+import { PageLinkLayer } from "./PageLinkLayer";
 import "@/lib/pdf/textLayer.css";
 
 /** What to highlight on this page. */
@@ -20,6 +22,8 @@ type Props = {
   /** 1 means the page's own size in CSS pixels. */
   scale: number;
   search?: PageSearch;
+  /** For links inside the PDF that lead to another page. */
+  onGoToPage: (pageNumber: number) => void;
 };
 
 /**
@@ -27,7 +31,7 @@ type Props = {
  * The parent must be positioned (for example `relative`) and the size of the page.
  * Annotations will go in a separate layer on top, never into this canvas.
  */
-export function PdfPageCanvas({ pdf, pageNumber, scale, search }: Props) {
+export function PdfPageCanvas({ pdf, pageNumber, scale, search, onGoToPage }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textLayerRef = useRef<HTMLDivElement>(null);
   // Counts finished text layer renders, so highlights are placed again on the new text.
@@ -165,6 +169,7 @@ export function PdfPageCanvas({ pdf, pageNumber, scale, search }: Props) {
         className="textLayer"
         style={{ "--total-scale-factor": scale } as React.CSSProperties}
       />
+      <PageLinkLayer pdf={pdf} pageNumber={pageNumber} scale={scale} onGoToPage={onGoToPage} />
     </>
   );
 }

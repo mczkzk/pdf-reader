@@ -14,6 +14,7 @@ type Props = {
   /** The element that scrolls. Pages near its visible area are drawn. */
   scrollRoot: HTMLElement;
   search: ViewerSearch;
+  onGoToPage: (pageNumber: number) => void;
 };
 
 /**
@@ -21,7 +22,7 @@ type Props = {
  * Only pages near the screen are drawn; the rest are empty boxes of the right size, so a long
  * book does not hold hundreds of canvases in memory.
  */
-export function ContinuousPages({ pdf, sizes, scale, scrollRoot, search }: Props) {
+export function ContinuousPages({ pdf, sizes, scale, scrollRoot, search, onGoToPage }: Props) {
   const pageRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [nearPages, setNearPages] = useState<Set<number>>(() => new Set());
 
@@ -68,6 +69,7 @@ export function ContinuousPages({ pdf, sizes, scale, scrollRoot, search }: Props
                 pageNumber={pageNumber}
                 scale={scale}
                 search={pageSearch(search, pageNumber)}
+                onGoToPage={onGoToPage}
               />
             )}
           </div>

@@ -327,10 +327,18 @@ function ReadyViewer({ documentId, pdf, saved, title, search, onCurrentPageChang
                 pageNumber={currentPage}
                 scale={scale}
                 search={pageSearch(search, currentPage)}
+                onGoToPage={goToPage}
               />
             </div>
           ) : (
-            <ContinuousPages pdf={pdf} sizes={sizes} scale={scale} scrollRoot={scrollEl} search={search} />
+            <ContinuousPages
+              pdf={pdf}
+              sizes={sizes}
+              scale={scale}
+              scrollRoot={scrollEl}
+              search={search}
+              onGoToPage={goToPage}
+            />
           ))}
       </div>
     </div>
