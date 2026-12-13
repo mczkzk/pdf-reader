@@ -1,13 +1,25 @@
 import { useEffect, useRef, useState } from "react";
 
+import { clearSearchHighlights, setSearchHighlights } from "@/features/search/searchHighlights";
 import { TextLayer, type PDFDocumentProxy } from "@/lib/pdf/pdfjs";
+import { findRangesInTextLayer } from "@/lib/pdf/textSearch";
 import "@/lib/pdf/textLayer.css";
+
+/** What to highlight on this page. */
+export type PageSearch = {
+  query: string;
+  /** Which match on this page is selected, or `null` when the selected one is elsewhere. */
+  activeIndex: number | null;
+  /** Changes on every selection, so the page scrolls to the match once per selection. */
+  activeKey: number;
+};
 
 type Props = {
   pdf: PDFDocumentProxy;
   pageNumber: number;
   /** 1 means the page's own size in CSS pixels. */
   scale: number;
+  search?: PageSearch;
 };
 
 /**
@@ -15,9 +27,11 @@ type Props = {
  * The parent must be positioned (for example `relative`) and the size of the page.
  * Annotations will go in a separate layer on top, never into this canvas.
  */
-export function PdfPageCanvas({ pdf, pageNumber, scale }: Props) {
+export function PdfPageCanvas({ pdf, pageNumber, scale, search }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textLayerRef = useRef<HTMLDivElement>(null);
+  // Counts finished text layer renders, so highlights are placed again on the new text.
+  const [textVersion, setTextVersion] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -79,6 +93,7 @@ export function PdfPageCanvas({ pdf, pageNumber, scale }: Props) {
         const end = document.createElement("div");
         end.className = "endOfContent";
         container.append(end);
+        if (!cancelled) setTextVersion((v) => v + 1);
       } catch {
         // Without text the page can still be read, only not selected.
       }
@@ -89,6 +104,39 @@ export function PdfPageCanvas({ pdf, pageNumber, scale }: Props) {
       textLayer?.cancel();
     };
   }, [pdf, pageNumber, scale]);
+
+  const query = search?.query.trim() ?? "";
+  const activeIndex = search?.activeIndex ?? null;
+  const activeKey = search?.activeKey ?? 0;
+  const scrolledForKeyRef = useRef<number | null>(null);
+  useEffect(() => {
+    const container = textLayerRef.current;
+    if (!container || textVersion === 0) return;
+    if (query === "") {
+      clearSearchHighlights(container);
+      return;
+    }
+    const ranges = findRangesInTextLayer(container, query);
+    const active = activeIndex === null ? null : (ranges[activeIndex] ?? null);
+    setSearchHighlights(
+      container,
+      ranges.filter((r): r is Range => r !== null),
+      active,
+    );
+    // Bring the selected match to the middle of the screen, once per selection, so zooming or
+    // redrawing later does not pull the view back to it.
+    if (active && scrolledForKeyRef.current !== activeKey) {
+      scrolledForKeyRef.current = activeKey;
+      active.startContainer.parentElement?.scrollIntoView({ block: "center", inline: "nearest" });
+    }
+  }, [query, activeIndex, activeKey, textVersion]);
+
+  useEffect(() => {
+    const container = textLayerRef.current;
+    return () => {
+      if (container) clearSearchHighlights(container);
+    };
+  }, []);
 
   // While dragging a selection, the empty part of the page joins in, as in the PDF.js viewer.
   useEffect(() => {

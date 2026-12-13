@@ -48,7 +48,7 @@ Phase 1 (basic viewer) is feature complete, but not yet usable day to day. Order
 viewer basics first, then annotations (sticky notes and pen are a must), then the rest.
 
 - [x] Text selection and copy (PDF.js text layer, `src/lib/pdf/textLayer.css`)
-- [ ] Search in the PDF (Cmd+F, result list, highlights)
+- [x] Search in the PDF (Cmd+F, Cmd+G, result list, highlights via the CSS Custom Highlight API)
 - [ ] Page thumbnails
 - [ ] Links inside the PDF (annotation layer)
 - [ ] Annotations: highlight, pen, sticky notes, comments, undo/redo (SPEC Phase 2)

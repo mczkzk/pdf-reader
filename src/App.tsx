@@ -4,10 +4,13 @@ import { Button } from "@/components/ui/button";
 import { LibraryPanel } from "@/features/library/LibraryPanel";
 import { useLibrary } from "@/features/library/useLibrary";
 import { OutlineTree } from "@/features/outline/OutlineTree";
-import { Sidebar } from "@/features/sidebar/Sidebar";
+import { SearchPanel } from "@/features/search/SearchPanel";
+import { useSearch } from "@/features/search/useSearch";
+import { Sidebar, type SidebarTab } from "@/features/sidebar/Sidebar";
 import { PdfViewer, type PdfViewerHandle } from "@/features/viewer/PdfViewer";
 import type { DocumentEntry } from "@/lib/api/documents";
 import type { OutlineItem } from "@/lib/pdf/outline";
+import type { PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 
 function App() {
   const { documents, error, addFromDialog, relinkFromDialog, removeWithConfirm, replaceDocument, dismissError } =
@@ -17,6 +20,30 @@ function App() {
   const viewerRef = useRef<PdfViewerHandle>(null);
   const [outline, setOutline] = useState<OutlineItem[] | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
+  const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
+  const [sidebarTab, setSidebarTab] = useState<SidebarTab>("library");
+  const [searchFocusRequest, setSearchFocusRequest] = useState(0);
+  const search = useSearch(pdf, (match) => viewerRef.current?.goToPage(match.pageNumber));
+
+  // Cmd+F opens search, Cmd+G and Shift+Cmd+G step through the matches, as in other Mac apps.
+  const { next: nextMatch, previous: previousMatch } = search;
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (!(e.metaKey || e.ctrlKey) || selected === null) return;
+      const key = e.key.toLowerCase();
+      if (key === "f") {
+        e.preventDefault();
+        setSidebarTab("search");
+        setSearchFocusRequest((n) => n + 1);
+      } else if (key === "g") {
+        e.preventDefault();
+        if (e.shiftKey) previousMatch();
+        else nextMatch();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selected, nextMatch, previousMatch]);
 
   // On launch, reopen the book the user was reading. Runs once, after the library first loads.
   const restoredRef = useRef(false);
@@ -49,7 +76,10 @@ function App() {
   return (
     <div className="flex h-screen overflow-hidden">
       <Sidebar
-        contentsEnabled={selected !== null}
+        tab={sidebarTab}
+        onTabChange={setSidebarTab}
+        documentTabsEnabled={selected !== null}
+        search={<SearchPanel search={search} focusRequest={searchFocusRequest} />}
         library={
           <LibraryPanel
             documents={documents}
@@ -106,6 +136,8 @@ function App() {
             onMetadataSaved={replaceDocument}
             onOutlineChange={setOutline}
             onCurrentPageChange={setCurrentPage}
+            onPdfChange={setPdf}
+            search={{ query: search.query, active: search.active }}
           />
         ) : (
           <div className="text-muted-foreground flex h-full items-center justify-center text-sm">

@@ -7,6 +7,7 @@ import { loadPdf, readAuthor, type PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 
 import { ContinuousPages } from "./ContinuousPages";
 import { PAGE_PADDING_PX, pageBoxSize, pageIndexAt, pageTops } from "./layout";
+import { pageSearch, type ViewerSearch } from "./pageSearch";
 import { PdfPageCanvas } from "./PdfPageCanvas";
 import { useAutoSavePosition } from "./useAutoSavePosition";
 import { usePageSizes, type PageSize } from "./usePageSizes";
@@ -23,6 +24,9 @@ type Props = {
   /** Called with `null` while the PDF is loading, then with its table of contents (empty if none). */
   onOutlineChange: (outline: OutlineItem[] | null) => void;
   onCurrentPageChange: (pageNumber: number) => void;
+  /** Called with the parsed PDF once it is open, and with `null` while loading or after closing. */
+  onPdfChange: (pdf: PDFDocumentProxy | null) => void;
+  search: ViewerSearch;
   ref?: Ref<PdfViewerHandle>;
 };
 
@@ -35,7 +39,15 @@ type LoadState =
 // page while scrolling. Near the top, so jumping to a page, which puts its top there, makes it current.
 const READING_LINE = 0.1;
 
-export function PdfViewer({ document, onMetadataSaved, onOutlineChange, onCurrentPageChange, ref }: Props) {
+export function PdfViewer({
+  document,
+  onMetadataSaved,
+  onOutlineChange,
+  onCurrentPageChange,
+  onPdfChange,
+  search,
+  ref,
+}: Props) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const { id, pageCount } = document;
 
@@ -44,6 +56,7 @@ export function PdfViewer({ document, onMetadataSaved, onOutlineChange, onCurren
     let destroy: (() => Promise<void>) | null = null;
     setState({ status: "loading" });
     onOutlineChange(null);
+    onPdfChange(null);
 
     (async () => {
       try {
@@ -59,6 +72,7 @@ export function PdfViewer({ document, onMetadataSaved, onOutlineChange, onCurren
           return;
         }
         setState({ status: "ready", pdf: loaded.pdf, saved });
+        onPdfChange(loaded.pdf);
 
         void loadOutline(loaded.pdf).then(
           (outline) => !cancelled && onOutlineChange(outline),
@@ -79,6 +93,7 @@ export function PdfViewer({ document, onMetadataSaved, onOutlineChange, onCurren
 
     return () => {
       cancelled = true;
+      onPdfChange(null);
       void destroy?.();
     };
     // Reload only when another document is chosen, not when its metadata is refreshed.
@@ -97,6 +112,7 @@ export function PdfViewer({ document, onMetadataSaved, onOutlineChange, onCurren
       pdf={state.pdf}
       saved={state.saved}
       title={document.title}
+      search={search}
       onCurrentPageChange={onCurrentPageChange}
     />
   );
@@ -108,11 +124,12 @@ type ReadyViewerProps = {
   /** Where the reader left off, or `null` the first time the document is opened. */
   saved: ReadingPosition | null;
   title: string;
+  search: ViewerSearch;
   onCurrentPageChange: (pageNumber: number) => void;
   ref?: Ref<PdfViewerHandle>;
 };
 
-function ReadyViewer({ documentId, pdf, saved, title, onCurrentPageChange, ref }: ReadyViewerProps) {
+function ReadyViewer({ documentId, pdf, saved, title, search, onCurrentPageChange, ref }: ReadyViewerProps) {
   const pageCount = pdf.numPages;
   const [currentPage, setCurrentPage] = useState(() => Math.min(Math.max(saved?.currentPage ?? 1, 1), pageCount));
   const [mode, setMode] = useState<ViewMode>(saved?.displayMode ?? "single");
@@ -305,10 +322,15 @@ function ReadyViewer({ documentId, pdf, saved, title, onCurrentPageChange, ref }
           scrollEl !== null &&
           (mode === "single" ? (
             <div className="relative mx-auto w-fit bg-white shadow-md" style={pageBoxSize(laidOut[0], scale)}>
-              <PdfPageCanvas pdf={pdf} pageNumber={currentPage} scale={scale} />
+              <PdfPageCanvas
+                pdf={pdf}
+                pageNumber={currentPage}
+                scale={scale}
+                search={pageSearch(search, currentPage)}
+              />
             </div>
           ) : (
-            <ContinuousPages pdf={pdf} sizes={sizes} scale={scale} scrollRoot={scrollEl} />
+            <ContinuousPages pdf={pdf} sizes={sizes} scale={scale} scrollRoot={scrollEl} search={search} />
           ))}
       </div>
     </div>

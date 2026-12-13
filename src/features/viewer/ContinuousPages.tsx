@@ -4,6 +4,7 @@ import type { PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 
 import { PAGE_GAP_PX, pageBoxSize } from "./layout";
 import { PdfPageCanvas } from "./PdfPageCanvas";
+import { pageSearch, type ViewerSearch } from "./pageSearch";
 import type { PageSize } from "./usePageSizes";
 
 type Props = {
@@ -12,6 +13,7 @@ type Props = {
   scale: number;
   /** The element that scrolls. Pages near its visible area are drawn. */
   scrollRoot: HTMLElement;
+  search: ViewerSearch;
 };
 
 /**
@@ -19,7 +21,7 @@ type Props = {
  * Only pages near the screen are drawn; the rest are empty boxes of the right size, so a long
  * book does not hold hundreds of canvases in memory.
  */
-export function ContinuousPages({ pdf, sizes, scale, scrollRoot }: Props) {
+export function ContinuousPages({ pdf, sizes, scale, scrollRoot, search }: Props) {
   const pageRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [nearPages, setNearPages] = useState<Set<number>>(() => new Set());
 
@@ -60,7 +62,14 @@ export function ContinuousPages({ pdf, sizes, scale, scrollRoot }: Props) {
             className="relative bg-white shadow-md"
             style={pageBoxSize(size, scale)}
           >
-            {nearPages.has(pageNumber) && <PdfPageCanvas pdf={pdf} pageNumber={pageNumber} scale={scale} />}
+            {nearPages.has(pageNumber) && (
+              <PdfPageCanvas
+                pdf={pdf}
+                pageNumber={pageNumber}
+                scale={scale}
+                search={pageSearch(search, pageNumber)}
+              />
+            )}
           </div>
         );
       })}

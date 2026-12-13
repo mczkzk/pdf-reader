@@ -81,3 +81,12 @@
     top: 0;
   }
 }
+
+/* Search matches (this app, not PDF.js). The text itself is invisible, so only the background shows. */
+::highlight(search-match) {
+  background-color: rgb(250 204 21 / 0.4);
+}
+
+::highlight(search-active) {
+  background-color: rgb(249 115 22 / 0.6);
+}

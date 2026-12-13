@@ -1,33 +1,41 @@
-import { useState } from "react";
-
 import { cn } from "@/lib/utils";
 
-type Tab = "library" | "contents";
+export type SidebarTab = "library" | "contents" | "search";
 
 type Props = {
+  tab: SidebarTab;
+  onTabChange: (tab: SidebarTab) => void;
   library: React.ReactNode;
   contents: React.ReactNode;
-  /** Off when no document is open, since there is no table of contents to show. */
-  contentsEnabled: boolean;
+  search: React.ReactNode;
+  /** Off when no document is open: there is nothing to list or search then. */
+  documentTabsEnabled: boolean;
 };
 
 /** The left pane. More tabs (bookmarks, reading history) will join these later. */
-export function Sidebar({ library, contents, contentsEnabled }: Props) {
-  const [tab, setTab] = useState<Tab>("library");
-  const shown = contentsEnabled ? tab : "library";
+export function Sidebar({ tab, onTabChange, library, contents, search, documentTabsEnabled }: Props) {
+  const shown = documentTabsEnabled ? tab : "library";
+  const panels = { library, contents, search };
 
   return (
     <aside className="bg-sidebar text-sidebar-foreground flex h-full w-64 shrink-0 flex-col border-r">
       <div role="tablist" aria-label="Sidebar" className="flex gap-1 border-b px-2 py-1.5">
-        <TabButton active={shown === "library"} onClick={() => setTab("library")}>
+        <TabButton active={shown === "library"} onClick={() => onTabChange("library")}>
           Library
         </TabButton>
-        <TabButton active={shown === "contents"} disabled={!contentsEnabled} onClick={() => setTab("contents")}>
+        <TabButton
+          active={shown === "contents"}
+          disabled={!documentTabsEnabled}
+          onClick={() => onTabChange("contents")}
+        >
           Contents
+        </TabButton>
+        <TabButton active={shown === "search"} disabled={!documentTabsEnabled} onClick={() => onTabChange("search")}>
+          Search
         </TabButton>
       </div>
       <div role="tabpanel" className="flex min-h-0 flex-1 flex-col">
-        {shown === "library" ? library : contents}
+        {panels[shown]}
       </div>
     </aside>
   );
