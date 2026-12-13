@@ -57,7 +57,7 @@ export function ContinuousPages({ pdf, sizes, scale, scrollRoot }: Props) {
               pageRefs.current[i] = el;
             }}
             data-page={pageNumber}
-            className="bg-white shadow-md"
+            className="relative bg-white shadow-md"
             style={pageBoxSize(size, scale)}
           >
             {nearPages.has(pageNumber) && <PdfPageCanvas pdf={pdf} pageNumber={pageNumber} scale={scale} />}

@@ -34,7 +34,8 @@ The `sqlite3` CLI does not enable foreign keys by default, so `ON DELETE CASCADE
 - **PDF files are referenced, not copied.** `read_document_file` only serves files registered in the
   library, so the UI cannot read arbitrary files. Bytes go over IPC as a raw `ipc::Response`.
 - **PDF.js 6** (`pdfjs-dist`), worker bundled locally (`src/lib/pdf/pdfjs.ts`). Pages render to a
-  canvas at `devicePixelRatio`. Annotations must go in a separate layer, never into the PDF canvas.
+  canvas at `devicePixelRatio`, with PDF.js's text layer on top for selection.
+  Annotations must go in a separate layer, never into the PDF canvas.
 - Title defaults to the file name; author and page count are filled in on first open
   (`page_count = 0` means "not parsed yet").
 - Frontend layout: `src/features/<feature>/` for feature components and hooks,
@@ -43,4 +44,11 @@ The `sqlite3` CLI does not enable foreign keys by default, so `ON DELETE CASCADE
 
 ## Status
 
-Phase 1 (basic viewer) is feature complete. Next: Phase 2 (annotations), see SPEC.md.
+Phase 1 (basic viewer) is feature complete, but not yet usable day to day. Order changed from SPEC.md:
+viewer basics first, then annotations (sticky notes and pen are a must), then the rest.
+
+- [x] Text selection and copy (PDF.js text layer, `src/lib/pdf/textLayer.css`)
+- [ ] Search in the PDF (Cmd+F, result list, highlights)
+- [ ] Page thumbnails
+- [ ] Links inside the PDF (annotation layer)
+- [ ] Annotations: highlight, pen, sticky notes, comments, undo/redo (SPEC Phase 2)

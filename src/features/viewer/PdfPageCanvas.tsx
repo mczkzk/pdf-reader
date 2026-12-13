@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
-import type { PDFDocumentProxy } from "@/lib/pdf/pdfjs";
+import { TextLayer, type PDFDocumentProxy } from "@/lib/pdf/pdfjs";
+import "@/lib/pdf/textLayer.css";
 
 type Props = {
   pdf: PDFDocumentProxy;
@@ -9,9 +10,14 @@ type Props = {
   scale: number;
 };
 
-/** Draws one PDF page. Annotations will go in a separate layer on top, never into this canvas. */
+/**
+ * Draws one PDF page, with its text as an invisible layer on top so it can be selected.
+ * The parent must be positioned (for example `relative`) and the size of the page.
+ * Annotations will go in a separate layer on top, never into this canvas.
+ */
 export function PdfPageCanvas({ pdf, pageNumber, scale }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const textLayerRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -50,8 +56,67 @@ export function PdfPageCanvas({ pdf, pageNumber, scale }: Props) {
     };
   }, [pdf, pageNumber, scale]);
 
+  useEffect(() => {
+    const container = textLayerRef.current;
+    if (!container) return;
+
+    let cancelled = false;
+    let textLayer: TextLayer | null = null;
+
+    (async () => {
+      try {
+        const page = await pdf.getPage(pageNumber);
+        if (cancelled) return;
+        container.replaceChildren();
+        textLayer = new TextLayer({
+          textContentSource: page.streamTextContent(),
+          container,
+          viewport: page.getViewport({ scale }),
+        });
+        await textLayer.render();
+        // Text PDF.js leaves at the end; dragging over it keeps a selection that runs past the
+        // last line from jumping to the start of the page.
+        const end = document.createElement("div");
+        end.className = "endOfContent";
+        container.append(end);
+      } catch {
+        // Without text the page can still be read, only not selected.
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      textLayer?.cancel();
+    };
+  }, [pdf, pageNumber, scale]);
+
+  // While dragging a selection, the empty part of the page joins in, as in the PDF.js viewer.
+  useEffect(() => {
+    const container = textLayerRef.current;
+    if (!container) return;
+    const stop = () => container.classList.remove("selecting");
+    const start = () => {
+      container.classList.add("selecting");
+      window.addEventListener("pointerup", stop, { once: true });
+    };
+    container.addEventListener("pointerdown", start);
+    return () => {
+      container.removeEventListener("pointerdown", start);
+      window.removeEventListener("pointerup", stop);
+    };
+  }, []);
+
   if (error) {
     return <p className="text-destructive text-sm">Could not draw page {pageNumber}: {error}</p>;
   }
-  return <canvas ref={canvasRef} className="bg-white shadow-md" />;
+  return (
+    <>
+      <canvas ref={canvasRef} className="block bg-white" />
+      <div
+        ref={textLayerRef}
+        className="textLayer"
+        style={{ "--total-scale-factor": scale } as React.CSSProperties}
+      />
+    </>
+  );
 }

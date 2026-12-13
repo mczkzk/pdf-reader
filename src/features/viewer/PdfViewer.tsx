@@ -304,7 +304,7 @@ function ReadyViewer({ documentId, pdf, saved, title, onCurrentPageChange, ref }
           laidOut !== null &&
           scrollEl !== null &&
           (mode === "single" ? (
-            <div className="mx-auto w-fit bg-white shadow-md" style={pageBoxSize(laidOut[0], scale)}>
+            <div className="relative mx-auto w-fit bg-white shadow-md" style={pageBoxSize(laidOut[0], scale)}>
               <PdfPageCanvas pdf={pdf} pageNumber={currentPage} scale={scale} />
             </div>
           ) : (
