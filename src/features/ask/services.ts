@@ -35,8 +35,8 @@ const inLink = (prompt: string) => encodeURIComponent(prompt.slice(0, MAX_LINK_C
 // Where the service takes a question in the link (`?q=`), it arrives typed in but not sent.
 // These links are not promised by the services: ChatGPT's was seen working in December 2026;
 // Claude's has been reported broken at times. Gemini has none (confirmed on Google's developer
-// forum, November 2026), so there the question is copied together with the pictures, for one
-// paste to bring both. The question can always be copied by hand as well.
+// forum, November 2026), so there the question is copied together with the pictures; one paste
+// brings both (seen working in December 2026). The question can always be copied by hand as well.
 function inBrowser(id: string, label: string, linkFor: (question: string) => string, takesQuestion: boolean): Service {
   return {
     id,
@@ -46,10 +46,9 @@ function inBrowser(id: string, label: string, linkFor: (question: string) => str
       else if (attachment.capture) await copyCapture(attachment.capture);
       else await copyPagePictures(await attachment.pictures());
       await openUrl(linkFor(inLink(prompt)));
+      // The same steps for the reader either way: paste, send.
       return {
-        hint: takesQuestion
-          ? `${label} を開きました。質問文は入力済みです。⌘V で画像を貼って送信してください。`
-          : `${label} を開きました。⌘V で画像と質問文を貼って送信してください。質問文が入らなかったときは、下の「質問文をコピー」で貼り直せます。`,
+        hint: `${label} を開きました。⌘V で貼って送信してください。質問文が入っていないときは、下の「質問文をコピー」で貼れます。`,
         promptToCopy: prompt,
       };
     },

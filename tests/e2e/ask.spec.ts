@@ -32,7 +32,7 @@ test("one press sends the page on screen as a picture to ChatGPT, the default, a
   expect(q).toContain("初心者にも分かるように丁寧に解説");
   // Something to try out is asked for too, unless the reader turns it off.
   expect(q).toContain("インタラクティブなビジュアル");
-  await expect(ask(page).getByRole("status")).toContainText("質問文は入力済みです。⌘V で画像を貼って送信");
+  await expect(ask(page).getByRole("status")).toContainText("ChatGPT を開きました。⌘V で貼って送信");
 
   // The quiz comes after the explanation, in the same chat.
   await ask(page).getByRole("button", { name: "クイズを頼む文をコピー" }).click();
@@ -82,7 +82,7 @@ test("several pages go as one picture each, figures included, from the page on s
   await expect(ask(page).getByRole("spinbutton", { name: "終了ページ" })).toHaveValue("3");
   await ask(page).getByRole("spinbutton", { name: "終了ページ" }).fill("4");
   await explain(page).click();
-  await expect(ask(page).getByRole("status")).toContainText("⌘V で画像を貼って");
+  await expect(ask(page).getByRole("status")).toContainText("⌘V で貼って送信");
 
   // Three PNG files were saved and copied together (pages 2, 3 and 4), each a real picture.
   const pictures = await page.evaluate(() => (window as unknown as { copiedPictures: number[] }).copiedPictures);
@@ -103,7 +103,7 @@ test("Gemini cannot take a question in the link, so the question is copied along
   });
   expect(sent.pictures).toBe(1);
   expect(sent.text).toContain("丁寧に解説");
-  await expect(ask(page).getByRole("status")).toContainText("⌘V で画像と質問文を貼って");
+  await expect(ask(page).getByRole("status")).toContainText("Gemini を開きました。⌘V で貼って送信");
   // And by itself, in case only the picture arrived.
   await ask(page).getByRole("button", { name: "質問文をコピー", exact: true }).click();
   const all = await copied(page);
