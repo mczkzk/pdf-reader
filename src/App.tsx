@@ -367,11 +367,12 @@ function App() {
             currentPage={currentPage}
             ask={
               <AskSection
-                selection={textSelection.selection}
-                onClearSelection={textSelection.clear}
+                currentPage={currentPage}
+                pageCount={pdf.numPages}
                 capture={capture}
                 onClearCapture={clearCapture}
                 onStartCapture={startCapture}
+                readPage={(n) => getPageText(pdf, n)}
                 bookTitle={selected.title}
                 chapterTitleAt={sectionTitle}
               />

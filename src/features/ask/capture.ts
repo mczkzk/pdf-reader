@@ -23,3 +23,11 @@ export function capturePage(canvas: HTMLCanvasElement, pageNumber: number, rect:
   context.drawImage(canvas, x, y, width, height, 0, 0, width, height);
   return { pageNumber, width, height, rgba: context.getImageData(0, 0, width, height).data, previewUrl: cut.toDataURL("image/png") };
 }
+
+/** A whole drawn page as a picture. */
+export function captureWholePage(canvas: HTMLCanvasElement, pageNumber: number): Capture | null {
+  const context = canvas.getContext("2d");
+  if (!context || canvas.width === 0) return null;
+  const { width, height } = canvas;
+  return { pageNumber, width, height, rgba: context.getImageData(0, 0, width, height).data, previewUrl: "" };
+}

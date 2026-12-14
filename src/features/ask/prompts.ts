@@ -37,20 +37,18 @@ export const STUDY_PRESETS = [
 
 export type StudyPreset = (typeof STUDY_PRESETS)[number];
 
-/** Where in which book the reader is, so the AI knows the context of the passage. */
-export type ReadingContext = { bookTitle: string; chapterTitle: string | null; pageNumber: number };
+/** Which book and chapter the passage is from, so the AI knows its context. */
+export type ReadingContext = { bookTitle: string; chapterTitle: string | null };
 
-/**
- * The question to send. `passage` is the selected text, or `null` when the passage goes as a
- * picture the reader pastes.
- */
-export function studyPrompt(preset: StudyPreset, context: ReadingContext, passage: string | null): string {
-  const where = [
-    `「${context.bookTitle}」`,
-    context.chapterTitle ? `の「${context.chapterTitle}」` : "",
-    ` (${context.pageNumber} ページ)`,
-  ].join("");
-  const intro = `本${where}を読んでいます。`;
-  if (passage === null) return `${intro}貼り付けた画像 (この本の一部) について質問です。\n\n${preset.request}`;
-  return `${intro}次の部分について質問です。\n\n"""\n${passage}\n"""\n\n${preset.request}`;
+/** What goes along with the question: a picture of one page (or part of it), or several pages' text. */
+export type Passage = { kind: "picture"; pageNumber: number } | { kind: "pages"; firstPage: number; lastPage: number };
+
+/** The question to send. The passage itself is pasted by the reader, so it is only referred to. */
+export function studyPrompt(preset: StudyPreset, context: ReadingContext, passage: Passage): string {
+  const book = `「${context.bookTitle}」${context.chapterTitle ? `の「${context.chapterTitle}」` : ""}`;
+  if (passage.kind === "picture") {
+    return `本${book} (${passage.pageNumber} ページ) を読んでいます。貼り付けた画像 (この本の一部) について質問です。\n\n${preset.request}`;
+  }
+  const pages = `${passage.firstPage}〜${passage.lastPage} ページ`;
+  return `本${book} (${pages}) を読んでいます。下に貼り付ける本文 (${pages}) について質問です。\n\n${preset.request}\n\n本文:\n`;
 }
