@@ -94,6 +94,8 @@ export function useBookWorker({
   const failed = useRef(new Set<string>());
   const urgent = useRef<Task[]>([]);
   const wake = useRef<(() => void) | null>(null);
+  // Set while a page is being translated only to get ahead: calling it drops that job.
+  const dropBackgroundJob = useRef<(() => void) | null>(null);
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
   const currentPageRef = useRef(currentPage);
@@ -128,6 +130,9 @@ export function useBookWorker({
   // each queueing a translation and notes ahead of everything else.
   const schedule = useCallback((tasks: Task[]) => {
     urgent.current = tasks;
+    // A page translated ahead can take a quarter of a minute. The reader should not wait for it
+    // to finish before their own page starts: it is dropped and picked up again later.
+    if (tasks.some((task) => task.kind === "translate")) dropBackgroundJob.current?.();
     wake.current?.();
   }, []);
 
@@ -141,10 +146,10 @@ export function useBookWorker({
     failed.current = new Set();
     urgent.current = [];
 
-    const translatePage = async (page: number, fresh: boolean, ai: Ai) => {
+    const translatePage = async (page: number, fresh: boolean, ai: Ai, job: AbortSignal) => {
       if (!fresh) {
         const saved = await getPageTranslation(documentId, page);
-        if (signal.aborted) return;
+        if (job.aborted) return;
         if (saved) {
           translated.current.add(page);
           setPage(page, { status: "done", data: saved.data, model: saved.model, writingNotes: false });
@@ -163,9 +168,9 @@ export function useBookWorker({
           model: ai.model,
           sentences: sentences.map((s) => s.source),
           skipThinking: ai.skipThinking,
-          signal,
+          signal: job,
         });
-        if (signal.aborted) return;
+        if (job.aborted) return;
         paragraphs[i] = { sentences: sentences.map((s, j) => ({ ...s, translation: translations[j] ?? "" })) };
         if (shown()) setPage(page, { status: "translating", paragraphs: [...paragraphs], done: i + 1 });
       }
@@ -266,18 +271,27 @@ export function useBookWorker({
         }
 
         countProgress(describe(task));
+        const job = new AbortController();
+        const stopJob = () => job.abort();
+        signal.addEventListener("abort", stopJob, { once: true });
+        if (!fromReader && task.kind === "translate") dropBackgroundJob.current = stopJob;
         try {
-          if (task.kind === "translate") await translatePage(task.page, task.fresh, ai);
+          if (task.kind === "translate") await translatePage(task.page, task.fresh, ai, job.signal);
           else if (task.kind === "notes") await writeNotes(task.page, ai);
           else await writeSummary(task.chapter, ai);
         } catch (e) {
           if (signal.aborted) break;
+          // Dropped for the reader's page, not failed: it is tried again when its turn comes.
+          if (job.signal.aborted) continue;
           failed.current.add(taskKey(task));
           if (task.kind === "translate") setPage(task.page, { status: "error", message: readerMessage(e) });
           if (task.kind === "notes") {
             const state = pagesRef.current.get(task.page);
             if (state?.status === "done") setPage(task.page, { ...state, writingNotes: false });
           }
+        } finally {
+          dropBackgroundJob.current = null;
+          signal.removeEventListener("abort", stopJob);
         }
         countProgress(null);
       }
