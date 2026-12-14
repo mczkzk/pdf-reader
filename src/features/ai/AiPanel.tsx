@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BookOpenText, Languages, ListCollapse, RefreshCw, Send, Square, Trash2, X } from "lucide-react";
 
+import { ResizablePane } from "@/components/layout/ResizablePane";
 import { Button } from "@/components/ui/button";
 import { OLLAMA_URL } from "@/lib/ai/ollama";
 import { cn } from "@/lib/utils";
@@ -62,7 +63,14 @@ export function AiPanel({ assistant, selection, onClearSelection, currentPage, r
   const target = selection ? "selection" : `page ${currentPage}`;
 
   return (
-    <aside className="bg-sidebar text-sidebar-foreground flex h-full w-[340px] shrink-0 flex-col border-l">
+    <ResizablePane
+      side="right"
+      storageKey="ai-panel-width"
+      label="Resize AI panel"
+      minWidth={280}
+      maxWidth={900}
+      defaultWidth={380}
+    >
       <header className="flex items-center gap-2 border-b px-3 py-1.5">
         <h2 className="text-sm font-semibold">AI</h2>
         {connection.status === "ready" && connection.models.length > 0 && (
@@ -183,7 +191,7 @@ export function AiPanel({ assistant, selection, onClearSelection, currentPage, r
           </div>
         </>
       )}
-    </aside>
+    </ResizablePane>
   );
 }
 

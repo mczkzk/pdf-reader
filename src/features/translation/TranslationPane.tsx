@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Loader2, RefreshCw, X } from "lucide-react";
 
+import { ResizablePane } from "@/components/layout/ResizablePane";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -31,7 +32,14 @@ export function TranslationPane({ pageNumber, state, hovered, onHover, onJump, o
   const paragraphs = state && (state.status === "translating" || state.status === "done") ? state.paragraphs : null;
 
   return (
-    <aside className="bg-sidebar text-sidebar-foreground flex h-full w-[380px] shrink-0 flex-col border-l">
+    <ResizablePane
+      side="right"
+      storageKey="translation-width"
+      label="Resize translation"
+      minWidth={280}
+      maxWidth={1100}
+      defaultWidth={520}
+    >
       <header className="flex items-center gap-2 border-b px-3 py-1.5">
         <h2 className="text-sm font-semibold">Translation</h2>
         <span className="text-muted-foreground text-xs">Page {pageNumber}</span>
@@ -44,13 +52,17 @@ export function TranslationPane({ pageNumber, state, hovered, onHover, onJump, o
         )}
         <Button
           variant="ghost"
-          size="icon-xs"
-          aria-label="Translate this page again"
-          title={state?.status === "done" ? `Translate again (now: ${state.model})` : "Translate again"}
+          size="xs"
+          title={
+            state?.status === "done"
+              ? `Translate this page again and replace the saved translation (made with ${state.model})`
+              : "Translate this page again"
+          }
           disabled={state?.status !== "done"}
           onClick={onRetranslate}
         >
           <RefreshCw />
+          Retranslate
         </Button>
         <Button variant="ghost" size="icon-xs" aria-label="Close translation" title="Close (⌘T)" onClick={onClose}>
           <X />
@@ -101,6 +113,6 @@ export function TranslationPane({ pageNumber, state, hovered, onHover, onJump, o
           </p>
         ))}
       </div>
-    </aside>
+    </ResizablePane>
   );
 }
