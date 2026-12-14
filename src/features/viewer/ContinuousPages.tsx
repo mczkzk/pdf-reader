@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import type { PageAnnotations } from "@/features/annotations/AnnotationLayer";
 import type { PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 
+import type { TranslationLink } from "./PdfPageCanvas";
+
 import { PAGE_GAP_PX, pageBoxSize } from "./layout";
 import { PdfPageCanvas } from "./PdfPageCanvas";
 import { pageSearch, type ViewerSearch } from "./pageSearch";
@@ -17,6 +19,7 @@ type Props = {
   search: ViewerSearch;
   onGoToPage: (pageNumber: number) => void;
   annotationsFor: (pageNumber: number) => PageAnnotations;
+  translationLink?: TranslationLink;
 };
 
 /**
@@ -24,7 +27,16 @@ type Props = {
  * Only pages near the screen are drawn; the rest are empty boxes of the right size, so a long
  * book does not hold hundreds of canvases in memory.
  */
-export function ContinuousPages({ pdf, sizes, scale, scrollRoot, search, onGoToPage, annotationsFor }: Props) {
+export function ContinuousPages({
+  pdf,
+  sizes,
+  scale,
+  scrollRoot,
+  search,
+  onGoToPage,
+  annotationsFor,
+  translationLink,
+}: Props) {
   const pageRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [nearPages, setNearPages] = useState<Set<number>>(() => new Set());
 
@@ -73,6 +85,7 @@ export function ContinuousPages({ pdf, sizes, scale, scrollRoot, search, onGoToP
                 search={pageSearch(search, pageNumber)}
                 onGoToPage={onGoToPage}
                 annotations={annotationsFor(pageNumber)}
+                translationLink={translationLink}
               />
             )}
           </div>

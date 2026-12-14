@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Bookmark, ChevronLeft, ChevronRight, File, Minus, Plus, Rows3, Sparkles } from "lucide-react";
+import { Bookmark, ChevronLeft, ChevronRight, File, Languages, Minus, Plus, Rows3, Sparkles } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -25,6 +25,8 @@ type Props = {
   onToggleBookmark: () => void;
   aiOpen: boolean;
   onToggleAi: () => void;
+  translationOpen: boolean;
+  onToggleTranslation: () => void;
 };
 
 export function ViewerToolbar({
@@ -42,6 +44,8 @@ export function ViewerToolbar({
   onToggleBookmark,
   aiOpen,
   onToggleAi,
+  translationOpen,
+  onToggleTranslation,
 }: Props) {
   return (
     // The title gives way first when the window is narrow (for example with the AI panel open).
@@ -116,6 +120,17 @@ export function ViewerToolbar({
             <Rows3 />
           </ModeButton>
         </div>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={translationOpen ? "Close translation" : "Open translation"}
+          aria-pressed={translationOpen}
+          title="Translation (⌘T)"
+          className={cn(translationOpen && "bg-muted text-foreground")}
+          onClick={onToggleTranslation}
+        >
+          <Languages />
+        </Button>
         <Button
           variant="ghost"
           size="icon-sm"

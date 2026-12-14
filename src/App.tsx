@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,9 @@ import { SearchPanel } from "@/features/search/SearchPanel";
 import { useSearch } from "@/features/search/useSearch";
 import { Sidebar, type SidebarTab } from "@/features/sidebar/Sidebar";
 import { ThumbnailPanel } from "@/features/thumbnails/ThumbnailPanel";
+import type { HoveredSentence } from "@/features/translation/hover";
+import { TranslationPane } from "@/features/translation/TranslationPane";
+import { useTranslation } from "@/features/translation/useTranslation";
 import { PdfViewer, type PdfViewerHandle } from "@/features/viewer/PdfViewer";
 import type { DocumentEntry } from "@/lib/api/documents";
 import { sectionTitleAt, type OutlineItem } from "@/lib/pdf/outline";
@@ -51,7 +54,40 @@ function App() {
   // Kept here rather than in the viewer, so the sidebar can list them too.
   const annotations = useAnnotations(selected?.fileExists ? selected.id : null);
   const bookmarks = useBookmarks(selected?.fileExists ? selected.id : null);
-  const [aiOpen, setAiOpen] = useState(false);
+  // The right side shows one thing at a time: the AI conversation or the translation.
+  const [rightPanel, setRightPanel] = useState<"ai" | "translation" | null>(null);
+  const togglePanel = useCallback(
+    (panel: "ai" | "translation") => setRightPanel((open) => (open === panel ? null : panel)),
+    [],
+  );
+  const aiOpen = rightPanel === "ai";
+  const translationOpen = rightPanel === "translation";
+  const translation = useTranslation({
+    pdf,
+    documentId: selected?.fileExists ? selected.id : null,
+    currentPage,
+    enabled: translationOpen,
+  });
+  const [hovered, setHovered] = useState<HoveredSentence | null>(null);
+  const jumpKey = useRef(0);
+  const translationPages = translation.pages;
+  // A position under the pointer on a page becomes the sentence it belongs to, if translated.
+  const onTextHover = useCallback(
+    (pageNumber: number, offset: number | null) => {
+      const state = translationPages.get(pageNumber);
+      const paragraphs = state && (state.status === "done" || state.status === "translating") ? state.paragraphs : [];
+      const sentence =
+        offset === null
+          ? undefined
+          : paragraphs.flatMap((p) => p.sentences).find((s) => offset >= s.start && offset < s.end);
+      setHovered((current) => {
+        if (!sentence) return current?.from === "page" ? null : current;
+        if (current?.pageNumber === pageNumber && current.start === sentence.start) return current;
+        return { pageNumber, start: sentence.start, end: sentence.end, from: "page" };
+      });
+    },
+    [translationPages],
+  );
   const assistant = useAiAssistant();
   const textSelection = useTextSelection(currentPage);
   const { clear: clearTextSelection } = textSelection;
@@ -65,7 +101,10 @@ function App() {
       const key = e.key.toLowerCase();
       if (key === "j") {
         e.preventDefault();
-        setAiOpen((open) => !open);
+        togglePanel("ai");
+      } else if (key === "t") {
+        e.preventDefault();
+        togglePanel("translation");
       } else if (key === "f") {
         e.preventDefault();
         setSidebarTab("search");
@@ -78,7 +117,7 @@ function App() {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selected, nextMatch, previousMatch]);
+  }, [selected, nextMatch, previousMatch, togglePanel]);
 
   // On launch, reopen the book the user was reading. Runs once, after the library first loads.
   const restoredRef = useRef(false);
@@ -233,7 +272,10 @@ function App() {
             onToggleBookmark={(page) => void bookmarks.toggle(page)}
             onProgressSaved={(progress) => markRead(selected.id, progress.lastReadAt)}
             aiOpen={aiOpen}
-            onToggleAi={() => setAiOpen((open) => !open)}
+            onToggleAi={() => togglePanel("ai")}
+            translationOpen={translationOpen}
+            onToggleTranslation={() => togglePanel("translation")}
+            translationLink={translationOpen ? { hovered, onTextHover } : undefined}
           />
         ) : (
           <div className="text-muted-foreground flex h-full items-center justify-center text-sm">
@@ -248,7 +290,19 @@ function App() {
           onClearSelection={textSelection.clear}
           currentPage={currentPage}
           readPage={(n) => getPageText(pdf, n)}
-          onClose={() => setAiOpen(false)}
+          onClose={() => setRightPanel(null)}
+        />
+      )}
+      {translationOpen && selected && pdf && (
+        <TranslationPane
+          pageNumber={currentPage}
+          state={translation.pages.get(currentPage)}
+          hovered={hovered}
+          onHover={setHovered}
+          onJump={(sentence) => setHovered({ ...sentence, jumpKey: ++jumpKey.current })}
+          onRetranslate={() => translation.retranslate(currentPage)}
+          onRetry={() => translation.retry(currentPage)}
+          onClose={() => setRightPanel(null)}
         />
       )}
     </div>

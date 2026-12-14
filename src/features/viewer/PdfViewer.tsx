@@ -13,7 +13,7 @@ import { loadPdf, readAuthor, type PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 import { ContinuousPages } from "./ContinuousPages";
 import { PAGE_PADDING_PX, pageBoxSize, pageIndexAt, pageTops } from "./layout";
 import { pageSearch, type ViewerSearch } from "./pageSearch";
-import { PdfPageCanvas } from "./PdfPageCanvas";
+import { PdfPageCanvas, type TranslationLink } from "./PdfPageCanvas";
 import { useAutoSavePosition } from "./useAutoSavePosition";
 import { usePageSizes, type PageSize } from "./usePageSizes";
 import { ViewerToolbar, type ViewMode } from "./ViewerToolbar";
@@ -41,6 +41,9 @@ type Props = {
   onProgressSaved: (progress: ReadingProgress) => void;
   aiOpen: boolean;
   onToggleAi: () => void;
+  translationOpen: boolean;
+  onToggleTranslation: () => void;
+  translationLink?: TranslationLink;
   ref?: Ref<PdfViewerHandle>;
 };
 
@@ -68,6 +71,9 @@ export function PdfViewer({
   onProgressSaved,
   aiOpen,
   onToggleAi,
+  translationOpen,
+  onToggleTranslation,
+  translationLink,
   ref,
 }: Props) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
@@ -141,6 +147,9 @@ export function PdfViewer({
       onProgressSaved={onProgressSaved}
       aiOpen={aiOpen}
       onToggleAi={onToggleAi}
+      translationOpen={translationOpen}
+      onToggleTranslation={onToggleTranslation}
+      translationLink={translationLink}
       onCurrentPageChange={onCurrentPageChange}
     />
   );
@@ -159,6 +168,9 @@ type ReadyViewerProps = {
   onProgressSaved: (progress: ReadingProgress) => void;
   aiOpen: boolean;
   onToggleAi: () => void;
+  translationOpen: boolean;
+  onToggleTranslation: () => void;
+  translationLink?: TranslationLink;
   onCurrentPageChange: (pageNumber: number) => void;
   ref?: Ref<PdfViewerHandle>;
 };
@@ -175,6 +187,9 @@ function ReadyViewer({
   onProgressSaved,
   aiOpen,
   onToggleAi,
+  translationOpen,
+  onToggleTranslation,
+  translationLink,
   onCurrentPageChange,
   ref,
 }: ReadyViewerProps) {
@@ -418,6 +433,8 @@ function ReadyViewer({
         onToggleBookmark={() => onToggleBookmark(currentPage)}
         aiOpen={aiOpen}
         onToggleAi={onToggleAi}
+        translationOpen={translationOpen}
+        onToggleTranslation={onToggleTranslation}
         tools={
           <AnnotationTools
             tool={tool}
@@ -460,6 +477,7 @@ function ReadyViewer({
                 search={pageSearch(search, currentPage)}
                 onGoToPage={goToPage}
                 annotations={annotationsFor(currentPage)}
+                translationLink={translationLink}
               />
             </div>
           ) : (
@@ -471,6 +489,7 @@ function ReadyViewer({
               search={search}
               onGoToPage={goToPage}
               annotationsFor={annotationsFor}
+              translationLink={translationLink}
             />
           ))}
       </div>

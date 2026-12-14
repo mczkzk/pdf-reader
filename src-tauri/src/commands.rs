@@ -10,6 +10,7 @@ use crate::db::annotations::{self, Annotation, AnnotationInput};
 use crate::db::bookmarks::{self, Bookmark};
 use crate::db::documents::{self, Document};
 use crate::db::reading_progress::{self, ReadingPosition, ReadingProgress};
+use crate::db::translations::{self, PageTranslation};
 use crate::error::{AppError, AppResult};
 
 #[derive(Serialize)]
@@ -128,6 +129,29 @@ pub fn add_bookmark(db: State<'_, Database>, id: i64, page_number: i64) -> AppRe
 pub fn remove_bookmark(db: State<'_, Database>, bookmark_id: i64) -> AppResult<()> {
     let conn = db.conn()?;
     bookmarks::remove(&conn, bookmark_id)
+}
+
+/// `None` when the page has not been translated yet.
+#[tauri::command]
+pub fn get_page_translation(
+    db: State<'_, Database>,
+    id: i64,
+    page_number: i64,
+) -> AppResult<Option<PageTranslation>> {
+    let conn = db.conn()?;
+    translations::get(&conn, id, page_number)
+}
+
+#[tauri::command]
+pub fn save_page_translation(
+    db: State<'_, Database>,
+    id: i64,
+    page_number: i64,
+    model: String,
+    data: serde_json::Value,
+) -> AppResult<PageTranslation> {
+    let conn = db.conn()?;
+    translations::save(&conn, id, page_number, &model, &data)
 }
 
 /// Writes a copy of the library (not the PDF files) to a file the user picked.

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { clearSearchHighlights, setSearchHighlights } from "@/features/search/searchHighlights";
 import { TextLayer, type PDFDocumentProxy } from "@/lib/pdf/pdfjs";
+import { setSourceHighlight, type HoveredSentence } from "@/features/translation/hover";
+import { caretAt, mapTextLayer, offsetOf, rangeBetween } from "@/lib/pdf/textLayerMap";
 import { findRangesInTextLayer } from "@/lib/pdf/textSearch";
 
 import { AnnotationControls, AnnotationShapes, type PageAnnotations } from "@/features/annotations/AnnotationLayer";
@@ -27,6 +29,14 @@ type Props = {
   /** For links inside the PDF that lead to another page. */
   onGoToPage: (pageNumber: number) => void;
   annotations: PageAnnotations;
+  /** Links this page's text with the translation pane while it is open. */
+  translationLink?: TranslationLink;
+};
+
+export type TranslationLink = {
+  hovered: HoveredSentence | null;
+  /** Called with the position in the page text under the pointer, or `null` when it leaves. */
+  onTextHover: (pageNumber: number, offset: number | null) => void;
 };
 
 /**
@@ -34,7 +44,7 @@ type Props = {
  * The parent must be positioned (for example `relative`) and the size of the page.
  * Annotations will go in a separate layer on top, never into this canvas.
  */
-export function PdfPageCanvas({ pdf, pageNumber, scale, search, onGoToPage, annotations }: Props) {
+export function PdfPageCanvas({ pdf, pageNumber, scale, search, onGoToPage, annotations, translationLink }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textLayerRef = useRef<HTMLDivElement>(null);
   // Counts finished text layer renders, so highlights are placed again on the new text.
@@ -144,6 +154,54 @@ export function PdfPageCanvas({ pdf, pageNumber, scale, search, onGoToPage, anno
       if (container) clearSearchHighlights(container);
     };
   }, []);
+
+  // The sentence pointed at in the translation pane, marked on the page.
+  const hovered = translationLink?.hovered?.pageNumber === pageNumber ? translationLink.hovered : null;
+  const jumpedForKeyRef = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const container = textLayerRef.current;
+    if (!container || textVersion === 0 || !hovered) return;
+    const range = rangeBetween(mapTextLayer(container), hovered.start, hovered.end);
+    setSourceHighlight(range);
+    if (range && hovered.jumpKey !== undefined && jumpedForKeyRef.current !== hovered.jumpKey) {
+      jumpedForKeyRef.current = hovered.jumpKey;
+      range.startContainer.parentElement?.scrollIntoView({ block: "center" });
+    }
+    return () => setSourceHighlight(null);
+  }, [hovered, textVersion]);
+
+  // Pointing at text on the page finds its sentence in the translation.
+  const onTextHover = translationLink?.onTextHover;
+  useEffect(() => {
+    const container = textLayerRef.current;
+    if (!container || !onTextHover || textVersion === 0) return;
+    const map = mapTextLayer(container);
+    let frame = 0;
+    const onMove = (e: MouseEvent) => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const caret = caretAt(e.clientX, e.clientY);
+        const element = caret?.node.parentElement;
+        // The browser finds the nearest text even over empty space; only count text actually
+        // under the pointer.
+        const box = element?.getBoundingClientRect();
+        const over = box && e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
+        const offset = caret && over ? offsetOf(map, caret.node, caret.offset) : null;
+        onTextHover(pageNumber, offset);
+      });
+    };
+    const onLeave = () => {
+      cancelAnimationFrame(frame);
+      onTextHover(pageNumber, null);
+    };
+    container.addEventListener("mousemove", onMove);
+    container.addEventListener("mouseleave", onLeave);
+    return () => {
+      cancelAnimationFrame(frame);
+      container.removeEventListener("mousemove", onMove);
+      container.removeEventListener("mouseleave", onLeave);
+    };
+  }, [onTextHover, pageNumber, textVersion]);
 
   // While dragging a selection, the empty part of the page joins in, as in the PDF.js viewer.
   useEffect(() => {

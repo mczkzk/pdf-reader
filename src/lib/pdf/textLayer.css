@@ -90,3 +90,8 @@
 ::highlight(search-active) {
   background-color: rgb(249 115 22 / 0.6);
 }
+
+/* The sentence whose translation the reader is pointing at (this app, not PDF.js). */
+::highlight(translation-hover) {
+  background-color: rgb(59 130 246 / 0.25);
+}

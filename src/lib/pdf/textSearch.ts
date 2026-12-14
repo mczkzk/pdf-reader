@@ -1,5 +1,7 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 
+import { mapTextLayer, rangeBetween } from "./textLayerMap";
+
 // The text of a page is built the same way from PDF.js's text content and from the text layer on
 // screen (each piece of text, plus a space where a line ends), so "the 3rd match on page 12" means
 // the same spot in the results list and in the highlights.
@@ -50,41 +52,6 @@ export function findMatches(text: string, query: string): number[] {
  * An entry is `null` when a match cannot be placed, so the numbering still lines up.
  */
 export function findRangesInTextLayer(container: HTMLElement, query: string): (Range | null)[] {
-  // Map each character of the joined text back to the text node it came from. Line ends add a
-  // space that exists in no node; a match edge there is moved to the end of the text before it.
-  const pieces: { node: Text; start: number }[] = [];
-  let text = "";
-  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (node instanceof Text) {
-      pieces.push({ node, start: text.length });
-      text += node.data;
-    } else if (node instanceof HTMLBRElement) {
-      text += " ";
-    }
-  }
-
-  const locate = (offset: number, isEnd: boolean) => {
-    for (let i = pieces.length - 1; i >= 0; i--) {
-      const { node, start } = pieces[i];
-      const inside = isEnd ? offset > start && offset <= start + node.data.length : offset >= start;
-      if (inside && offset - start <= node.data.length) return { node, offset: offset - start };
-    }
-    return null;
-  };
-
-  const ranges: (Range | null)[] = [];
-  for (const start of findMatches(text, query)) {
-    const from = locate(start, false);
-    const to = locate(start + query.length, true);
-    if (!from || !to) {
-      ranges.push(null);
-      continue;
-    }
-    const range = document.createRange();
-    range.setStart(from.node, from.offset);
-    range.setEnd(to.node, to.offset);
-    ranges.push(range);
-  }
-  return ranges;
+  const map = mapTextLayer(container);
+  return findMatches(map.text, query).map((start) => rangeBetween(map, start, start + query.length));
 }

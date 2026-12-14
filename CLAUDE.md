@@ -64,4 +64,7 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
 - [x] Library order updates as soon as a book is read
 - [x] AI panel (right pane, Cmd+J): explain, translate, summarize the selection or page, and ask
       questions, through a local Ollama. Answers are in Japanese
-- [ ] AI next: whole-page translation side by side (SPEC Phase 4), a Markdown context of the book
+- [x] Translation pane (Cmd+T, separate from the AI chat): the page on screen, sentence by sentence;
+      pointing at a sentence on either side marks the other. Saved per page (`page_translations`),
+      next page translated ahead. Sentences come from `src/lib/pdf/pageSegments.ts`
+- [ ] AI next: a Markdown context of the book for questions across pages
