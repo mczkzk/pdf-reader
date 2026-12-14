@@ -1,54 +1,26 @@
-/**
- * The ways of studying a passage with an outside AI, as buttons. Kept general, so they fit any
- * kind of book; the reader adds anything specific in the chat itself.
- */
-export const STUDY_PRESETS = [
-  {
-    id: "explain",
-    label: "解説",
-    request: "これはどういうことか、何を言おうとしているのかを、初心者にも分かるように丁寧に解説してください。",
-  },
-  {
-    id: "summary",
-    label: "要約",
-    request: "要点を短くまとめてください。まず一言で結論を述べ、そのあと重要な点を箇条書きにしてください。",
-  },
-  {
-    id: "example",
-    label: "具体例",
-    request: "身近な具体例やたとえを使って説明してください。実際にどんな場面で使われるのかも教えてください。",
-  },
-  {
-    id: "visual",
-    label: "図解",
-    request: "仕組みが目で見て分かるように図解してください。できれば、自分で動かして確かめられるインタラクティブなビジュアルにしてください。",
-  },
-  {
-    id: "quiz",
-    label: "クイズ",
-    request: "私の理解度を確かめる問題を作ってください。1 問ずつ出題し、私の答えを待ってから採点と解説をしてください。",
-  },
-  {
-    id: "more",
-    label: "深掘り",
-    request: "この内容をより深く理解するために、背景や前提となる知識、あわせて知っておくべき関連事項を教えてください。",
-  },
-] as const;
+// How a passage is studied with an outside AI: an explanation first, with something to look at
+// and try out when the reader wants one, and a quiz afterward, in the same chat.
 
-export type StudyPreset = (typeof STUDY_PRESETS)[number];
+const EXPLAIN = "これはどういうことか、何を言おうとしているのかを、初心者にも分かるように丁寧に解説してください。";
+const WITH_VISUAL =
+  "あわせて、仕組みが目で見て分かるように、自分で動かして確かめられるインタラクティブなビジュアルも作ってください。";
+
+/** For the reader to paste once the explanation has been read. */
+export const QUIZ_FOLLOW_UP =
+  "ここまでの内容について、私の理解度を確かめる問題を作ってください。1 問ずつ出題し、私の答えを待ってから採点と解説をしてください。";
 
 /** Which book and chapter the passage is from, so the AI knows its context. */
 export type ReadingContext = { bookTitle: string; chapterTitle: string | null };
 
-/** What goes along with the question: a picture of one page (or part of it), or several pages' text. */
-export type Passage = { kind: "picture"; pageNumber: number } | { kind: "pages"; firstPage: number; lastPage: number };
+/** What goes along with the question, as pictures the reader pastes: one page (or part of it), or several. */
+export type Passage = { pageNumber: number } | { firstPage: number; lastPage: number };
 
-/** The question to send. The passage itself is pasted by the reader, so it is only referred to. */
-export function studyPrompt(preset: StudyPreset, context: ReadingContext, passage: Passage): string {
+/** The question to send. The pictures are pasted by the reader, so they are only referred to. */
+export function studyPrompt(context: ReadingContext, passage: Passage, withVisual: boolean): string {
   const book = `「${context.bookTitle}」${context.chapterTitle ? `の「${context.chapterTitle}」` : ""}`;
-  if (passage.kind === "picture") {
-    return `本${book} (${passage.pageNumber} ページ) を読んでいます。貼り付けた画像 (この本の一部) について質問です。\n\n${preset.request}`;
-  }
-  const pages = `${passage.firstPage}〜${passage.lastPage} ページ`;
-  return `本${book} (${pages}) を読んでいます。下に貼り付ける本文 (${pages}) について質問です。\n\n${preset.request}\n\n本文:\n`;
+  const pages = "pageNumber" in passage ? `${passage.pageNumber} ページ` : `${passage.firstPage}〜${passage.lastPage} ページ`;
+  const pictures = "pageNumber" in passage ? "貼り付けた画像 (この本の一部)" : `貼り付けた画像 (この本の ${pages}、順番どおり)`;
+  return [`本${book} (${pages}) を読んでいます。${pictures}について質問です。`, EXPLAIN, ...(withVisual ? [WITH_VISUAL] : [])].join(
+    "\n\n",
+  );
 }

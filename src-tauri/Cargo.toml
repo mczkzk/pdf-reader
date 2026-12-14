@@ -28,6 +28,12 @@ tauri-plugin-dialog = "2"
 tauri-plugin-clipboard-manager = "2"
 
 
+# Copying several picture files at once, which the clipboard plugin cannot do.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", features = ["NSPasteboard"] }
+objc2-foundation = { version = "0.3", features = ["NSArray", "NSString", "NSURL"] }
+
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
 codegen-units = 1

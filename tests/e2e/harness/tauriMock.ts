@@ -24,7 +24,9 @@ export type Store = {
   nextId: number;
 };
 
-const testWindow = window as unknown as { calls: string[] };
+const testWindow = window as unknown as { calls: string[]; copiedPictures: number[] };
+// The sizes in bytes of the page pictures saved for copying.
+const pictures: number[] = [];
 testWindow.calls = [];
 
 // "Book with contents" has a table of contents, links and short pages; "Plain book" has pages of
@@ -188,6 +190,20 @@ const handlers: Handlers = {
       saved,
     ];
     return saved;
+  },
+
+  // Page pictures are only counted: which pages were saved since the last clearing.
+  clear_page_pictures() {
+    pictures.length = 0;
+    return null;
+  },
+  save_page_picture(_s, png) {
+    pictures.push(png.length);
+    return null;
+  },
+  copy_page_pictures() {
+    testWindow.copiedPictures = [...pictures];
+    return pictures.length;
   },
 
   // No real files here: the tests only check that these are called, and with what.

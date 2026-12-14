@@ -45,6 +45,12 @@ pub enum AppError {
     #[error("{0} は、すでに別の本としてライブラリにあります")]
     AlreadyInLibrary(String),
 
+    #[error("画像をクリップボードに入れられませんでした")]
+    Clipboard,
+
+    #[error("アプリの内部でやりとりが正しくありません ({0})")]
+    BadRequest(String),
+
     #[error("アプリのデータを置くフォルダが見つかりません: {0}")]
     AppDataDir(String),
 }

@@ -12,8 +12,8 @@ export type AskOutcome = {
   promptToCopy: string;
 };
 
-/** What the reader pastes after the service opens. */
-export type Attachment = { kind: "picture"; capture: Capture } | { kind: "text"; text: string };
+/** What the reader pastes after the service opens: copied just before opening it. */
+export type Attachment = { copy: () => Promise<void> };
 
 type Service = {
   id: string;
@@ -26,27 +26,26 @@ type Service = {
 const MAX_LINK_CHARS = 6000;
 const inLink = (prompt: string) => encodeURIComponent(prompt.slice(0, MAX_LINK_CHARS));
 
-// Each service is opened in the browser with the question typed in (not sent), and the picture or
-// the pages' text copied for the reader to paste before sending. The `?q=` links are not promised
-// by the services: ChatGPT's was seen working in December 2026; Claude's has been reported broken
-// at times. So the question can always be copied by hand as well.
+/** Copies one picture, as a picture. */
+export async function copyCapture(capture: Capture): Promise<void> {
+  await writeImage(await Image.new(new Uint8Array(capture.rgba.buffer), capture.width, capture.height));
+}
+
+// Each service is opened in the browser with the question typed in (not sent), and the pictures
+// copied for the reader to paste before sending. The `?q=` links are not promised by the
+// services: ChatGPT's was seen working in December 2026; Claude's has been reported broken at
+// times. So the question can always be copied by hand as well.
 function inBrowser(id: string, label: string, linkFor: (question: string) => string, takesQuestion: boolean): Service {
   return {
     id,
     label,
     async ask(prompt, attachment) {
-      if (attachment.kind === "picture") {
-        const { capture } = attachment;
-        await writeImage(await Image.new(new Uint8Array(capture.rgba.buffer), capture.width, capture.height));
-      } else {
-        await writeText(attachment.text);
-      }
+      await attachment.copy();
       await openUrl(linkFor(inLink(prompt)));
-      const what = attachment.kind === "picture" ? "画像" : "本文";
       return {
         hint: takesQuestion
-          ? `${label} を開きました。質問文は入力済みです。⌘V で${what}を貼って送信してください。`
-          : `${label} を開きました。⌘V で${what}を貼ったあと、下のボタンで質問文をコピーして貼ってください。`,
+          ? `${label} を開きました。質問文は入力済みです。⌘V で画像を貼って送信してください。`
+          : `${label} を開きました。⌘V で画像を貼ったあと、下のボタンで質問文をコピーして貼ってください。`,
         promptToCopy: prompt,
       };
     },

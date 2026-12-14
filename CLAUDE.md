@@ -117,5 +117,8 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
 - [x] Notes on hard English (for a learner around TOEIC 600) per page, written only for pages read
       with the translation open, because they take about three times as long as translating
 - [x] Ask an outside AI about selected text or a framed part of a page (capture tool, key C), with
-      six study questions, opened in the browser (ChatGPT by default; seen working in the real app)
+      one request for an explanation (optionally with an interactive visual; a quiz prompt to
+      paste afterward), opened in the browser, ChatGPT by default. Everything goes as pictures: the
+      page on screen, a framed part, or several pages as PNG files copied together
+      (`src-tauri/src/page_pictures.rs`). Not yet tried in the real app: pasting several files
 - [ ] AI next: a Markdown context of the book for questions across pages

@@ -31,6 +31,7 @@ import type { ReadingProgress } from "@/lib/api/readingProgress";
 import { useRememberedToggle } from "@/lib/useRememberedToggle";
 import { chapterAt, sectionTitleAt, type OutlineItem } from "@/lib/pdf/outline";
 import type { PDFDocumentProxy } from "@/lib/pdf/pdfjs";
+import { pagePicture } from "@/lib/pdf/pagePicture";
 import { getPageText } from "@/lib/pdf/textSearch";
 
 function App() {
@@ -372,7 +373,7 @@ function App() {
                 capture={capture}
                 onClearCapture={clearCapture}
                 onStartCapture={startCapture}
-                readPage={(n) => getPageText(pdf, n)}
+                pagePicture={(n) => pagePicture(pdf, n)}
                 bookTitle={selected.title}
                 chapterTitleAt={sectionTitle}
               />

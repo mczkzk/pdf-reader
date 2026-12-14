@@ -1,13 +1,15 @@
 import { useState } from "react";
-import { Copy, ScanSearch, X } from "lucide-react";
+import { Copy, ScanSearch, Send, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { copyPagePictures } from "@/lib/api/pagePictures";
 import { readerMessage } from "@/lib/errors";
+import { useRememberedToggle } from "@/lib/useRememberedToggle";
 import { clamp, cn } from "@/lib/utils";
 
 import { captureWholePage } from "./capture";
-import { STUDY_PRESETS, studyPrompt, type Passage, type StudyPreset } from "./prompts";
-import { copyPrompt, saveService, savedService, SERVICES, type AskOutcome, type Attachment, type Capture } from "./services";
+import { QUIZ_FOLLOW_UP, studyPrompt, type Passage } from "./prompts";
+import { copyCapture, copyPrompt, saveService, savedService, SERVICES, type AskOutcome, type Attachment, type Capture } from "./services";
 
 type Props = {
   currentPage: number;
@@ -17,25 +19,25 @@ type Props = {
   onClearCapture: () => void;
   /** Switches to the tool that frames part of a page. */
   onStartCapture: () => void;
-  /** The text of a page, for asking about several pages at once. */
-  readPage: (pageNumber: number) => Promise<string>;
+  /** A page as PNG bytes, drawn for the purpose: for pages that are not on screen. */
+  pagePicture: (pageNumber: number) => Promise<Uint8Array>;
   bookTitle: string;
   /** The table of contents entry a page belongs to. */
   chapterTitleAt: (pageNumber: number) => string | null;
 };
 
-// More pages than this would be more text than fits comfortably in one question.
-const MAX_PAGES = 30;
+// About as many pictures as a chat takes in one message.
+const MAX_PAGES = 10;
 
 /**
- * Hands part of the book to an outside AI (ChatGPT, Claude, Gemini) with a ready-made study
- * question. The AI on this Mac is too slow and too plain for studying in depth: these services
- * answer fast, read pictures, and can build things to interact with. Nothing leaves the Mac until
- * the reader presses one of these buttons.
+ * Hands part of the book to an outside AI (ChatGPT, Claude, Gemini) with a ready-made request
+ * for an explanation. The AI on this Mac is too slow and too plain for studying in depth: these
+ * services answer fast, read pictures, and can build things to interact with. Nothing leaves the
+ * Mac until the reader presses the button here.
  *
- * What is asked about, with the least effort first: the page on screen as a picture (nothing to
- * select), a framed part of a page as a picture, or several pages as text. Several pages go as
- * text because the services shrink a tall picture of many pages until it cannot be read.
+ * Everything goes as pictures, so figures and formulas come along: the page on screen (nothing
+ * to select), a framed part of a page, or several pages as one picture each. Several pages are
+ * not joined into one picture, because the services shrink a tall picture until it cannot be read.
  */
 export function AskSection({
   currentPage,
@@ -43,43 +45,53 @@ export function AskSection({
   capture,
   onClearCapture,
   onStartCapture,
-  readPage,
+  pagePicture,
   bookTitle,
   chapterTitleAt,
 }: Props) {
   const [serviceId, setServiceId] = useState(() => savedService().id);
   const [outcome, setOutcome] = useState<(Partial<AskOutcome> & { hint: string; failed?: boolean }) | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [withVisual, toggleVisual] = useRememberedToggle("ask-with-visual", true);
   const [several, setSeveral] = useState(false);
-  // Counted from the page on screen, so the range follows the reader until they change it.
+  // Counted from the page on screen, so the range follows the reader until they type a start.
   const [extraPages, setExtraPages] = useState(4);
   const [firstPageTyped, setFirstPageTyped] = useState<number | null>(null);
   const service = SERVICES.find((s) => s.id === serviceId) ?? SERVICES[0];
   const firstPage = clamp(firstPageTyped ?? currentPage, 1, pageCount);
   const lastPage = clamp(firstPage + extraPages, firstPage, Math.min(pageCount, firstPage + MAX_PAGES - 1));
 
-  async function ask(preset: StudyPreset) {
+  async function ask() {
+    setBusy(true);
     try {
       let passage: Passage;
       let attachment: Attachment;
       if (capture) {
-        passage = { kind: "picture", pageNumber: capture.pageNumber };
-        attachment = { kind: "picture", capture };
+        passage = { pageNumber: capture.pageNumber };
+        attachment = { copy: () => copyCapture(capture) };
       } else if (several) {
-        passage = { kind: "pages", firstPage, lastPage };
+        passage = { firstPage, lastPage };
         const numbers = Array.from({ length: lastPage - firstPage + 1 }, (_, i) => firstPage + i);
-        const texts = await Promise.all(numbers.map(readPage));
-        attachment = { kind: "text", text: numbers.map((n, i) => `--- ${n} ページ ---\n${texts[i].trim()}`).join("\n\n") };
+        attachment = {
+          async copy() {
+            const pictures = [];
+            for (const pageNumber of numbers) pictures.push({ pageNumber, png: await pagePicture(pageNumber) });
+            await copyPagePictures(pictures);
+          },
+        };
       } else {
         const canvas = document.querySelector<HTMLCanvasElement>(`main [data-page="${currentPage}"] canvas`);
         const page = canvas && captureWholePage(canvas, currentPage);
         if (!page) throw new Error("このページはまだ表示されていません");
-        passage = { kind: "picture", pageNumber: currentPage };
-        attachment = { kind: "picture", capture: page };
+        passage = { pageNumber: currentPage };
+        attachment = { copy: () => copyCapture(page) };
       }
-      const context = { bookTitle, chapterTitle: chapterTitleAt(passage.kind === "picture" ? passage.pageNumber : firstPage) };
-      setOutcome(await service.ask(studyPrompt(preset, context, passage), attachment));
+      const context = { bookTitle, chapterTitle: chapterTitleAt("pageNumber" in passage ? passage.pageNumber : firstPage) };
+      setOutcome(await service.ask(studyPrompt(context, passage, withVisual), attachment));
     } catch (e) {
       setOutcome({ hint: `${service.label} に渡せませんでした。${readerMessage(e)}`, failed: true });
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -110,13 +122,13 @@ export function AskSection({
           <TargetButton active={!capture && !several} onClick={() => (onClearCapture(), setSeveral(false))}>
             このページ
           </TargetButton>
-          <TargetButton active={capture !== null} title="ページの一部を囲んで、画像で渡す (C)" onClick={onStartCapture}>
+          <TargetButton active={capture !== null} title="ページの一部を囲んで渡す (C)" onClick={onStartCapture}>
             <ScanSearch />
             範囲を囲む
           </TargetButton>
           <TargetButton
             active={!capture && several}
-            title="何ページかをまとめて、本文の文字で渡す (図は含まれません)"
+            title="何ページかを、1 ページ 1 枚の画像でまとめて渡す"
             onClick={() => (onClearCapture(), setSeveral(true))}
           >
             複数ページ
@@ -136,7 +148,7 @@ export function AskSection({
             </button>
           </span>
         ) : several ? (
-          <span className="text-muted-foreground flex items-center gap-1">
+          <span className="text-muted-foreground flex flex-wrap items-center gap-1">
             <PageBox label="開始ページ" value={firstPage} max={pageCount} onChange={setFirstPageTyped} />
             〜
             <PageBox
@@ -145,19 +157,22 @@ export function AskSection({
               max={pageCount}
               onChange={(n) => setExtraPages(clamp(n - firstPage, 0, MAX_PAGES - 1))}
             />
-            ページの本文を渡します (図は含まれません)
+            ページを、{lastPage - firstPage + 1} 枚の画像で渡します (最大 {MAX_PAGES} ページ)
           </span>
         ) : (
           <span className="text-muted-foreground">表示中の {currentPage} ページを、画像で渡します</span>
         )}
       </div>
 
-      <div className="grid grid-cols-3 gap-1">
-        {STUDY_PRESETS.map((preset) => (
-          <Button key={preset.id} variant="outline" size="xs" title={preset.request} onClick={() => void ask(preset)}>
-            {preset.label}
-          </Button>
-        ))}
+      <div className="flex items-center gap-2">
+        <Button size="sm" className="flex-1" disabled={busy} onClick={() => void ask()}>
+          <Send />
+          {busy ? "準備しています…" : "解説を頼む"}
+        </Button>
+        <label className="flex shrink-0 items-center gap-1 text-xs" title="自分で動かして確かめられる図も作るように頼む">
+          <input type="checkbox" checked={withVisual} onChange={toggleVisual} />
+          ビジュアルも作る
+        </label>
       </div>
 
       {outcome && (
@@ -167,10 +182,26 @@ export function AskSection({
         >
           {outcome.hint}
           {outcome.promptToCopy !== undefined && (
-            <Button variant="outline" size="xs" onClick={() => void copyPrompt(outcome.promptToCopy!)}>
-              <Copy />
-              質問文をコピー (入っていないとき用)
-            </Button>
+            <div className="flex flex-wrap gap-1">
+              <Button
+                variant="outline"
+                size="xs"
+                title="解説を読んだあと、同じチャットに貼ると理解度の問題を出してもらえます"
+                onClick={() => void copyPrompt(QUIZ_FOLLOW_UP)}
+              >
+                <Copy />
+                クイズを頼む文をコピー
+              </Button>
+              <Button
+                variant="ghost"
+                size="xs"
+                title="質問文が入力欄に入っていなかったとき用"
+                onClick={() => void copyPrompt(outcome.promptToCopy!)}
+              >
+                <Copy />
+                質問文をコピー
+              </Button>
+            </div>
           )}
         </div>
       )}

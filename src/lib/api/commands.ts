@@ -45,9 +45,24 @@ export type Commands = {
   list_summaries: { args: { id: number }; result: Summary[] };
   save_summary: { args: { id: number; summary: Omit<Summary, "createdAt"> }; result: Summary };
 
+  // Pictures of pages to paste into an outside AI (src-tauri/src/page_pictures.rs). The picture
+  // itself travels as the raw body of the call, with its page number in a header.
+  clear_page_pictures: { args: Record<string, never>; result: null };
+  save_page_picture: { args: Uint8Array; result: null };
+  copy_page_pictures: { args: Record<string, never>; result: number };
+
   export_backup: { args: { path: string }; result: null };
   import_backup: { args: { path: string }; result: string };
 };
+
+/** Like `call`, for a command that takes raw bytes, with what describes them in headers. */
+export function callWithBytes<K extends keyof Commands>(
+  command: K,
+  bytes: Commands[K]["args"] & Uint8Array,
+  headers: Record<string, string>,
+): Promise<Commands[K]["result"]> {
+  return invoke<Commands[K]["result"]>(command, bytes, { headers });
+}
 
 /** Calls a command of the Rust side. A failure rejects with a Japanese sentence for the reader. */
 export function call<K extends keyof Commands>(command: K, args: Commands[K]["args"]): Promise<Commands[K]["result"]> {
