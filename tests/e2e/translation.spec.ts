@@ -59,3 +59,17 @@ test("clicking a note does not move the reader to another page", async ({ page }
     await expect(pane(page).getByText("4 ページ")).toBeVisible();
   }
 });
+
+test("the next page is translated before notes are written for the page on screen", async ({ page }) => {
+  await page.keyboard.press("Meta+t");
+  await expect(pane(page).locator("dl[aria-label='英語の表現']").first()).toBeVisible({ timeout: 15_000 });
+  // What was asked of the AI, in order: the fake Ollama answers translations with "訳N。".
+  const saves = await page.evaluate(() => {
+    const store = JSON.parse(localStorage.getItem("store") ?? "{}");
+    return (store.translations as { pageNumber: number; createdAt: string; data: { notes?: unknown } }[])
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .map((t) => t.pageNumber);
+  });
+  // Page 2 was saved (translated) by the time page 1 got its notes.
+  expect(saves).toContain(2);
+});

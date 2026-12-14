@@ -297,17 +297,24 @@ export function useBookWorker({
     wake.current?.();
   }, [pdf, outline]);
 
-  // The page on screen and the next one come first while the translation is open.
+  // The page on screen and the next one come first while the translation is open. Both are
+  // translated before any notes are written: notes take about three times as long, and the reader
+  // should find the next page translated when they turn to it.
   useEffect(() => {
     if (!translationOpen || !pdf) return;
-    const next = Math.min(currentPage + 1, pdf.numPages);
-    const tasks: Task[] = [];
-    for (const page of new Set([currentPage, next])) {
-      const state = pagesRef.current.get(page);
-      if (!state || state.status === "error") tasks.push({ kind: "translate", page, fresh: false });
-      if (!(state?.status === "done" && state.data.notes)) tasks.push({ kind: "notes", page });
-    }
-    schedule(tasks);
+    const pages = [...new Set([currentPage, Math.min(currentPage + 1, pdf.numPages)])];
+    const state = (page: number) => pagesRef.current.get(page);
+    schedule([
+      ...pages
+        .filter((page) => !state(page) || state(page)?.status === "error")
+        .map((page): Task => ({ kind: "translate", page, fresh: false })),
+      ...pages
+        .filter((page) => {
+          const s = state(page);
+          return !(s?.status === "done" && s.data.notes);
+        })
+        .map((page): Task => ({ kind: "notes", page })),
+    ]);
   }, [translationOpen, currentPage, pdf, schedule]);
 
   const retranslate = useCallback(
