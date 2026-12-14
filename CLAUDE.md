@@ -62,8 +62,10 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
       backups, and keeps the previous library as `library.before-restore.bak.db`
 - [x] Bookmarks (toolbar button and Cmd+D, listed in the Notes tab, marked on thumbnails)
 - [x] Library order updates as soon as a book is read
-- [x] AI panel (right pane, Cmd+J): explain, translate, summarize the selection or page, and ask
-      questions, through a local Ollama. Answers are in Japanese
+- [x] Two columns at a time: sidebar | page while reading, page | translation while translating.
+      The sidebar hides with Cmd+\ and its tabs are icons. The AI is a sidebar tab (Cmd+J)
+- [x] AI tab, through a local Ollama, answers in Japanese: explain a selected passage, summarize the
+      current chapter (from the table of contents, saved in `summaries`) or a selection, and ask
 - [x] Translation pane (Cmd+T, separate from the AI chat): the page on screen, sentence by sentence;
       pointing at a sentence on either side marks the other. Saved per page (`page_translations`),
       next page translated ahead. Sentences come from `src/lib/pdf/pageSegments.ts`

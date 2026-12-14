@@ -21,9 +21,11 @@ import { TranslationPane } from "@/features/translation/TranslationPane";
 import { useTranslation } from "@/features/translation/useTranslation";
 import { PdfViewer, type PdfViewerHandle } from "@/features/viewer/PdfViewer";
 import type { DocumentEntry } from "@/lib/api/documents";
-import { sectionTitleAt, type OutlineItem } from "@/lib/pdf/outline";
+import { chapterAt, sectionTitleAt, type OutlineItem } from "@/lib/pdf/outline";
 import type { PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 import { getPageText } from "@/lib/pdf/textSearch";
+
+const SIDEBAR_OPEN_KEY = "sidebar-open";
 
 function App() {
   const {
@@ -54,14 +56,34 @@ function App() {
   // Kept here rather than in the viewer, so the sidebar can list them too.
   const annotations = useAnnotations(selected?.fileExists ? selected.id : null);
   const bookmarks = useBookmarks(selected?.fileExists ? selected.id : null);
-  // The right side shows one thing at a time: the AI conversation or the translation.
-  const [rightPanel, setRightPanel] = useState<"ai" | "translation" | null>(null);
-  const togglePanel = useCallback(
-    (panel: "ai" | "translation") => setRightPanel((open) => (open === panel ? null : panel)),
-    [],
-  );
-  const aiOpen = rightPanel === "ai";
-  const translationOpen = rightPanel === "translation";
+  // Two columns at a time: the sidebar and the page while reading, or the page and its
+  // translation while translating. The sidebar can still be opened next to the translation.
+  const [sidebarOpen, setSidebarOpenState] = useState(() => localStorage.getItem(SIDEBAR_OPEN_KEY) !== "false");
+  const setSidebarOpen = useCallback((open: boolean) => {
+    localStorage.setItem(SIDEBAR_OPEN_KEY, String(open));
+    setSidebarOpenState(open);
+  }, []);
+  const [translationOpen, setTranslationOpen] = useState(false);
+  // Whether the sidebar was open before the translation closed it, to bring it back after.
+  const sidebarBeforeTranslation = useRef(true);
+  const toggleTranslation = useCallback(() => {
+    if (translationOpen) {
+      setTranslationOpen(false);
+      if (sidebarBeforeTranslation.current) setSidebarOpen(true);
+    } else {
+      sidebarBeforeTranslation.current = sidebarOpen;
+      setSidebarOpen(false);
+      setTranslationOpen(true);
+    }
+  }, [translationOpen, sidebarOpen, setSidebarOpen]);
+  const aiOpen = sidebarOpen && sidebarTab === "ai";
+  const toggleAi = useCallback(() => {
+    if (aiOpen) setSidebarOpen(false);
+    else {
+      setSidebarTab("ai");
+      setSidebarOpen(true);
+    }
+  }, [aiOpen, setSidebarOpen]);
   const translation = useTranslation({
     pdf,
     documentId: selected?.fileExists ? selected.id : null,
@@ -99,14 +121,18 @@ function App() {
     function onKeyDown(e: KeyboardEvent) {
       if (!(e.metaKey || e.ctrlKey) || selected === null) return;
       const key = e.key.toLowerCase();
-      if (key === "j") {
+      if (key === "\\") {
         e.preventDefault();
-        togglePanel("ai");
+        setSidebarOpen(!sidebarOpen);
+      } else if (key === "j") {
+        e.preventDefault();
+        toggleAi();
       } else if (key === "t") {
         e.preventDefault();
-        togglePanel("translation");
+        toggleTranslation();
       } else if (key === "f") {
         e.preventDefault();
+        setSidebarOpen(true);
         setSidebarTab("search");
         setSearchFocusRequest((n) => n + 1);
       } else if (key === "g") {
@@ -117,7 +143,7 @@ function App() {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selected, nextMatch, previousMatch, togglePanel]);
+  }, [selected, nextMatch, previousMatch, toggleAi, toggleTranslation, sidebarOpen, setSidebarOpen]);
 
   // On launch, reopen the book the user was reading. Runs once, after the library first loads.
   const restoredRef = useRef(false);
@@ -149,96 +175,113 @@ function App() {
 
   return (
     <div className="flex h-screen overflow-hidden">
-      <Sidebar
-        tab={sidebarTab}
-        onTabChange={setSidebarTab}
-        documentTabsEnabled={selected !== null}
-        search={<SearchPanel search={search} focusRequest={searchFocusRequest} />}
-        notes={
-          <div className="flex min-h-0 flex-1 flex-col">
-            {bookmarks.error && (
-              <p role="alert" className="text-destructive px-3 pt-2 text-xs">
-                {bookmarks.error}{" "}
-                <button type="button" className="underline" onClick={bookmarks.dismissError}>
-                  Dismiss
-                </button>
-              </p>
-            )}
-            <AnnotationListPanel
-              annotations={annotations.all}
-              bookmarks={bookmarks.bookmarks}
-              sectionTitleAt={(page) => (outline ? sectionTitleAt(outline, page) : null)}
-              onSelect={(pageNumber, y) => viewerRef.current?.goToPosition(pageNumber, y)}
-              onSelectPage={(n) => viewerRef.current?.goToPage(n)}
-              onRemoveBookmark={(b) => void bookmarks.remove(b)}
-            />
-          </div>
-        }
-        pages={
-          pdf === null ? (
-            <p className="text-muted-foreground px-3 pt-2 text-sm">Opening…</p>
-          ) : (
-            <ThumbnailPanel
-              pdf={pdf}
-              currentPage={currentPage}
-              bookmarkedPages={bookmarks.pages}
-              onSelectPage={(n) => viewerRef.current?.goToPage(n)}
-            />
-          )
-        }
-        library={
-          <LibraryPanel
-            documents={documents}
-            selectedId={selectedId}
-            error={error}
-            onSelect={setSelectedId}
-            onAdd={() => void handleAdd()}
-            onLocate={(doc) => void handleLocate(doc)}
-            onRemove={(doc) => void handleRemove(doc)}
-            onDismissError={dismissError}
-            footer={
-              <div className="flex flex-col gap-1 border-t px-1.5 py-1.5">
-                {backup.message && (
-                  <div
-                    role={backup.message.tone === "error" ? "alert" : "status"}
-                    className={`rounded-md border p-2 text-xs break-all ${backup.message.tone === "error" ? "text-destructive" : "text-muted-foreground"}`}
-                  >
-                    {backup.message.text}
-                    <button type="button" className="mt-1 block underline" onClick={backup.dismissMessage}>
+      {/* With no book open the library is the only thing to show, so the sidebar stays. */}
+      {(sidebarOpen || selected === null) && (
+        <Sidebar
+          tab={sidebarTab}
+          onTabChange={setSidebarTab}
+          onClose={() => setSidebarOpen(false)}
+          documentTabsEnabled={selected !== null}
+          panels={{
+            ai:
+              pdf === null || selected === null ? null : (
+                <AiPanel
+                  assistant={assistant}
+                  documentId={selected.id}
+                  selection={textSelection.selection}
+                  onClearSelection={textSelection.clear}
+                  currentPage={currentPage}
+                  chapter={outline ? chapterAt(outline, currentPage, pdf.numPages) : null}
+                  readPage={(n) => getPageText(pdf, n)}
+                />
+              ),
+            search: <SearchPanel search={search} focusRequest={searchFocusRequest} />,
+            notes: (
+              <div className="flex min-h-0 flex-1 flex-col">
+                {bookmarks.error && (
+                  <p role="alert" className="text-destructive px-3 pt-2 text-xs">
+                    {bookmarks.error}{" "}
+                    <button type="button" className="underline" onClick={bookmarks.dismissError}>
                       Dismiss
                     </button>
-                  </div>
+                  </p>
                 )}
-                <div className="flex gap-1">
-                  <Button variant="ghost" size="xs" className="text-muted-foreground flex-1" onClick={() => void backup.backUp()}>
-                    Back up…
-                  </Button>
-                  <Button variant="ghost" size="xs" className="text-muted-foreground flex-1" onClick={() => void backup.restore()}>
-                    Restore…
-                  </Button>
-                </div>
+                <AnnotationListPanel
+                  annotations={annotations.all}
+                  bookmarks={bookmarks.bookmarks}
+                  sectionTitleAt={(page) => (outline ? sectionTitleAt(outline, page) : null)}
+                  onSelect={(pageNumber, y) => viewerRef.current?.goToPosition(pageNumber, y)}
+                  onSelectPage={(n) => viewerRef.current?.goToPage(n)}
+                  onRemoveBookmark={(b) => void bookmarks.remove(b)}
+                />
               </div>
-            }
-          />
-        }
-        contents={
-          <div className="min-h-0 flex-1 overflow-y-auto pt-1">
-            {outline === null ? (
-              <p className="text-muted-foreground px-3 text-sm">Reading table of contents…</p>
-            ) : outline.length === 0 ? (
-              <p className="text-muted-foreground px-3 text-sm">This PDF has no table of contents.</p>
-            ) : (
-              // Keyed by document so open and closed entries are not carried over to another book.
-              <OutlineTree
-                key={selectedId}
-                items={outline}
-                currentPage={currentPage}
-                onSelectPage={(n) => viewerRef.current?.goToPage(n)}
+            ),
+            pages:
+              pdf === null ? (
+                <p className="text-muted-foreground px-3 pt-2 text-sm">Opening…</p>
+              ) : (
+                <ThumbnailPanel
+                  pdf={pdf}
+                  currentPage={currentPage}
+                  bookmarkedPages={bookmarks.pages}
+                  onSelectPage={(n) => viewerRef.current?.goToPage(n)}
+                />
+              ),
+            library: (
+              <LibraryPanel
+                documents={documents}
+                selectedId={selectedId}
+                error={error}
+                onSelect={setSelectedId}
+                onAdd={() => void handleAdd()}
+                onLocate={(doc) => void handleLocate(doc)}
+                onRemove={(doc) => void handleRemove(doc)}
+                onDismissError={dismissError}
+                footer={
+                  <div className="flex flex-col gap-1 border-t px-1.5 py-1.5">
+                    {backup.message && (
+                      <div
+                        role={backup.message.tone === "error" ? "alert" : "status"}
+                        className={`rounded-md border p-2 text-xs break-all ${backup.message.tone === "error" ? "text-destructive" : "text-muted-foreground"}`}
+                      >
+                        {backup.message.text}
+                        <button type="button" className="mt-1 block underline" onClick={backup.dismissMessage}>
+                          Dismiss
+                        </button>
+                      </div>
+                    )}
+                    <div className="flex gap-1">
+                      <Button variant="ghost" size="xs" className="text-muted-foreground flex-1" onClick={() => void backup.backUp()}>
+                        Back up…
+                      </Button>
+                      <Button variant="ghost" size="xs" className="text-muted-foreground flex-1" onClick={() => void backup.restore()}>
+                        Restore…
+                      </Button>
+                    </div>
+                  </div>
+                }
               />
-            )}
-          </div>
-        }
-      />
+            ),
+            contents: (
+              <div className="min-h-0 flex-1 overflow-y-auto pt-1">
+                {outline === null ? (
+                  <p className="text-muted-foreground px-3 text-sm">Reading table of contents…</p>
+                ) : outline.length === 0 ? (
+                  <p className="text-muted-foreground px-3 text-sm">This PDF has no table of contents.</p>
+                ) : (
+                  // Keyed by document so open and closed entries are not carried over to another book.
+                  <OutlineTree
+                    key={selectedId}
+                    items={outline}
+                    currentPage={currentPage}
+                    onSelectPage={(n) => viewerRef.current?.goToPage(n)}
+                  />
+                )}
+              </div>
+            ),
+          }}
+        />
+      )}
       <main className="min-w-0 flex-1">
         {selected && !selected.fileExists ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
@@ -272,9 +315,11 @@ function App() {
             onToggleBookmark={(page) => void bookmarks.toggle(page)}
             onProgressSaved={(progress) => markRead(selected.id, progress.lastReadAt)}
             aiOpen={aiOpen}
-            onToggleAi={() => togglePanel("ai")}
+            onToggleAi={toggleAi}
             translationOpen={translationOpen}
-            onToggleTranslation={() => togglePanel("translation")}
+            onToggleTranslation={toggleTranslation}
+            sidebarOpen={sidebarOpen}
+            onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
             translationLink={translationOpen ? { hovered, onTextHover } : undefined}
           />
         ) : (
@@ -283,16 +328,6 @@ function App() {
           </div>
         )}
       </main>
-      {aiOpen && selected && pdf && (
-        <AiPanel
-          assistant={assistant}
-          selection={textSelection.selection}
-          onClearSelection={textSelection.clear}
-          currentPage={currentPage}
-          readPage={(n) => getPageText(pdf, n)}
-          onClose={() => setRightPanel(null)}
-        />
-      )}
       {translationOpen && selected && pdf && (
         <TranslationPane
           pageNumber={currentPage}
@@ -302,7 +337,7 @@ function App() {
           onJump={(sentence) => setHovered({ ...sentence, jumpKey: ++jumpKey.current })}
           onRetranslate={() => translation.retranslate(currentPage)}
           onRetry={() => translation.retry(currentPage)}
-          onClose={() => setRightPanel(null)}
+          onClose={toggleTranslation}
         />
       )}
     </div>

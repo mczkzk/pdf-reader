@@ -72,3 +72,32 @@ export function sectionTitleAt(items: OutlineItem[], pageNumber: number): string
   visit(items);
   return title;
 }
+
+export type Chapter = { title: string; firstPage: number; lastPage: number };
+
+// A top level entry longer than this is more likely a "part" holding chapters than a chapter.
+const MAX_CHAPTER_PAGES = 60;
+
+/**
+ * The chapter a page belongs to, from the table of contents: from its entry's page to the page
+ * before the next entry at the same level. `null` when the PDF has no usable table of contents.
+ */
+export function chapterAt(items: OutlineItem[], pageNumber: number, pageCount: number): Chapter | null {
+  let level = items;
+  let chapter: Chapter | null = null;
+  for (;;) {
+    const located = level.filter((item) => item.pageNumber !== null) as (OutlineItem & { pageNumber: number })[];
+    let index = -1;
+    located.forEach((item, i) => {
+      if (item.pageNumber <= pageNumber) index = i;
+    });
+    if (index === -1) return chapter;
+    const item = located[index];
+    const next = located[index + 1]?.pageNumber;
+    const lastPage: number = next !== undefined ? Math.max(item.pageNumber, next - 1) : (chapter?.lastPage ?? pageCount);
+    chapter = { title: item.title, firstPage: item.pageNumber, lastPage };
+    // Go one level down only when this level is a long part and its parts have entries.
+    if (lastPage - item.pageNumber + 1 <= MAX_CHAPTER_PAGES || item.children.length === 0) return chapter;
+    level = item.children;
+  }
+}

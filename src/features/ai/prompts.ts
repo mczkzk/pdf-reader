@@ -1,8 +1,9 @@
 import type { ChatMessage } from "@/lib/ai/ollama";
 
+// Translation has its own pane, and whole chapters are summarized by `summarizeChapter`, so the
+// conversation only handles a selected passage, or a question about the page.
 export type AiAction =
   | { kind: "explain"; source: Source }
-  | { kind: "translate"; source: Source }
   | { kind: "summarize"; source: Source }
   | { kind: "ask"; source: Source; question: string };
 
@@ -32,9 +33,6 @@ export function buildMessages(action: AiAction, history: ChatMessage[]): ChatMes
     case "explain":
       request = `${quoted(action.source)}\n\nExplain what this means, including the background a reader needs.`;
       break;
-    case "translate":
-      request = `${quoted(action.source)}\n\nTranslate this into natural Japanese. Output only the translation.`;
-      break;
     case "summarize":
       request = `${quoted(action.source)}\n\nSummarize the main points in a few short bullet points.`;
       break;
@@ -47,14 +45,11 @@ export function buildMessages(action: AiAction, history: ChatMessage[]): ChatMes
 
 /** How a request is shown in the conversation, without repeating the whole source text. */
 export function describeAction(action: AiAction): string {
-  const where = action.source.kind === "selection" ? "selection" : `page ${action.source.pageNumber}`;
   switch (action.kind) {
     case "explain":
-      return `Explain the ${where}`;
-    case "translate":
-      return `Translate the ${where}`;
+      return "わかりやすく説明";
     case "summarize":
-      return `Summarize the ${where}`;
+      return "選んだ範囲を要約";
     case "ask":
       return action.question;
   }

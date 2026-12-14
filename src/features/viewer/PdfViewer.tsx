@@ -44,6 +44,8 @@ type Props = {
   translationOpen: boolean;
   onToggleTranslation: () => void;
   translationLink?: TranslationLink;
+  sidebarOpen: boolean;
+  onToggleSidebar: () => void;
   ref?: Ref<PdfViewerHandle>;
 };
 
@@ -74,6 +76,8 @@ export function PdfViewer({
   translationOpen,
   onToggleTranslation,
   translationLink,
+  sidebarOpen,
+  onToggleSidebar,
   ref,
 }: Props) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
@@ -150,6 +154,8 @@ export function PdfViewer({
       translationOpen={translationOpen}
       onToggleTranslation={onToggleTranslation}
       translationLink={translationLink}
+      sidebarOpen={sidebarOpen}
+      onToggleSidebar={onToggleSidebar}
       onCurrentPageChange={onCurrentPageChange}
     />
   );
@@ -171,6 +177,8 @@ type ReadyViewerProps = {
   translationOpen: boolean;
   onToggleTranslation: () => void;
   translationLink?: TranslationLink;
+  sidebarOpen: boolean;
+  onToggleSidebar: () => void;
   onCurrentPageChange: (pageNumber: number) => void;
   ref?: Ref<PdfViewerHandle>;
 };
@@ -190,6 +198,8 @@ function ReadyViewer({
   translationOpen,
   onToggleTranslation,
   translationLink,
+  sidebarOpen,
+  onToggleSidebar,
   onCurrentPageChange,
   ref,
 }: ReadyViewerProps) {
@@ -435,6 +445,8 @@ function ReadyViewer({
         onToggleAi={onToggleAi}
         translationOpen={translationOpen}
         onToggleTranslation={onToggleTranslation}
+        sidebarOpen={sidebarOpen}
+        onToggleSidebar={onToggleSidebar}
         tools={
           <AnnotationTools
             tool={tool}

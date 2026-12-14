@@ -10,6 +10,7 @@ use crate::db::annotations::{self, Annotation, AnnotationInput};
 use crate::db::bookmarks::{self, Bookmark};
 use crate::db::documents::{self, Document};
 use crate::db::reading_progress::{self, ReadingPosition, ReadingProgress};
+use crate::db::summaries::{self, Summary};
 use crate::db::translations::{self, PageTranslation};
 use crate::error::{AppError, AppResult};
 
@@ -152,6 +153,24 @@ pub fn save_page_translation(
 ) -> AppResult<PageTranslation> {
     let conn = db.conn()?;
     translations::save(&conn, id, page_number, &model, &data)
+}
+
+/// `None` when these pages have not been summarized yet.
+#[tauri::command]
+pub fn get_summary(
+    db: State<'_, Database>,
+    id: i64,
+    first_page: i64,
+    last_page: i64,
+) -> AppResult<Option<Summary>> {
+    let conn = db.conn()?;
+    summaries::get(&conn, id, first_page, last_page)
+}
+
+#[tauri::command]
+pub fn save_summary(db: State<'_, Database>, id: i64, summary: Summary) -> AppResult<Summary> {
+    let conn = db.conn()?;
+    summaries::save(&conn, id, &summary)
 }
 
 /// Writes a copy of the library (not the PDF files) to a file the user picked.

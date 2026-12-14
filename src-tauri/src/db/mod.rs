@@ -4,6 +4,7 @@ pub mod bookmarks;
 pub mod documents;
 mod migrations;
 pub mod reading_progress;
+pub mod summaries;
 pub mod translations;
 
 use std::path::{Path, PathBuf};

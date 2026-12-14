@@ -1,5 +1,16 @@
 import { useState } from "react";
-import { Bookmark, ChevronLeft, ChevronRight, File, Languages, Minus, Plus, Rows3, Sparkles } from "lucide-react";
+import {
+  Bookmark,
+  ChevronLeft,
+  ChevronRight,
+  File,
+  Languages,
+  Minus,
+  PanelLeft,
+  Plus,
+  Rows3,
+  Sparkles,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -27,6 +38,8 @@ type Props = {
   onToggleAi: () => void;
   translationOpen: boolean;
   onToggleTranslation: () => void;
+  sidebarOpen: boolean;
+  onToggleSidebar: () => void;
 };
 
 export function ViewerToolbar({
@@ -46,11 +59,18 @@ export function ViewerToolbar({
   onToggleAi,
   translationOpen,
   onToggleTranslation,
+  sidebarOpen,
+  onToggleSidebar,
 }: Props) {
   return (
     // The title gives way first when the window is narrow (for example with the AI panel open).
     // If even that is not enough, whole groups move to a second row, never single buttons.
     <div className="@container flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-2 py-1.5">
+      {!sidebarOpen && (
+        <Button variant="ghost" size="icon-sm" aria-label="Show sidebar" title="Show sidebar (⌘\\)" onClick={onToggleSidebar}>
+          <PanelLeft />
+        </Button>
+      )}
       <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
         <span className="hidden @min-[60rem]:inline">{title}</span>
       </span>
@@ -134,7 +154,7 @@ export function ViewerToolbar({
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label={aiOpen ? "Close AI panel" : "Open AI panel"}
+          aria-label={aiOpen ? "Close AI" : "Open AI"}
           aria-pressed={aiOpen}
           title="AI (⌘J)"
           className={cn(aiOpen && "bg-muted text-foreground")}

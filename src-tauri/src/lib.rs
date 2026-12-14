@@ -36,6 +36,8 @@ pub fn run() {
             commands::remove_bookmark,
             commands::get_page_translation,
             commands::save_page_translation,
+            commands::get_summary,
+            commands::save_summary,
             commands::export_backup,
             commands::import_backup,
             commands::list_annotations,
