@@ -10,8 +10,12 @@ export type Capture = { pageNumber: number; width: number; height: number; rgba:
 /** What the reader still has to do after the AI has been opened. */
 export type AskOutcome = {
   hint: string;
-  /** The question, to copy by hand if it did not arrive with the link. */
+  /** What to do in order, when it is more than one thing. */
+  steps?: string[];
+  /** The question, to copy by hand. */
   promptToCopy: string;
+  /** Set when the question is not typed in for the reader: copying it is then a needed step. */
+  questionNeedsPasting?: boolean;
 };
 
 /**
@@ -34,23 +38,26 @@ const inLink = (prompt: string) => encodeURIComponent(prompt.slice(0, MAX_LINK_C
 // Each service is opened in the browser, with the pictures copied for the reader to paste.
 // Where the service takes a question in the link (`?q=`), it arrives typed in but not sent.
 // These links are not promised by the services: ChatGPT's was seen working in December 2026;
-// Claude's has been reported broken at times. Gemini has none (confirmed on Google's developer
-// forum, November 2026), so there the question is copied together with the pictures; one paste
-// brings both (seen working in December 2026). The question can always be copied by hand as well.
+// Claude's has been reported broken at times.
+// Gemini has no such link (confirmed on Google's developer forum, November 2026). Copying the
+// question together with the pictures was tried: Gemini takes only the pictures from such a
+// paste. So there the reader pastes twice, the pictures first, then the question.
 function inBrowser(id: string, label: string, linkFor: (question: string) => string, takesQuestion: boolean): Service {
   return {
     id,
     label,
     async ask(prompt, attachment) {
-      if (!takesQuestion) await copyPagePictures(await attachment.pictures(), prompt);
-      else if (attachment.capture) await copyCapture(attachment.capture);
+      if (attachment.capture) await copyCapture(attachment.capture);
       else await copyPagePictures(await attachment.pictures());
       await openUrl(linkFor(inLink(prompt)));
-      // The same steps for the reader either way: paste, send.
-      return {
-        hint: `${label} を開きました。⌘V で貼って送信してください。質問文が入っていないときは、下の「質問文をコピー」で貼れます。`,
-        promptToCopy: prompt,
-      };
+      return takesQuestion
+        ? { hint: `${label} を開きました。質問文は入力済みです。⌘V で画像を貼って送信してください。`, promptToCopy: prompt }
+        : {
+            hint: `${label} を開きました。${label} は質問文を自動で入れられないので、2 回貼ります。`,
+            steps: ["⌘V で画像を貼る", "下の「質問文をコピー」を押す", "もう一度 ⌘V で質問文を貼って送信"],
+            promptToCopy: prompt,
+            questionNeedsPasting: true,
+          };
     },
   };
 }

@@ -186,8 +186,25 @@ export function AskSection({
           className={`flex flex-col items-start gap-1 text-xs ${outcome.failed ? "text-destructive" : "text-muted-foreground"}`}
         >
           {outcome.hint}
+          {outcome.steps && (
+            <ol className="list-decimal pl-4">
+              {outcome.steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          )}
           {outcome.promptToCopy !== undefined && (
             <div className="flex flex-wrap gap-1">
+              {/* A needed step where the question is not typed in for the reader; a spare elsewhere. */}
+              <Button
+                variant={outcome.questionNeedsPasting ? "default" : "ghost"}
+                size="xs"
+                title={outcome.questionNeedsPasting ? undefined : "質問文が入力欄に入っていなかったとき用"}
+                onClick={() => void copyPrompt(outcome.promptToCopy!)}
+              >
+                <Copy />
+                質問文をコピー
+              </Button>
               <Button
                 variant="outline"
                 size="xs"
@@ -196,15 +213,6 @@ export function AskSection({
               >
                 <Copy />
                 クイズを頼む文をコピー
-              </Button>
-              <Button
-                variant="ghost"
-                size="xs"
-                title="質問文が入力欄に入っていなかったとき用"
-                onClick={() => void copyPrompt(outcome.promptToCopy!)}
-              >
-                <Copy />
-                質問文をコピー
               </Button>
             </div>
           )}

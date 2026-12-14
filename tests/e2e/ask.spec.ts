@@ -32,7 +32,7 @@ test("one press sends the page on screen as a picture to ChatGPT, the default, a
   expect(q).toContain("初心者にも分かるように丁寧に解説");
   // Something to try out is asked for too, unless the reader turns it off.
   expect(q).toContain("インタラクティブなビジュアル");
-  await expect(ask(page).getByRole("status")).toContainText("ChatGPT を開きました。⌘V で貼って送信");
+  await expect(ask(page).getByRole("status")).toContainText("質問文は入力済みです。⌘V で画像を貼って送信");
 
   // The quiz comes after the explanation, in the same chat.
   await ask(page).getByRole("button", { name: "クイズを頼む文をコピー" }).click();
@@ -82,7 +82,7 @@ test("several pages go as one picture each, figures included, from the page on s
   await expect(ask(page).getByRole("spinbutton", { name: "終了ページ" })).toHaveValue("3");
   await ask(page).getByRole("spinbutton", { name: "終了ページ" }).fill("4");
   await explain(page).click();
-  await expect(ask(page).getByRole("status")).toContainText("⌘V で貼って送信");
+  await expect(ask(page).getByRole("status")).toContainText("⌘V で画像を貼って送信");
 
   // Three PNG files were saved and copied together (pages 2, 3 and 4), each a real picture.
   const pictures = await page.evaluate(() => (window as unknown as { copiedPictures: number[] }).copiedPictures);
@@ -91,20 +91,19 @@ test("several pages go as one picture each, figures included, from the page on s
   expect(await question(page)).toContain("貼り付けた画像 (この本の 2〜4 ページ、順番どおり)");
 });
 
-test("Gemini cannot take a question in the link, so the question is copied along with the picture", async ({ page }) => {
+test("Gemini cannot be given the question, so the reader is led through pasting twice", async ({ page }) => {
   await page.keyboard.press("Meta+j");
   await ask(page).getByRole("combobox", { name: "聞く相手" }).selectOption("gemini");
   await explain(page).click();
   expect(await opened(page)).toEqual(["https://gemini.google.com/app"]);
-  // One picture file and the question, in one copy.
-  const sent = await page.evaluate(() => {
-    const w = window as unknown as { copiedPictures: number[]; copiedWithText: string | null };
-    return { pictures: w.copiedPictures.length, text: w.copiedWithText };
-  });
-  expect(sent.pictures).toBe(1);
-  expect(sent.text).toContain("丁寧に解説");
-  await expect(ask(page).getByRole("status")).toContainText("Gemini を開きました。⌘V で貼って送信");
-  // And by itself, in case only the picture arrived.
+  // First the picture is on the clipboard...
+  expect((await copied(page))[0].image).toBeTruthy();
+  await expect(ask(page).getByRole("status").getByRole("listitem")).toHaveText([
+    "⌘V で画像を貼る",
+    "下の「質問文をコピー」を押す",
+    "もう一度 ⌘V で質問文を貼って送信",
+  ]);
+  // ...then the question, with the button.
   await ask(page).getByRole("button", { name: "質問文をコピー", exact: true }).click();
   const all = await copied(page);
   expect(all[all.length - 1].text).toContain("丁寧に解説");

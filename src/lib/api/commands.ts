@@ -49,7 +49,7 @@ export type Commands = {
   // itself travels as the raw body of the call, with its page number in a header.
   clear_page_pictures: { args: Record<string, never>; result: null };
   save_page_picture: { args: Uint8Array; result: null };
-  copy_page_pictures: { args: { text: string | null }; result: number };
+  copy_page_pictures: { args: Record<string, never>; result: number };
 
   export_backup: { args: { path: string }; result: null };
   import_backup: { args: { path: string }; result: string };
