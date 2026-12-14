@@ -45,11 +45,10 @@ test("search lists matches and marks them on the page", async ({ page }) => {
 test("zooming keeps the reader on the same spot of the page", async ({ page }) => {
   await openBook(page, "Book with contents");
   await page.getByRole("button", { name: "縦に続けて" }).click();
-  const area = pageArea(page);
-  await area.evaluate((el) => {
-    const p = el.querySelector<HTMLElement>('[data-page="20"]')!;
-    el.scrollTop = p.offsetTop + p.offsetHeight * 0.4;
-  });
+  await pageNumber(page).fill("20");
+  await pageNumber(page).press("Enter");
+  // A little way into the page, as when reading.
+  await pageArea(page).evaluate((el) => el.scrollBy(0, 200));
   await expect(pageNumber(page)).toHaveValue("20");
   await page.getByRole("combobox", { name: "表示の大きさ" }).selectOption("200");
   await expect(pageNumber(page)).toHaveValue("20");

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 
 import { clearSearchHighlights, setSearchHighlights } from "@/features/search/searchHighlights";
 import { TextLayer, type PDFDocumentProxy } from "@/lib/pdf/pdfjs";
+import type { ViewerSearch } from "@/features/search/useSearch";
 import { setSourceHighlight, type HoveredSentence } from "@/features/translation/hover";
 import { caretAt, mapTextLayer, offsetOf, rangeBetween } from "@/lib/pdf/textLayerMap";
 import { findRangesInTextLayer } from "@/lib/pdf/textSearch";
@@ -13,34 +14,24 @@ import type { RevealSpot } from "./PdfViewer";
 import "@/lib/pdf/textLayer.css";
 import { readerMessage } from "@/lib/errors";
 
-/** What to highlight on this page. */
-export type PageSearch = {
-  query: string;
-  /** Which match on this page is selected, or `null` when the selected one is elsewhere. */
-  activeIndex: number | null;
-  /** Changes on every selection, so the page scrolls to the match once per selection. */
-  activeKey: number;
-};
-
 type Props = {
   pdf: PDFDocumentProxy;
   pageNumber: number;
   /** 1 means the page's own size in CSS pixels. */
   scale: number;
-  search?: PageSearch;
+  search: ViewerSearch;
   /** For links inside the PDF that lead to another page. */
   onGoToPage: (pageNumber: number) => void;
   /** Asks the viewer to bring a spot of a page into view. Pages never scroll by themselves. */
   onReveal: (pageNumber: number, spot: RevealSpot) => void;
   annotations: PageAnnotations;
-  /** Links this page's text with the translation pane while it is open. */
-  translationLink?: TranslationLink;
-};
-
-export type TranslationLink = {
+  /** The sentence of this page pointed at in the translation, to mark here. */
   hovered: HoveredSentence | null;
-  /** Called with the position in the page text under the pointer, or `null` when it leaves. */
-  onTextHover: (pageNumber: number, offset: number | null) => void;
+  /**
+   * Called with the position in the page text under the pointer, or `null` when it leaves.
+   * Only given while the translation is open.
+   */
+  onTextHover?: (pageNumber: number, offset: number | null) => void;
 };
 
 /**
@@ -48,7 +39,7 @@ export type TranslationLink = {
  * links and annotations in layers of their own, never in the canvas.
  * The parent must be positioned (for example `relative`) and the size of the page.
  */
-export function PdfPageCanvas({
+export const PdfPageCanvas = memo(function PdfPageCanvas({
   pdf,
   pageNumber,
   scale,
@@ -56,7 +47,8 @@ export function PdfPageCanvas({
   onGoToPage,
   onReveal,
   annotations,
-  translationLink,
+  hovered,
+  onTextHover,
 }: Props) {
   // Where a marked piece of text is on this page, in the terms the viewer scrolls by.
   const spotOf = (range: Range, layer: HTMLElement) => {
@@ -140,9 +132,9 @@ export function PdfPageCanvas({
     };
   }, [pdf, pageNumber, scale]);
 
-  const query = search?.query.trim() ?? "";
-  const activeIndex = search?.activeIndex ?? null;
-  const activeKey = search?.activeKey ?? 0;
+  const query = search.query.trim();
+  const activeIndex = search.active?.pageNumber === pageNumber ? search.active.indexOnPage : null;
+  const activeKey = search.active?.key ?? 0;
   const scrolledForKeyRef = useRef<number | null>(null);
   useEffect(() => {
     const container = textLayerRef.current;
@@ -174,26 +166,29 @@ export function PdfPageCanvas({
   }, []);
 
   // The sentence pointed at in the translation pane, marked on the page.
-  const hovered = translationLink?.hovered?.pageNumber === pageNumber ? translationLink.hovered : null;
+  // Where each character of the page text is in the layer, worked out once per drawn text.
+  const textMap = useMemo(
+    () => (textVersion > 0 && textLayerRef.current ? mapTextLayer(textLayerRef.current) : null),
+    [textVersion],
+  );
   const jumpedForKeyRef = useRef<number | undefined>(undefined);
   useEffect(() => {
     const container = textLayerRef.current;
-    if (!container || textVersion === 0 || !hovered) return;
-    const range = rangeBetween(mapTextLayer(container), hovered.start, hovered.end);
+    if (!container || !textMap || !hovered) return;
+    const range = rangeBetween(textMap, hovered.start, hovered.end);
     setSourceHighlight(range);
     if (range && hovered.jumpKey !== undefined && jumpedForKeyRef.current !== hovered.jumpKey) {
       jumpedForKeyRef.current = hovered.jumpKey;
       onReveal(pageNumber, { ...spotOf(range, container), aim: 1 / 3, onlyIfHidden: true });
     }
     return () => setSourceHighlight(null);
-  }, [hovered, textVersion]);
+  }, [hovered, textMap]);
 
   // Pointing at text on the page finds its sentence in the translation.
-  const onTextHover = translationLink?.onTextHover;
   useEffect(() => {
     const container = textLayerRef.current;
-    if (!container || !onTextHover || textVersion === 0) return;
-    const map = mapTextLayer(container);
+    if (!container || !onTextHover || !textMap) return;
+    const map = textMap;
     let frame = 0;
     const onMove = (e: MouseEvent) => {
       cancelAnimationFrame(frame);
@@ -219,7 +214,7 @@ export function PdfPageCanvas({
       container.removeEventListener("mousemove", onMove);
       container.removeEventListener("mouseleave", onLeave);
     };
-  }, [onTextHover, pageNumber, textVersion]);
+  }, [onTextHover, pageNumber, textMap]);
 
   // While dragging a selection, the empty part of the page joins in, as in the PDF.js viewer.
   useEffect(() => {
@@ -253,4 +248,4 @@ export function PdfPageCanvas({
       <AnnotationControls {...annotations} pageNumber={pageNumber} scale={scale} textLayerRef={textLayerRef} />
     </>
   );
-}
+});

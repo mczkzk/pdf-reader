@@ -9,6 +9,8 @@ const SYSTEM = [
 // About as much English text as fits comfortably in what a small model reads at once, with
 // room left for the instructions and the answer.
 const CHUNK_CHARS = 9000;
+// The notes are Japanese, which takes about twice the room per character.
+const NOTES_CHARS = 4000;
 
 /**
  * Summarizes a chapter. A chapter is usually longer than the model can read at once, so its
@@ -50,7 +52,26 @@ export async function summarizeChapter({
     );
   }
   onProgress?.(chunks.length, total);
-  const summary = await ask(model, skipThinking, signal, finalRequest(title, notes.join("\n"), "notes"));
+  // In a very long chapter even the notes are more than the model can read at once (the rest
+  // would be cut off without a word), so they are shortened in groups until they fit.
+  let material = notes;
+  while (material.length > 1 && material.join("\n").length > NOTES_CHARS) {
+    const shorter: string[] = [];
+    for (const group of chunk(material, NOTES_CHARS)) {
+      shorter.push(
+        await ask(
+          model,
+          skipThinking,
+          signal,
+          `These are notes on consecutive parts of the chapter "${title}":\n"""\n${group}\n"""\n\nMerge them into at most 8 short Japanese bullet points ('- '), keeping the order. Points only.`,
+        ),
+      );
+    }
+    // Stop if a round did not make things shorter, rather than going around forever.
+    if (shorter.join("\n").length >= material.join("\n").length) break;
+    material = shorter;
+  }
+  const summary = await ask(model, skipThinking, signal, finalRequest(title, material.join("\n").slice(0, NOTES_CHARS * 2), "notes"));
   onProgress?.(total, total);
   return summary;
 }
@@ -67,18 +88,19 @@ function finalRequest(title: string, material: string, kind: "text" | "notes"): 
   ].join("\n\n");
 }
 
-function chunk(pages: string[]): string[] {
+/** Joins pieces of text into as few chunks as possible of about `size` characters each. */
+function chunk(pages: string[], size = CHUNK_CHARS): string[] {
   const chunks: string[] = [];
   let current = "";
   for (const page of pages) {
     const text = page.trim();
     if (text === "") continue;
-    if (current !== "" && current.length + text.length > CHUNK_CHARS) {
+    if (current !== "" && current.length + text.length > size) {
       chunks.push(current);
       current = "";
     }
-    // A single very long page is cut, rather than overflowing what the model can read.
-    current += (current ? "\n\n" : "") + text.slice(0, CHUNK_CHARS);
+    // A single very long piece is cut, rather than overflowing what the model can read.
+    current += (current ? "\n\n" : "") + text.slice(0, size);
   }
   if (current !== "") chunks.push(current);
   return chunks.length > 0 ? chunks : [""];

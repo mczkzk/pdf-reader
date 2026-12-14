@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 import { findMatches, getPageText } from "@/lib/pdf/textSearch";
@@ -18,6 +18,9 @@ export type ActiveMatch = {
   /** Changes on every selection, even of the same match, so the viewer scrolls to it again. */
   key: number;
 };
+
+/** The search as the pages need it: what to mark, and which match is selected. */
+export type ViewerSearch = { query: string; active: ActiveMatch | null };
 
 const TYPING_DELAY_MS = 200;
 const SNIPPET_CHARS = 40;
@@ -105,11 +108,13 @@ export function useSearch(pdf: PDFDocumentProxy | null, onNavigate: (match: Sear
   );
 
   const activeResult = activeIndex === null ? null : (results[activeIndex] ?? null);
-  const active: ActiveMatch | null = activeResult && {
-    pageNumber: activeResult.pageNumber,
-    indexOnPage: activeResult.indexOnPage,
-    key: activeKey,
-  };
+  const active = useMemo<ActiveMatch | null>(
+    () =>
+      activeResult && { pageNumber: activeResult.pageNumber, indexOnPage: activeResult.indexOnPage, key: activeKey },
+    [activeResult, activeKey],
+  );
+  /** What the pages mark. Changes only with the query or the selected match. */
+  const onPages = useMemo<ViewerSearch>(() => ({ query, active }), [query, active]);
 
   return {
     query,
@@ -118,7 +123,7 @@ export function useSearch(pdf: PDFDocumentProxy | null, onNavigate: (match: Sear
     searching,
     isCapped: results.length >= MAX_RESULTS,
     activeIndex,
-    active,
+    onPages,
     select,
     next: () => step(1),
     previous: () => step(-1),

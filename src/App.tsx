@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Languages, MessageCircle } from "lucide-react";
 
@@ -23,7 +23,9 @@ import { TranslationPane } from "@/features/translation/TranslationPane";
 import { useBookWorker } from "@/features/prep/useBookWorker";
 import { WorkerStatus } from "@/features/prep/WorkerStatus";
 import { PdfViewer, type PdfViewerHandle } from "@/features/viewer/PdfViewer";
+import type { Bookmark } from "@/lib/api/bookmarks";
 import type { DocumentEntry } from "@/lib/api/documents";
+import type { ReadingProgress } from "@/lib/api/readingProgress";
 import { useRememberedToggle } from "@/lib/useRememberedToggle";
 import { chapterAt, sectionTitleAt, type OutlineItem } from "@/lib/pdf/outline";
 import type { PDFDocumentProxy } from "@/lib/pdf/pdfjs";
@@ -74,11 +76,13 @@ function App() {
   });
   const [hovered, setHovered] = useState<HoveredSentence | null>(null);
   const jumpKey = useRef(0);
-  const translationPages = translation.pages;
+  // Read through a ref, so the pages keep one listener while translations arrive.
+  const translationPages = useRef(translation.pages);
+  translationPages.current = translation.pages;
   // A position under the pointer on a page becomes the sentence it belongs to, if translated.
   const onTextHover = useCallback(
     (pageNumber: number, offset: number | null) => {
-      const state = translationPages.get(pageNumber);
+      const state = translationPages.current.get(pageNumber);
       const paragraphs =
         state?.status === "done" ? state.data.paragraphs : state?.status === "translating" ? state.paragraphs : [];
       const sentence =
@@ -91,8 +95,30 @@ function App() {
         return { pageNumber, start: sentence.start, end: sentence.end, from: "page" };
       });
     },
-    [translationPages],
+    [],
   );
+  const jumpToSentence = useCallback(
+    (sentence: HoveredSentence) => setHovered({ ...sentence, jumpKey: ++jumpKey.current }),
+    [],
+  );
+  const columns = useMemo(
+    () => ({
+      left: { open: leftOpen, toggle: toggleLeft },
+      translation: { open: translationOpen, toggle: toggleTranslation },
+      ai: { open: aiOpen, toggle: toggleAi },
+    }),
+    [leftOpen, toggleLeft, translationOpen, toggleTranslation, aiOpen, toggleAi],
+  );
+  const goToPage = useCallback((pageNumber: number) => viewerRef.current?.goToPage(pageNumber), []);
+  const goToPosition = useCallback((pageNumber: number, y: number) => viewerRef.current?.goToPosition(pageNumber, y), []);
+  const { toggle: toggleBookmark, remove: removeBookmark } = bookmarks;
+  const onToggleBookmark = useCallback((pageNumber: number) => void toggleBookmark(pageNumber), [toggleBookmark]);
+  const onRemoveBookmark = useCallback((bookmark: Bookmark) => void removeBookmark(bookmark), [removeBookmark]);
+  const onProgressSaved = useCallback(
+    (progress: ReadingProgress) => selectedId !== null && markRead(selectedId, progress.lastReadAt),
+    [selectedId, markRead],
+  );
+  const sectionTitle = useCallback((page: number) => (outline ? sectionTitleAt(outline, page) : null), [outline]);
   const assistant = useAiAssistant();
   assistantWritingRef.current = assistant.writing;
   const textSelection = useTextSelection();
@@ -181,10 +207,10 @@ function App() {
                 <AnnotationListPanel
                   annotations={annotations.all}
                   bookmarks={bookmarks.bookmarks}
-                  sectionTitleAt={(page) => (outline ? sectionTitleAt(outline, page) : null)}
-                  onSelect={(pageNumber, y) => viewerRef.current?.goToPosition(pageNumber, y)}
-                  onSelectPage={(n) => viewerRef.current?.goToPage(n)}
-                  onRemoveBookmark={(b) => void bookmarks.remove(b)}
+                  sectionTitleAt={sectionTitle}
+                  onSelect={goToPosition}
+                  onSelectPage={goToPage}
+                  onRemoveBookmark={onRemoveBookmark}
                 />
               </div>
             ),
@@ -196,7 +222,7 @@ function App() {
                   pdf={pdf}
                   currentPage={currentPage}
                   bookmarkedPages={bookmarks.pages}
-                  onSelectPage={(n) => viewerRef.current?.goToPage(n)}
+                  onSelectPage={goToPage}
                 />
               ),
             library: (
@@ -246,7 +272,7 @@ function App() {
                     key={selectedId}
                     items={outline}
                     currentPage={currentPage}
-                    onSelectPage={(n) => viewerRef.current?.goToPage(n)}
+                    onSelectPage={goToPage}
                   />
                 )}
               </div>
@@ -281,18 +307,14 @@ function App() {
             onOutlineChange={setOutline}
             onCurrentPageChange={setCurrentPage}
             onPdfChange={setPdf}
-            search={{ query: search.query, active: search.active }}
+            search={search.onPages}
             annotations={annotations}
             bookmarkedPages={bookmarks.pages}
-            onToggleBookmark={(page) => void bookmarks.toggle(page)}
-            onProgressSaved={(progress) => markRead(selected.id, progress.lastReadAt)}
-            leftOpen={leftOpen}
-            onToggleLeft={toggleLeft}
-            translationOpen={translationOpen}
-            onToggleTranslation={toggleTranslation}
-            aiOpen={aiOpen}
-            onToggleAi={toggleAi}
-            translationLink={translationOpen ? { hovered, onTextHover } : undefined}
+            onToggleBookmark={onToggleBookmark}
+            onProgressSaved={onProgressSaved}
+            columns={columns}
+            hovered={translationOpen ? hovered : null}
+            onTextHover={translationOpen ? onTextHover : undefined}
           />
         ) : (
           <div className="text-muted-foreground flex h-full items-center justify-center text-sm">
@@ -314,9 +336,9 @@ function App() {
             state={translation.pages.get(currentPage)}
             hovered={hovered}
             onHover={setHovered}
-            onJump={(sentence) => setHovered({ ...sentence, jumpKey: ++jumpKey.current })}
-            onRetranslate={() => translation.retranslate(currentPage)}
-            onRetry={() => translation.retry(currentPage)}
+            onJump={jumpToSentence}
+            onRetranslate={translation.retranslate}
+            onRetry={translation.retry}
           />
         </PanelColumn>
       )}

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -14,12 +14,12 @@ type Props = {
   hovered: HoveredSentence | null;
   onHover: (sentence: HoveredSentence | null) => void;
   onJump: (sentence: HoveredSentence) => void;
-  onRetranslate: () => void;
-  onRetry: () => void;
+  onRetranslate: (pageNumber: number) => void;
+  onRetry: (pageNumber: number) => void;
 };
 
 /** The translation of the page on screen, sentence by sentence, linked to the original. */
-export function TranslationPane({ pageNumber, state, hovered, onHover, onJump, onRetranslate, onRetry }: Props) {
+export const TranslationPane = memo(function TranslationPane({ pageNumber, state, hovered, onHover, onJump, onRetranslate, onRetry }: Props) {
   const activeRef = useRef<HTMLSpanElement>(null);
   const activeKey = hovered && hovered.pageNumber === pageNumber ? hovered.start : null;
 
@@ -52,7 +52,7 @@ export function TranslationPane({ pageNumber, state, hovered, onHover, onJump, o
               : "このページを訳し直す"
           }
           disabled={state?.status !== "done"}
-          onClick={onRetranslate}
+          onClick={() => onRetranslate(pageNumber)}
         >
           <RefreshCw />
           訳し直す
@@ -64,7 +64,7 @@ export function TranslationPane({ pageNumber, state, hovered, onHover, onJump, o
         {state?.status === "error" && (
           <div className="flex flex-col items-start gap-2 text-sm">
             <p className="text-destructive">{state.message}</p>
-            <Button size="xs" variant="outline" onClick={onRetry}>
+            <Button size="xs" variant="outline" onClick={() => onRetry(pageNumber)}>
               <RefreshCw />
               もう一度試す
             </Button>
@@ -135,7 +135,7 @@ export function TranslationPane({ pageNumber, state, hovered, onHover, onJump, o
       </div>
     </div>
   );
-}
+});
 
 /**
  * English expressions worth learning, explained in Japanese, under the paragraph they are in.

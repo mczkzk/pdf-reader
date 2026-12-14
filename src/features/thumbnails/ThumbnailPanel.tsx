@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Bookmark } from "lucide-react";
 
 import { useNearPages } from "@/features/viewer/useNearPages";
@@ -16,7 +16,7 @@ type Props = {
 const THUMBNAIL_WIDTH = 140;
 
 /** Small pictures of every page. Only those near the visible part of the list are drawn. */
-export function ThumbnailPanel({ pdf, currentPage, bookmarkedPages, onSelectPage }: Props) {
+export const ThumbnailPanel = memo(function ThumbnailPanel({ pdf, currentPage, bookmarkedPages, onSelectPage }: Props) {
   const sizes = usePageSizes(pdf);
   // State, not a ref, so the list is watched once it exists (it is not drawn while sizes load).
   const [list, setList] = useState<HTMLUListElement | null>(null);
@@ -78,7 +78,7 @@ export function ThumbnailPanel({ pdf, currentPage, bookmarkedPages, onSelectPage
       })}
     </ul>
   );
-}
+});
 
 function ThumbnailCanvas({ pdf, pageNumber }: { pdf: PDFDocumentProxy; pageNumber: number }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);

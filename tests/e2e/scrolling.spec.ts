@@ -51,3 +51,14 @@ test("zooming at the very top of the book stays at the top", async ({ page }) =>
   await page.waitForTimeout(300);
   expect(await pageArea(page).evaluate((el) => el.scrollTop)).toBe(0);
 });
+
+test("only the pages near the screen exist, wherever the reader is", async ({ page }) => {
+  await page.getByRole("button", { name: "縦に続けて" }).click();
+  for (const target of ["1", "20", "40"]) {
+    await pageNumber(page).fill(target);
+    await pageNumber(page).press("Enter");
+    await expect(page.locator(`[data-page="${target}"] canvas`)).toBeVisible();
+    // 40 pages in the book, but only a handful are created.
+    expect(await page.locator("main [data-page]").count()).toBeLessThan(8);
+  }
+});

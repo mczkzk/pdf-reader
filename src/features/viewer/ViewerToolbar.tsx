@@ -34,13 +34,12 @@ type Props = {
   tools: React.ReactNode;
   bookmarked: boolean;
   onToggleBookmark: () => void;
-  leftOpen: boolean;
-  onToggleLeft: () => void;
-  translationOpen: boolean;
-  onToggleTranslation: () => void;
-  aiOpen: boolean;
-  onToggleAi: () => void;
+  columns: ViewerColumns;
 };
+
+/** A column beside the page: whether it is open, and how to open or close it. */
+type Column = { open: boolean; toggle: () => void };
+export type ViewerColumns = { left: Column; translation: Column; ai: Column };
 
 // Laid out the way the window is: the button for the left pane at the left end, the buttons for
 // the columns right of the page (translation, then AI) at the right end, in the same order as
@@ -58,13 +57,9 @@ export function ViewerToolbar({
   tools,
   bookmarked,
   onToggleBookmark,
-  leftOpen,
-  onToggleLeft,
-  translationOpen,
-  onToggleTranslation,
-  aiOpen,
-  onToggleAi,
+  columns,
 }: Props) {
+  const { left, translation, ai } = columns;
   return (
     // The title gives way first when the window is narrow. If even that is not enough, whole
     // groups move to a second row, never single buttons.
@@ -72,11 +67,11 @@ export function ViewerToolbar({
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label={leftOpen ? "左のパネルを閉じる" : "左のパネルを開く"}
-        aria-pressed={leftOpen}
+        aria-label={left.open ? "左のパネルを閉じる" : "左のパネルを開く"}
+        aria-pressed={left.open}
         title={`ライブラリ・目次・検索・メモ (⌘\\)`}
-        className={cn(leftOpen && "bg-muted text-foreground")}
-        onClick={onToggleLeft}
+        className={cn(left.open && "bg-muted text-foreground")}
+        onClick={left.toggle}
       >
         <PanelLeft />
       </Button>
@@ -155,11 +150,11 @@ export function ViewerToolbar({
       </div>
 
       <div className="flex shrink-0 items-center gap-1" role="group" aria-label="右の列">
-        <PanelButton active={translationOpen} title="このページの対訳と英語の解説 (⌘T)" onClick={onToggleTranslation}>
+        <PanelButton active={translation.open} title="このページの対訳と英語の解説 (⌘T)" onClick={translation.toggle}>
           <Languages />
           翻訳
         </PanelButton>
-        <PanelButton active={aiOpen} title="AI に説明・要約・質問を頼む (⌘J)" onClick={onToggleAi}>
+        <PanelButton active={ai.open} title="AI に説明・要約・質問を頼む (⌘J)" onClick={ai.toggle}>
           <MessageCircle />
           AI
         </PanelButton>

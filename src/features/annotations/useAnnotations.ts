@@ -170,19 +170,15 @@ export function useAnnotations(documentId: number | null) {
     [run],
   );
 
-  return {
-    all,
-    byPage,
-    create,
-    update,
-    remove,
-    undo,
-    redo,
-    canUndo: historySize.undo > 0,
-    canRedo: historySize.redo > 0,
-    error,
-    dismissError: () => setError(null),
-  };
+  const dismissError = useCallback(() => setError(null), []);
+  const canUndo = historySize.undo > 0;
+  const canRedo = historySize.redo > 0;
+  // One object that only changes when something in it does, so what reads it is not redrawn
+  // whenever anything else on screen changes.
+  return useMemo(
+    () => ({ all, byPage, create, update, remove, undo, redo, canUndo, canRedo, error, dismissError }),
+    [all, byPage, create, update, remove, undo, redo, canUndo, canRedo, error, dismissError],
+  );
 }
 
 export type AnnotationsState = ReturnType<typeof useAnnotations>;

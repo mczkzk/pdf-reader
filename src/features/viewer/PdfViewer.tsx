@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 import { flushSync } from "react-dom";
 
 import { readDocumentFile, updateDocumentMetadata, type DocumentEntry } from "@/lib/api/documents";
@@ -6,6 +16,8 @@ import type { PageAnnotations } from "@/features/annotations/AnnotationLayer";
 import { AnnotationTools, TOOL_SHORTCUTS } from "@/features/annotations/AnnotationTools";
 import { isMarkingTool, TOOL_COLORS, type MarkingTool, type Tool } from "@/features/annotations/tools";
 import type { AnnotationsState } from "@/features/annotations/useAnnotations";
+import type { ViewerSearch } from "@/features/search/useSearch";
+import type { HoveredSentence } from "@/features/translation/hover";
 import type { Annotation } from "@/lib/api/annotations";
 import { getReadingProgress, type ReadingPosition, type ReadingProgress } from "@/lib/api/readingProgress";
 import { readerMessage } from "@/lib/errors";
@@ -13,7 +25,7 @@ import { loadOutline, type OutlineItem } from "@/lib/pdf/outline";
 import { loadPdf, readAuthor, type PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 import { clamp } from "@/lib/utils";
 
-import { ContinuousPages } from "./ContinuousPages";
+import { ContinuousPages, pageWindowAt, type PageWindow } from "./ContinuousPages";
 import {
   anchorAt,
   layoutOf,
@@ -27,11 +39,10 @@ import {
   scrollTopForSpot,
   type PageLayout,
 } from "./layout";
-import { pageSearch, type ViewerSearch } from "./pageSearch";
-import { PdfPageCanvas, type TranslationLink } from "./PdfPageCanvas";
+import { PdfPageCanvas } from "./PdfPageCanvas";
 import { useAutoSavePosition } from "./useAutoSavePosition";
 import { usePageSizes, type PageSize } from "./usePageSizes";
-import { ViewerToolbar, type ViewMode } from "./ViewerToolbar";
+import { ViewerToolbar, type ViewerColumns, type ViewMode } from "./ViewerToolbar";
 import { renderScale, scaleToPercent, stepZoom, zoomFromSaved, zoomToSaved, type Zoom } from "./zoom";
 
 /** A place on a page to bring into view. */
@@ -66,13 +77,12 @@ type Props = {
   onToggleBookmark: (pageNumber: number) => void;
   /** Called each time the reading position is saved, with the new "last read" time. */
   onProgressSaved: (progress: ReadingProgress) => void;
-  leftOpen: boolean;
-  onToggleLeft: () => void;
-  translationOpen: boolean;
-  onToggleTranslation: () => void;
-  aiOpen: boolean;
-  onToggleAi: () => void;
-  translationLink?: TranslationLink;
+  /** The columns around the page, for the toolbar buttons that open and close them. */
+  columns: ViewerColumns;
+  /** The sentence pointed at in the translation, to mark on its page. */
+  hovered: HoveredSentence | null;
+  /** Given while the translation is open: reports the text position under the pointer. */
+  onTextHover?: (pageNumber: number, offset: number | null) => void;
   ref?: Ref<PdfViewerHandle>;
 };
 
@@ -83,25 +93,13 @@ type LoadState =
 
 const NO_ANNOTATIONS: Annotation[] = [];
 
-export function PdfViewer({
+/** Loads a document, then shows it. Everything else is passed on to the viewer itself. */
+export const PdfViewer = memo(function PdfViewer({
   document,
   onMetadataSaved,
   onOutlineChange,
-  onCurrentPageChange,
   onPdfChange,
-  search,
-  annotations,
-  bookmarkedPages,
-  onToggleBookmark,
-  onProgressSaved,
-  leftOpen,
-  onToggleLeft,
-  translationOpen,
-  onToggleTranslation,
-  aiOpen,
-  onToggleAi,
-  translationLink,
-  ref,
+  ...viewer
 }: Props) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const { id, pageCount } = document;
@@ -160,50 +158,15 @@ export function PdfViewer({
   if (state.status === "error") {
     return <CenteredMessage tone="error">{state.message}</CenteredMessage>;
   }
-  return (
-    <ReadyViewer
-      ref={ref}
-      documentId={id}
-      pdf={state.pdf}
-      saved={state.saved}
-      title={document.title}
-      search={search}
-      annotations={annotations}
-      bookmarkedPages={bookmarkedPages}
-      onToggleBookmark={onToggleBookmark}
-      onProgressSaved={onProgressSaved}
-      leftOpen={leftOpen}
-      onToggleLeft={onToggleLeft}
-      translationOpen={translationOpen}
-      onToggleTranslation={onToggleTranslation}
-      aiOpen={aiOpen}
-      onToggleAi={onToggleAi}
-      translationLink={translationLink}
-      onCurrentPageChange={onCurrentPageChange}
-    />
-  );
-}
+  return <ReadyViewer {...viewer} documentId={id} pdf={state.pdf} saved={state.saved} title={document.title} />;
+});
 
-type ReadyViewerProps = {
+type ReadyViewerProps = Omit<Props, "document" | "onMetadataSaved" | "onOutlineChange" | "onPdfChange"> & {
   documentId: number;
   pdf: PDFDocumentProxy;
   /** Where the reader left off, or `null` the first time the document is opened. */
   saved: ReadingPosition | null;
   title: string;
-  search: ViewerSearch;
-  annotations: AnnotationsState;
-  bookmarkedPages: Set<number>;
-  onToggleBookmark: (pageNumber: number) => void;
-  onProgressSaved: (progress: ReadingProgress) => void;
-  leftOpen: boolean;
-  onToggleLeft: () => void;
-  translationOpen: boolean;
-  onToggleTranslation: () => void;
-  aiOpen: boolean;
-  onToggleAi: () => void;
-  translationLink?: TranslationLink;
-  onCurrentPageChange: (pageNumber: number) => void;
-  ref?: Ref<PdfViewerHandle>;
 };
 
 function ReadyViewer({
@@ -216,13 +179,9 @@ function ReadyViewer({
   bookmarkedPages,
   onToggleBookmark,
   onProgressSaved,
-  leftOpen,
-  onToggleLeft,
-  translationOpen,
-  onToggleTranslation,
-  aiOpen,
-  onToggleAi,
-  translationLink,
+  columns,
+  hovered,
+  onTextHover,
   onCurrentPageChange,
   ref,
 }: ReadyViewerProps) {
@@ -243,12 +202,19 @@ function ReadyViewer({
   const color = isMarkingTool(tool) ? colors[tool] : "";
   const { create, update, remove, byPage } = annotations;
   const annotationActions = useMemo(() => ({ create, update, remove }), [create, update, remove]);
-  const annotationsFor = (pageNumber: number): PageAnnotations => ({
-    annotations: byPage.get(pageNumber) ?? NO_ANNOTATIONS,
-    tool,
-    color,
-    actions: annotationActions,
-  });
+  // The same object for a page until something in it changes, so pages are not drawn again for
+  // nothing.
+  const annotationsFor = useMemo(() => {
+    const made = new Map<number, PageAnnotations>();
+    return (pageNumber: number): PageAnnotations => {
+      let page = made.get(pageNumber);
+      if (!page) {
+        page = { annotations: byPage.get(pageNumber) ?? NO_ANNOTATIONS, tool, color, actions: annotationActions };
+        made.set(pageNumber, page);
+      }
+      return page;
+    };
+  }, [byPage, tool, color, annotationActions]);
 
   // The pages currently laid out: every page when scrolling, only the open one in single mode.
   const laidOut = useMemo(
@@ -275,14 +241,26 @@ function ReadyViewer({
   // Where the user last scrolled to. Read from here rather than from the element, because the
   // browser may already have cut the scroll position short when the content shrank.
   const lastScrollRef = useRef({ top: 0, left: 0 });
+  // Which pages exist on screen in continuous mode: those near the visible part.
+  const [pageWindow, setPageWindow] = useState<PageWindow>({ first: 0, last: 0 });
+  const syncPageWindow = useCallback(() => {
+    const { layout, mode } = latest.current;
+    if (!scrollEl || layout === null || mode !== "continuous") return;
+    const next = pageWindowAt(layout, scrollEl.scrollTop, scrollEl.clientHeight);
+    setPageWindow((current) => (current.first === next.first && current.last === next.last ? current : next));
+  }, [scrollEl]);
   const scrollTo = useCallback(
     (top: number, left: number) => {
       if (!scrollEl) return;
       scrollEl.scrollTo({ top, left });
       lastScrollRef.current = { top: scrollEl.scrollTop, left: scrollEl.scrollLeft };
+      // Right away rather than on the scroll event, so the pages jumped to are there at once.
+      syncPageWindow();
     },
-    [scrollEl],
+    [scrollEl, syncPageWindow],
   );
+  // Zooming or resizing changes which pages are near, without any scrolling.
+  useLayoutEffect(() => syncPageWindow(), [layout, visible, syncPageWindow]);
 
   const scheduleSave = useAutoSavePosition(documentId, () => {
     // Nothing is saved until the saved position has been put on screen (the first layout).
@@ -306,6 +284,7 @@ function ReadyViewer({
     function onScroll() {
       lastScrollRef.current = { top: el.scrollTop, left: el.scrollLeft };
       scheduleSave();
+      syncPageWindow();
       if (mode !== "continuous" || tops === null) return;
       // The last pages may be too short to ever reach the reading line, so scrolling to the very
       // end counts as being on the last page.
@@ -315,7 +294,7 @@ function ReadyViewer({
     }
     el.addEventListener("scroll", onScroll, { passive: true });
     return () => el.removeEventListener("scroll", onScroll);
-  }, [scrollEl, mode, tops, scheduleSave]);
+  }, [scrollEl, mode, tops, scheduleSave, syncPageWindow]);
 
   // When the scale or layout changes, keep the same spot of the same page at the top of the screen.
   const previousLayoutRef = useRef<{ scale: number; layout: PageLayout; mode: ViewMode } | null>(null);
@@ -475,12 +454,7 @@ function ReadyViewer({
         onZoomChange={setZoom}
         bookmarked={bookmarkedPages.has(currentPage)}
         onToggleBookmark={() => onToggleBookmark(currentPage)}
-        leftOpen={leftOpen}
-        onToggleLeft={onToggleLeft}
-        translationOpen={translationOpen}
-        onToggleTranslation={onToggleTranslation}
-        aiOpen={aiOpen}
-        onToggleAi={onToggleAi}
+        columns={columns}
         tools={
           <AnnotationTools
             tool={tool}
@@ -509,7 +483,7 @@ function ReadyViewer({
       >
         {scale !== null &&
           laidOut !== null &&
-          scrollEl !== null &&
+          layout !== null &&
           (mode === "single" ? (
             <div
               data-page={currentPage}
@@ -520,11 +494,12 @@ function ReadyViewer({
                 pdf={pdf}
                 pageNumber={currentPage}
                 scale={scale}
-                search={pageSearch(search, currentPage)}
+                search={search}
                 onGoToPage={goToPage}
                 onReveal={reveal}
                 annotations={annotationsFor(currentPage)}
-                translationLink={translationLink}
+                hovered={hovered?.pageNumber === currentPage ? hovered : null}
+                onTextHover={onTextHover}
               />
             </div>
           ) : (
@@ -532,12 +507,14 @@ function ReadyViewer({
               pdf={pdf}
               sizes={sizes}
               scale={scale}
-              scrollRoot={scrollEl}
+              layout={layout}
+              window={pageWindow}
               search={search}
               onGoToPage={goToPage}
               onReveal={reveal}
               annotationsFor={annotationsFor}
-              translationLink={translationLink}
+              hovered={hovered}
+              onTextHover={onTextHover}
             />
           ))}
       </div>
@@ -545,14 +522,30 @@ function ReadyViewer({
   );
 }
 
-/** The size of the element's visible area, excluding scroll bars, kept up to date as it resizes. */
+// How long the size must hold still before pages are fitted to it again.
+const RESIZE_SETTLE_MS = 120;
+
+/**
+ * The size of the element's visible area, excluding scroll bars. While it keeps changing (a
+ * window or a column being dragged) the old size stays, and the new one is reported once it
+ * settles: every new size means drawing the pages again, which is far too slow to do per frame.
+ */
 function useVisibleSize(el: HTMLElement | null): PageSize | null {
   const [size, setSize] = useState<PageSize | null>(null);
   useEffect(() => {
     if (!el) return;
-    const observer = new ResizeObserver(() => setSize({ width: el.clientWidth, height: el.clientHeight }));
+    let timer: number | undefined;
+    const measure = () => setSize({ width: el.clientWidth, height: el.clientHeight });
+    measure();
+    const observer = new ResizeObserver(() => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(measure, RESIZE_SETTLE_MS);
+    });
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+    };
   }, [el]);
   return size;
 }

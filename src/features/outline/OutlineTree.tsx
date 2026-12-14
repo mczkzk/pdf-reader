@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
 
 import type { OutlineItem } from "@/lib/pdf/outline";
@@ -10,7 +10,7 @@ type Props = {
   onSelectPage: (pageNumber: number) => void;
 };
 
-export function OutlineTree({ items, currentPage, onSelectPage }: Props) {
+export const OutlineTree = memo(function OutlineTree({ items, currentPage, onSelectPage }: Props) {
   const [openIds, setOpenIds] = useState(() => collectInitiallyOpen(items));
   const activePath = useMemo(() => findActivePath(items, currentPage), [items, currentPage]);
 
@@ -38,7 +38,7 @@ export function OutlineTree({ items, currentPage, onSelectPage }: Props) {
       ))}
     </ul>
   );
-}
+});
 
 type NodeProps = {
   item: OutlineItem;

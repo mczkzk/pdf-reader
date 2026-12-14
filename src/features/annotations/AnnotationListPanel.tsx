@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Bookmark as BookmarkIcon, Highlighter, PenLine, StickyNote, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -17,7 +18,7 @@ type Props = {
 };
 
 /** The book's bookmarks, then every highlight, note and drawing, in reading order. */
-export function AnnotationListPanel({
+export const AnnotationListPanel = memo(function AnnotationListPanel({
   annotations,
   bookmarks,
   sectionTitleAt,
@@ -67,7 +68,7 @@ export function AnnotationListPanel({
       {annotations.length > 0 && <AnnotationList annotations={annotations} onSelect={onSelect} />}
     </div>
   );
-}
+});
 
 function AnnotationList({ annotations, onSelect }: Pick<Props, "annotations" | "onSelect">) {
   return (

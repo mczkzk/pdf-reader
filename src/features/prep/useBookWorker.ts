@@ -43,6 +43,10 @@ type Task =
   | { kind: "summary"; chapter: Chapter };
 
 const PAUSED_KEY = "background-ai-paused";
+// A "chapter" longer than this is usually a whole book whose table of contents has one entry.
+// Summarizing it would keep the AI busy for hours before any page is translated, so the
+// background leaves it alone; the reader can still ask for it in the AI column.
+const MAX_BACKGROUND_CHAPTER_PAGES = 100;
 const OFFLINE_RETRY_MS = 15000;
 const BUSY_CHECK_MS = 500;
 
@@ -285,7 +289,10 @@ export function useBookWorker({
   // The table of contents arrives a moment after the book opens. It only adds chapters to
   // summarize, so the work already under way goes on.
   useEffect(() => {
-    chapters.current = pdf && outline ? listChapters(outline, pdf.numPages) : [];
+    chapters.current =
+      pdf && outline
+        ? listChapters(outline, pdf.numPages).filter((c) => c.lastPage - c.firstPage < MAX_BACKGROUND_CHAPTER_PAGES)
+        : [];
     setProgress((prev) => ({ ...prev, chapterCount: chapters.current.length }));
     wake.current?.();
   }, [pdf, outline]);
