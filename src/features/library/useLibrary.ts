@@ -7,6 +7,7 @@ import {
   listDocuments,
   relinkDocument,
   removeDocument,
+  sortLikeLibrary,
   type DocumentEntry,
 } from "@/lib/api/documents";
 
@@ -109,14 +110,4 @@ export function useLibrary() {
     markRead,
     dismissError: () => setError(null),
   };
-}
-
-/** The same order as `documents::list` in src-tauri: recently read first, then newest added. */
-function sortLikeLibrary(documents: DocumentEntry[]): DocumentEntry[] {
-  return [...documents].sort((a, b) => {
-    if ((a.lastReadAt === null) !== (b.lastReadAt === null)) return a.lastReadAt === null ? 1 : -1;
-    if (a.lastReadAt !== b.lastReadAt) return (b.lastReadAt ?? "").localeCompare(a.lastReadAt ?? "");
-    if (a.createdAt !== b.createdAt) return b.createdAt.localeCompare(a.createdAt);
-    return b.id - a.id;
-  });
 }

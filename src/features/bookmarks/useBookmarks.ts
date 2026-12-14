@@ -10,6 +10,8 @@ export function useBookmarks(documentId: number | null) {
 
   useEffect(() => {
     setBookmarks([]);
+    // A failure with the last book says nothing about this one.
+    setError(null);
     if (documentId === null) return;
     let cancelled = false;
     listBookmarks(documentId).then(

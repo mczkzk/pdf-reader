@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { call } from "./commands";
 
 // Positions are in PDF points from the top left of the page as shown at scale 1,
 // so annotations stay in place at any zoom.
@@ -33,23 +33,23 @@ export type Annotation = AnnotationInput & {
 };
 
 export function listAnnotations(documentId: number): Promise<Annotation[]> {
-  return invoke<Annotation[]>("list_annotations", { id: documentId });
+  return call("list_annotations", { id: documentId });
 }
 
 export function createAnnotation(documentId: number, annotation: AnnotationInput): Promise<Annotation> {
-  return invoke<Annotation>("create_annotation", { id: documentId, annotation });
+  return call("create_annotation", { id: documentId, annotation });
 }
 
 /** Changes color, shape or text. Page and kind cannot change. */
 export function updateAnnotation(annotationId: number, annotation: AnnotationInput): Promise<Annotation> {
-  return invoke<Annotation>("update_annotation", { annotationId, annotation });
+  return call("update_annotation", { annotationId, annotation });
 }
 
-export function deleteAnnotation(annotationId: number): Promise<void> {
-  return invoke<void>("delete_annotation", { annotationId });
+export async function deleteAnnotation(annotationId: number): Promise<void> {
+  await call("delete_annotation", { annotationId });
 }
 
 /** Puts back a deleted annotation with its old id, for undo. */
 export function restoreAnnotation(annotation: Annotation): Promise<Annotation> {
-  return invoke<Annotation>("restore_annotation", { annotation });
+  return call("restore_annotation", { annotation });
 }

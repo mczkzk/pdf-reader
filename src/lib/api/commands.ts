@@ -1,0 +1,55 @@
+import { invoke } from "@tauri-apps/api/core";
+
+import type { Annotation, AnnotationInput } from "./annotations";
+import type { Bookmark } from "./bookmarks";
+import type { DocumentEntry } from "./documents";
+import type { ReadingPosition, ReadingProgress } from "./readingProgress";
+import type { Summary } from "./summaries";
+import type { PageTranslation, TranslationData } from "./translations";
+
+/**
+ * Every command of the Rust side (src-tauri/src/commands.rs, registered in lib.rs), with the
+ * arguments it takes and what it answers. The wrappers in this folder call through this table,
+ * and the stand-in used by the end-to-end tests implements it, so a command that is added,
+ * renamed or given other arguments shows up as a type error in both.
+ */
+export type Commands = {
+  list_documents: { args: Record<string, never>; result: DocumentEntry[] };
+  add_document: { args: { path: string }; result: DocumentEntry };
+  update_document_metadata: { args: { id: number; author: string | null; pageCount: number }; result: DocumentEntry };
+  read_document_file: { args: { id: number }; result: ArrayBuffer };
+  relink_document: { args: { id: number; path: string }; result: DocumentEntry };
+  remove_document: { args: { id: number }; result: null };
+
+  get_reading_progress: { args: { id: number }; result: ReadingProgress | null };
+  save_reading_progress: { args: { id: number; position: ReadingPosition }; result: ReadingProgress };
+
+  list_annotations: { args: { id: number }; result: Annotation[] };
+  create_annotation: { args: { id: number; annotation: AnnotationInput }; result: Annotation };
+  update_annotation: { args: { annotationId: number; annotation: AnnotationInput }; result: Annotation };
+  delete_annotation: { args: { annotationId: number }; result: null };
+  restore_annotation: { args: { annotation: Annotation }; result: Annotation };
+
+  list_bookmarks: { args: { id: number }; result: Bookmark[] };
+  add_bookmark: { args: { id: number; pageNumber: number }; result: Bookmark };
+  remove_bookmark: { args: { bookmarkId: number }; result: null };
+
+  get_page_translation: { args: { id: number; pageNumber: number }; result: PageTranslation | null };
+  list_translated_pages: { args: { id: number }; result: number[] };
+  save_page_translation: {
+    args: { id: number; pageNumber: number; model: string; data: TranslationData };
+    result: PageTranslation;
+  };
+
+  get_summary: { args: { id: number; firstPage: number; lastPage: number }; result: Summary | null };
+  list_summaries: { args: { id: number }; result: Summary[] };
+  save_summary: { args: { id: number; summary: Omit<Summary, "createdAt"> }; result: Summary };
+
+  export_backup: { args: { path: string }; result: null };
+  import_backup: { args: { path: string }; result: string };
+};
+
+/** Calls a command of the Rust side. A failure rejects with a Japanese sentence for the reader. */
+export function call<K extends keyof Commands>(command: K, args: Commands[K]["args"]): Promise<Commands[K]["result"]> {
+  return invoke<Commands[K]["result"]>(command, args);
+}

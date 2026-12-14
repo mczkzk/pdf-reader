@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { highlighted, openBook, pageArea, pageNumber } from "./helpers";
+import { highlighted, openBook, pageArea, pageNumber, selectText } from "./helpers";
 
 test("turning pages, jumping to a page and reopening where the reader left off", async ({ page }) => {
   await openBook(page, "Book with contents");
@@ -52,4 +52,17 @@ test("zooming keeps the reader on the same spot of the page", async ({ page }) =
   await expect(pageNumber(page)).toHaveValue("20");
   await page.getByRole("combobox", { name: "表示の大きさ" }).selectOption("200");
   await expect(pageNumber(page)).toHaveValue("20");
+});
+
+test("selected text stays selected, and in place, when the zoom changes", async ({ page }) => {
+  await openBook(page, "Book with contents");
+  await page.getByRole("button", { name: "1 ページずつ" }).click();
+  await selectText(page, /^Page 1$/);
+  await page.keyboard.press("Meta+=");
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe("Page 1");
+  // The invisible text still sits on the drawn text: both scale with the page.
+  const text = (await page.locator(".textLayer span", { hasText: /^Page 1$/ }).boundingBox())!;
+  const canvas = (await page.locator("main canvas").first().boundingBox())!;
+  expect(Math.round(((text.x - canvas.x) / canvas.width) * 612)).toBe(100);
 });

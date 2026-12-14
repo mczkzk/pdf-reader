@@ -172,14 +172,15 @@ pub fn save_summary(db: State<'_, Database>, id: i64, summary: Summary) -> AppRe
 }
 
 /// Writes a copy of the library (not the PDF files) to a file the user picked.
-#[tauri::command]
+/// Off the main thread, because copying a large library takes long enough to freeze the window.
+#[tauri::command(async)]
 pub fn export_backup(db: State<'_, Database>, path: String) -> AppResult<()> {
     db.export_backup(Path::new(&path))
 }
 
 /// Replaces the library with a backup the user picked. Returns where the previous library was
 /// saved, so the user can be told how to go back.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn import_backup(db: State<'_, Database>, path: String) -> AppResult<String> {
     Ok(db
         .import_backup(Path::new(&path))?

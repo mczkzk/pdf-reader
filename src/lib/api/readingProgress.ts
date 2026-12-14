@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { call } from "./commands";
 
 // Mirrors `ReadingPosition` in src-tauri/src/db/reading_progress.rs.
 export type ReadingPosition = {
@@ -22,9 +22,9 @@ export type ReadingProgress = ReadingPosition & {
 
 /** `null` when the document has never been opened. */
 export function getReadingProgress(id: number): Promise<ReadingProgress | null> {
-  return invoke<ReadingProgress | null>("get_reading_progress", { id });
+  return call("get_reading_progress", { id });
 }
 
 export function saveReadingProgress(id: number, position: ReadingPosition): Promise<ReadingProgress> {
-  return invoke<ReadingProgress>("save_reading_progress", { id, position });
+  return call("save_reading_progress", { id, position });
 }

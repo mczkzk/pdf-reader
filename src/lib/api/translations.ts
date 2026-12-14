@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { call } from "./commands";
 
 /** A sentence of the page and its translation. `start` and `end` are positions in the page text. */
 export type TranslatedSentence = { start: number; end: number; source: string; translation: string };
@@ -22,12 +22,12 @@ export type PageTranslation = {
 };
 
 export function getPageTranslation(documentId: number, pageNumber: number): Promise<PageTranslation | null> {
-  return invoke<PageTranslation | null>("get_page_translation", { id: documentId, pageNumber });
+  return call("get_page_translation", { id: documentId, pageNumber });
 }
 
 /** The pages that already have a saved translation. */
 export function listTranslatedPages(documentId: number): Promise<number[]> {
-  return invoke<number[]>("list_translated_pages", { id: documentId });
+  return call("list_translated_pages", { id: documentId });
 }
 
 export function savePageTranslation(
@@ -36,5 +36,5 @@ export function savePageTranslation(
   model: string,
   data: TranslationData,
 ): Promise<PageTranslation> {
-  return invoke<PageTranslation>("save_page_translation", { id: documentId, pageNumber, model, data });
+  return call("save_page_translation", { id: documentId, pageNumber, model, data });
 }

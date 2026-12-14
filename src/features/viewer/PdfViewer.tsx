@@ -135,9 +135,15 @@ export const PdfViewer = memo(function PdfViewer({
 
         // Page count is unknown until the first open; save it so the library can show progress later.
         if (pageCount === 0) {
-          const author = await readAuthor(loaded.pdf);
-          const updated = await updateDocumentMetadata(id, { author, pageCount: loaded.pdf.numPages });
-          if (!cancelled) onMetadataSaved(updated);
+          try {
+            const author = await readAuthor(loaded.pdf);
+            const updated = await updateDocumentMetadata(id, { author, pageCount: loaded.pdf.numPages });
+            if (!cancelled) onMetadataSaved(updated);
+          } catch (e) {
+            // The book is open and readable; only its page count in the library is missing, and
+            // it is tried again the next time the book is opened.
+            console.error("Could not save the page count", e);
+          }
         }
       } catch (e) {
         if (!cancelled) setState({ status: "error", message: readerMessage(e) });

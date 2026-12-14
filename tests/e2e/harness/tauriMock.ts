@@ -1,18 +1,27 @@
-// Stands in for the Rust side of the app (src-tauri) in the end-to-end tests: every command the
-// frontend calls (error texts are copied from src-tauri/src/error.rs), backed by localStorage instead of SQLite, so a page reload acts like an app
-// restart. Tests read `window.calls` to check what was called, and in what order.
+// Stands in for the Rust side of the app (src-tauri) in the end-to-end tests: every command in
+// the table of commands, backed by localStorage instead of SQLite, so a page reload acts like an
+// app restart. It follows the Rust code's rules (what is refused, what is deleted together, the
+// order of lists); error texts are copied from src-tauri/src/error.rs.
+// Tests read `window.calls` to check what was called, and in what order.
+import type { Annotation } from "@/lib/api/annotations";
+import type { Bookmark } from "@/lib/api/bookmarks";
+import type { Commands } from "@/lib/api/commands";
+import { sortLikeLibrary, type DocumentEntry } from "@/lib/api/documents";
+import type { ReadingProgress } from "@/lib/api/readingProgress";
+import type { Summary } from "@/lib/api/summaries";
+import type { PageTranslation } from "@/lib/api/translations";
+
 import { makePdf } from "./makePdf";
 
-type Doc = { id: number; filePath: string; title: string; author: null; pageCount: number; createdAt: string; updatedAt: string };
-type Store = {
+type Doc = Omit<DocumentEntry, "lastReadAt" | "fileExists">;
+export type Store = {
   docs: Doc[];
-  progress: Record<number, Record<string, unknown>>;
-  annotations: Record<string, unknown>[];
-  bookmarks: { id: number; documentId: number; pageNumber: number; createdAt: string }[];
-  translations: Record<string, unknown>;
-  summaries: Record<string, Record<string, unknown>>;
+  progress: Record<number, ReadingProgress>;
+  annotations: Annotation[];
+  bookmarks: Bookmark[];
+  translations: (PageTranslation & { documentId: number })[];
+  summaries: (Summary & { documentId: number })[];
   nextId: number;
-  nextDocId: number;
 };
 
 const testWindow = window as unknown as { calls: string[] };
@@ -28,149 +37,169 @@ function initialStore(): Store {
     author: null,
     pageCount: 40,
     createdAt: `2026-01-0${id}T00:00:00.000Z`,
-    updatedAt: "",
+    updatedAt: `2026-01-0${id}T00:00:00.000Z`,
   });
   return {
     docs: [doc(1, "/books/contents.pdf", "Book with contents"), doc(2, "/books/plain.pdf", "Plain book"), doc(3, "/old/moved.pdf", "Moved book")],
     progress: {},
     annotations: [],
     bookmarks: [],
-    translations: {},
-    summaries: {},
-    nextId: 1,
-    nextDocId: 4,
+    translations: [],
+    summaries: [],
+    nextId: 10,
   };
 }
 
 const load = (): Store => JSON.parse(localStorage.getItem("store") ?? "null") ?? initialStore();
 const save = (s: Store) => localStorage.setItem("store", JSON.stringify(s));
+// The harness has no real files: anything under /old/ is "gone", and only .pdf names are PDFs.
 const fileExists = (path: string) => !path.startsWith("/old/");
-const entry = (d: Doc, s: Store) => ({
-  ...d,
-  lastReadAt: (s.progress[d.id]?.lastReadAt as string | undefined) ?? null,
-  fileExists: fileExists(d.filePath),
-});
+const now = () => new Date().toISOString();
 
-// Arguments arrive as the frontend sends them; the harness trusts their shape like Tauri would.
-export async function invoke(cmd: string, args: any = {}): Promise<unknown> {
-  testWindow.calls.push(cmd);
-  const s = load();
-  const doc = () => {
-    const d = s.docs.find((x) => x.id === args.id);
-    if (!d) throw `この本はライブラリにありません (id ${args.id})`;
-    return d;
-  };
-  const now = new Date().toISOString();
-  switch (cmd) {
-    case "list_documents":
-      return s.docs
-        .map((d) => entry(d, s))
-        .sort((a, b) => (b.lastReadAt ?? "").localeCompare(a.lastReadAt ?? "") || b.createdAt.localeCompare(a.createdAt));
-    case "read_document_file": {
-      const d = doc();
-      if (!fileExists(d.filePath)) throw `ファイルが ${d.filePath} に見つかりません。移動または削除された可能性があります`;
-      return makePdf(40, d.id === 1).buffer;
+function entry(d: Doc, s: Store): DocumentEntry {
+  return { ...d, lastReadAt: s.progress[d.id]?.lastReadAt ?? null, fileExists: fileExists(d.filePath) };
+}
+
+/** The document, or the error the Rust side gives for an id that is not in the library. */
+function doc(s: Store, id: number): Doc {
+  const d = s.docs.find((x) => x.id === id);
+  if (!d) throw `この本はライブラリにありません (id ${id})`;
+  return d;
+}
+
+function ensurePdf(path: string) {
+  if (!fileExists(path)) throw `ファイルが ${path} に見つかりません。移動または削除された可能性があります`;
+  if (!/\.pdf$/i.test(path)) throw `${path} は PDF ファイルではありません`;
+}
+
+type Handlers = { [K in keyof Commands]: (s: Store, args: Commands[K]["args"]) => Commands[K]["result"] };
+
+const handlers: Handlers = {
+  list_documents: (s) => sortLikeLibrary(s.docs.map((d) => entry(d, s))),
+  add_document(s, { path }) {
+    ensurePdf(path);
+    // Adding the same file twice gives the entry already there.
+    let d = s.docs.find((x) => x.filePath === path);
+    if (!d) {
+      const title = path.split("/").pop()!.replace(/\.pdf$/i, "");
+      d = { id: s.nextId++, filePath: path, title, author: null, pageCount: 0, createdAt: now(), updatedAt: now() };
+      s.docs.push(d);
     }
-    case "add_document": {
-      // Adding the same file twice gives the entry already there, like the real library.
-      let d = s.docs.find((x) => x.filePath === args.path);
-      if (!d) {
-        const title = String(args.path).split("/").pop()!.replace(/\.pdf$/i, "");
-        d = { id: s.nextDocId++, filePath: args.path, title, author: null, pageCount: 0, createdAt: now, updatedAt: now };
-        s.docs.push(d);
-        save(s);
-      }
-      return entry(d, s);
+    return entry(d, s);
+  },
+  update_document_metadata(s, { id, author, pageCount }) {
+    Object.assign(doc(s, id), { author, pageCount, updatedAt: now() });
+    return entry(doc(s, id), s);
+  },
+  read_document_file(s, { id }) {
+    const d = doc(s, id);
+    if (!fileExists(d.filePath)) throw `ファイルが ${d.filePath} に見つかりません。移動または削除された可能性があります`;
+    return makePdf(40, d.filePath === "/books/contents.pdf").buffer as ArrayBuffer;
+  },
+  relink_document(s, { id, path }) {
+    ensurePdf(path);
+    if (s.docs.some((o) => o.id !== id && o.filePath === path)) throw `${path} は、すでに別の本としてライブラリにあります`;
+    // The page count is cleared so the viewer reads it again from the new file.
+    Object.assign(doc(s, id), { filePath: path, pageCount: 0, updatedAt: now() });
+    return entry(doc(s, id), s);
+  },
+  remove_document(s, { id }) {
+    doc(s, id);
+    // Everything saved about the book goes with it.
+    s.docs = s.docs.filter((d) => d.id !== id);
+    delete s.progress[id];
+    s.annotations = s.annotations.filter((a) => a.documentId !== id);
+    s.bookmarks = s.bookmarks.filter((b) => b.documentId !== id);
+    s.translations = s.translations.filter((t) => t.documentId !== id);
+    s.summaries = s.summaries.filter((x) => x.documentId !== id);
+    return null;
+  },
+
+  get_reading_progress: (s, { id }) => s.progress[id] ?? null,
+  save_reading_progress(s, { id, position }) {
+    doc(s, id);
+    return (s.progress[id] = { ...position, lastReadAt: now() });
+  },
+
+  list_annotations: (s, { id }) =>
+    s.annotations.filter((a) => a.documentId === id).sort((a, b) => a.pageNumber - b.pageNumber || a.id - b.id),
+  create_annotation(s, { id, annotation }) {
+    doc(s, id);
+    const created = { ...annotation, id: s.nextId++, documentId: id, createdAt: now(), updatedAt: now() } as Annotation;
+    s.annotations.push(created);
+    return created;
+  },
+  update_annotation(s, { annotationId, annotation }) {
+    const a = s.annotations.find((x) => x.id === annotationId);
+    if (!a) throw `この注釈は見つかりません (id ${annotationId})`;
+    // Page and kind stay as they were.
+    Object.assign(a, { color: annotation.color, data: annotation.data, text: annotation.text, updatedAt: now() });
+    return a;
+  },
+  delete_annotation(s, { annotationId }) {
+    if (!s.annotations.some((x) => x.id === annotationId)) throw `この注釈は見つかりません (id ${annotationId})`;
+    s.annotations = s.annotations.filter((x) => x.id !== annotationId);
+    return null;
+  },
+  restore_annotation(s, { annotation }) {
+    doc(s, annotation.documentId);
+    if (s.annotations.some((x) => x.id === annotation.id)) throw "データベースでエラーが起きました: UNIQUE constraint failed: annotations.id";
+    s.annotations.push(annotation);
+    return annotation;
+  },
+
+  list_bookmarks: (s, { id }) => s.bookmarks.filter((b) => b.documentId === id).sort((a, b) => a.pageNumber - b.pageNumber),
+  add_bookmark(s, { id, pageNumber }) {
+    doc(s, id);
+    // Bookmarking a page twice gives the bookmark already there.
+    let b = s.bookmarks.find((x) => x.documentId === id && x.pageNumber === pageNumber);
+    if (!b) {
+      b = { id: s.nextId++, documentId: id, pageNumber, createdAt: now() };
+      s.bookmarks.push(b);
     }
-    case "update_document_metadata":
-      return entry(doc(), s);
-    case "get_reading_progress":
-      return s.progress[args.id] ?? null;
-    case "save_reading_progress":
-      doc();
-      s.progress[args.id] = { ...args.position, lastReadAt: now };
-      save(s);
-      return s.progress[args.id];
-    case "relink_document": {
-      const d = doc();
-      if (s.docs.some((o) => o.id !== d.id && o.filePath === args.path)) throw `${args.path} は、すでに別の本としてライブラリにあります`;
-      d.filePath = args.path;
-      d.pageCount = 0;
-      save(s);
-      return entry(d, s);
-    }
-    case "remove_document":
-      doc();
-      s.docs = s.docs.filter((d) => d.id !== args.id);
-      save(s);
-      return null;
-    case "list_annotations":
-      return s.annotations.filter((a) => a.documentId === args.id);
-    case "create_annotation": {
-      const created = { ...args.annotation, id: s.nextId++, documentId: args.id, createdAt: now, updatedAt: now };
-      s.annotations.push(created);
-      save(s);
-      return created;
-    }
-    case "update_annotation": {
-      const a = s.annotations.find((x) => x.id === args.annotationId);
-      if (!a) throw `この注釈は見つかりません (id ${args.annotationId})`;
-      Object.assign(a, { color: args.annotation.color, data: args.annotation.data, text: args.annotation.text, updatedAt: now });
-      save(s);
-      return a;
-    }
-    case "delete_annotation":
-      s.annotations = s.annotations.filter((x) => x.id !== args.annotationId);
-      save(s);
-      return null;
-    case "restore_annotation":
-      s.annotations.push(args.annotation);
-      save(s);
-      return args.annotation;
-    case "list_bookmarks":
-      return s.bookmarks.filter((b) => b.documentId === args.id).sort((a, b) => a.pageNumber - b.pageNumber);
-    case "add_bookmark": {
-      let b = s.bookmarks.find((x) => x.documentId === args.id && x.pageNumber === args.pageNumber);
-      if (!b) {
-        b = { id: s.nextId++, documentId: args.id, pageNumber: args.pageNumber, createdAt: now };
-        s.bookmarks.push(b);
-        save(s);
-      }
-      return b;
-    }
-    case "remove_bookmark":
-      s.bookmarks = s.bookmarks.filter((b) => b.id !== args.bookmarkId);
-      save(s);
-      return null;
-    case "get_page_translation":
-      return s.translations[`${args.id}:${args.pageNumber}`] ?? null;
-    case "list_translated_pages":
-      return Object.keys(s.translations)
-        .filter((k) => k.startsWith(`${args.id}:`))
-        .map((k) => Number(k.split(":")[1]))
-        .sort((a, b) => a - b);
-    case "save_page_translation": {
-      const t = { pageNumber: args.pageNumber, model: args.model, data: args.data, createdAt: now };
-      s.translations[`${args.id}:${args.pageNumber}`] = t;
-      save(s);
-      return t;
-    }
-    case "get_summary":
-      return s.summaries[`${args.id}:${args.firstPage}:${args.lastPage}`] ?? null;
-    case "list_summaries":
-      return Object.entries(s.summaries)
-        .filter(([k]) => k.startsWith(`${args.id}:`))
-        .map(([, v]) => v);
-    case "save_summary": {
-      const v = { ...args.summary, createdAt: now };
-      s.summaries[`${args.id}:${v.firstPage}:${v.lastPage}`] = v;
-      save(s);
-      return v;
-    }
-    case "export_backup":
-      return null;
-    case "import_backup":
-      return "/data/library.before-restore.bak.db";
-  }
-  throw new Error(`the test harness does not handle the command ${cmd}`);
+    return b;
+  },
+  remove_bookmark(s, { bookmarkId }) {
+    if (!s.bookmarks.some((b) => b.id === bookmarkId)) throw `このブックマークは見つかりません (id ${bookmarkId})`;
+    s.bookmarks = s.bookmarks.filter((b) => b.id !== bookmarkId);
+    return null;
+  },
+
+  get_page_translation: (s, { id, pageNumber }) =>
+    s.translations.find((t) => t.documentId === id && t.pageNumber === pageNumber) ?? null,
+  list_translated_pages: (s, { id }) =>
+    s.translations.filter((t) => t.documentId === id).map((t) => t.pageNumber).sort((a, b) => a - b),
+  save_page_translation(s, { id, pageNumber, model, data }) {
+    doc(s, id);
+    const saved = { documentId: id, pageNumber, model, data, createdAt: now() };
+    s.translations = [...s.translations.filter((t) => !(t.documentId === id && t.pageNumber === pageNumber)), saved];
+    return saved;
+  },
+
+  get_summary: (s, { id, firstPage, lastPage }) =>
+    s.summaries.find((x) => x.documentId === id && x.firstPage === firstPage && x.lastPage === lastPage) ?? null,
+  list_summaries: (s, { id }) =>
+    s.summaries.filter((x) => x.documentId === id).sort((a, b) => a.firstPage - b.firstPage || a.lastPage - b.lastPage),
+  save_summary(s, { id, summary }) {
+    doc(s, id);
+    const saved = { ...summary, documentId: id, createdAt: now() };
+    s.summaries = [
+      ...s.summaries.filter((x) => !(x.documentId === id && x.firstPage === summary.firstPage && x.lastPage === summary.lastPage)),
+      saved,
+    ];
+    return saved;
+  },
+
+  // No real files here: the tests only check that these are called, and with what.
+  export_backup: () => null,
+  import_backup: () => "/data/library.before-restore.bak.db",
+};
+
+/** Takes the place of Tauri's `invoke`. A refused command rejects with its text, like Tauri. */
+export async function invoke<K extends keyof Commands>(command: K, args: Commands[K]["args"]): Promise<Commands[K]["result"]> {
+  testWindow.calls.push(command);
+  const store = load();
+  const result = handlers[command](store, args);
+  save(store);
+  return result;
 }

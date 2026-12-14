@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { call } from "./commands";
 
 // Mirrors `DocumentEntry` in src-tauri/src/commands.rs.
 export type DocumentEntry = {
@@ -15,32 +15,42 @@ export type DocumentEntry = {
 };
 
 export function listDocuments(): Promise<DocumentEntry[]> {
-  return invoke<DocumentEntry[]>("list_documents");
+  return call("list_documents", {});
 }
 
 export function addDocument(path: string): Promise<DocumentEntry> {
-  return invoke<DocumentEntry>("add_document", { path });
+  return call("add_document", { path });
 }
 
 export function updateDocumentMetadata(
   id: number,
   metadata: { author: string | null; pageCount: number },
 ): Promise<DocumentEntry> {
-  return invoke<DocumentEntry>("update_document_metadata", { id, ...metadata });
+  return call("update_document_metadata", { id, ...metadata });
 }
 
 /** Points the entry at a file that was moved or renamed. Title and reading position are kept. */
 export function relinkDocument(id: number, path: string): Promise<DocumentEntry> {
-  return invoke<DocumentEntry>("relink_document", { id, path });
+  return call("relink_document", { id, path });
 }
 
 /** Removes the entry and what was saved about it. The PDF file itself is not touched. */
-export function removeDocument(id: number): Promise<void> {
-  return invoke<void>("remove_document", { id });
+export async function removeDocument(id: number): Promise<void> {
+  await call("remove_document", { id });
 }
 
 export async function readDocumentFile(id: number): Promise<Uint8Array> {
   // The command sends raw bytes, which Tauri delivers as an ArrayBuffer.
-  const buffer = await invoke<ArrayBuffer>("read_document_file", { id });
+  const buffer = await call("read_document_file", { id });
   return new Uint8Array(buffer);
+}
+
+/** The same order as `documents::list` in src-tauri: recently read first, then newest added. */
+export function sortLikeLibrary(documents: DocumentEntry[]): DocumentEntry[] {
+  return [...documents].sort((a, b) => {
+    if ((a.lastReadAt === null) !== (b.lastReadAt === null)) return a.lastReadAt === null ? 1 : -1;
+    if (a.lastReadAt !== b.lastReadAt) return (b.lastReadAt ?? "").localeCompare(a.lastReadAt ?? "");
+    if (a.createdAt !== b.createdAt) return b.createdAt.localeCompare(a.createdAt);
+    return b.id - a.id;
+  });
 }

@@ -59,6 +59,8 @@ export const PdfPageCanvas = memo(function PdfPageCanvas({
   const textLayerRef = useRef<HTMLDivElement>(null);
   // Counts finished text layer renders, so highlights are placed again on the new text.
   const [textVersion, setTextVersion] = useState(0);
+  const scaleRef = useRef(scale);
+  scaleRef.current = scale;
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -112,7 +114,7 @@ export const PdfPageCanvas = memo(function PdfPageCanvas({
         textLayer = new TextLayer({
           textContentSource: page.streamTextContent(),
           container,
-          viewport: page.getViewport({ scale }),
+          viewport: page.getViewport({ scale: scaleRef.current }),
         });
         await textLayer.render();
         // Text PDF.js leaves at the end; dragging over it keeps a selection that runs past the
@@ -130,7 +132,9 @@ export const PdfPageCanvas = memo(function PdfPageCanvas({
       cancelled = true;
       textLayer?.cancel();
     };
-  }, [pdf, pageNumber, scale]);
+    // Not rebuilt when the scale changes: the layer sizes itself from --total-scale-factor (set
+    // where it is drawn), so zooming keeps the same text, and with it the reader's selection.
+  }, [pdf, pageNumber]);
 
   const query = search.query.trim();
   const activeIndex = search.active?.pageNumber === pageNumber ? search.active.indexOnPage : null;

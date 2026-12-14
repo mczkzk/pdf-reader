@@ -44,6 +44,15 @@ The `sqlite3` CLI does not enable foreign keys by default, so `ON DELETE CASCADE
   (`page_count = 0` means "not parsed yet").
 - Frontend layout: `src/features/<feature>/` for feature components and hooks,
   `src/components/ui/` for shadcn/ui components.
+- **One way to move in the book**: `reveal` in `PdfViewer.tsx` (also behind `goToPage` and
+  `goToPosition`). Pages never scroll by themselves; they ask the viewer (`onReveal`). Scroll
+  positions are computed from the layout (`src/features/viewer/layout.ts`), not measured, and the
+  "current page" is the one crossing `READING_LINE`.
+- In continuous scroll only the pages near the screen exist (`pageWindowAt`). Components that are
+  costly to draw are wrapped in `memo`, so props passed to them must keep their identity
+  (`useMemo`/`useCallback`) unless they really changed.
+- Errors shown to the reader go through `readerMessage` (`src/lib/errors.ts`); Rust error texts
+  (`error.rs`) are Japanese because they are shown as they are.
 - No network access at runtime: no remote fonts, CDNs, telemetry. The one exception is the AI panel,
   which talks only to a local Ollama at `http://127.0.0.1:11434` (`src/lib/ai/ollama.ts`), so book
   text never leaves the machine.
@@ -54,7 +63,10 @@ The `sqlite3` CLI does not enable foreign keys by default, so `ON DELETE CASCADE
   `tests/e2e/harness`: the real frontend, with the Rust commands (`tauriMock.ts`), the system
   dialogs and Ollama (`tests/e2e/fakeOllama.mjs`, on its own port) replaced by stand-ins.
   First time: `npx playwright install webkit`.
-- A new Rust command needs a matching case in `tests/e2e/harness/tauriMock.ts`.
+- A new Rust command is added to the table in `src/lib/api/commands.ts`; the wrappers and the test
+  stand-in (`tests/e2e/harness/tauriMock.ts`) are typed by it, so a missing case is a type error
+  (`npm run test:e2e` type-checks the tests first). The stand-in must follow the Rust rules: what is
+  refused, what is deleted together, the order of lists.
 - Add a test for every UI bug that gets fixed. The harness cannot cover the native side (menus,
   real dialogs, real files), which still needs a manual check in `npm run tauri dev`.
 - One run of "turning pages…" failed once with the page reloaded mid-test; not reproduced in 12

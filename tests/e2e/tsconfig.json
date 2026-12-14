@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "paths": { "@/*": ["../../src/*"] },
+    "types": ["node"]
+  },
+  "include": [".", "../../src/vite-env.d.ts", "../../playwright.config.ts"],
+  "references": []
+}

@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 /** Starts from an empty library state and opens a book, at its first page. */
 export async function openBook(page: Page, title: "Book with contents" | "Plain book", setup?: Record<string, string>) {
@@ -27,12 +27,27 @@ export async function drag(page: Page, from: { x: number; y: number }, to: { x: 
 
 /** Selects a piece of text on the page with the mouse. */
 export async function selectText(page: Page, text: string | RegExp) {
-  const box = await page.locator(".textLayer span", { hasText: text }).first().boundingBox();
-  if (!box) throw new Error(`no text ${text} on screen`);
+  const box = await settledBox(page, page.locator(".textLayer span", { hasText: text }).first());
   await drag(page, { x: box.x + 1, y: box.y + box.height / 2 }, { x: box.x + box.width - 1, y: box.y + box.height / 2 });
 }
 
 /** The texts the page currently marks with a highlight of this name. */
 export function highlighted(page: Page, name: string) {
   return page.evaluate((n) => [...(CSS.highlights.get(n) ?? [])].map((r) => (r as Range).toString()), name);
+}
+
+/**
+ * Where an element is once it has stopped moving. Pages are fitted to the window again a moment
+ * after a column opens or closes, so a position read right away may be stale by the time the
+ * mouse gets there.
+ */
+export async function settledBox(page: Page, locator: Locator) {
+  let previous = await locator.boundingBox();
+  for (let i = 0; i < 20; i++) {
+    await page.waitForTimeout(150);
+    const box = await locator.boundingBox();
+    if (box && previous && box.x === previous.x && box.y === previous.y && box.width === previous.width) return box;
+    previous = box;
+  }
+  throw new Error("the element kept moving, or is not on screen");
 }
