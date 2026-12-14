@@ -1,11 +1,8 @@
 import type { ChatMessage } from "@/lib/ai/ollama";
 
-// Translation has its own pane, and whole chapters are summarized by `summarizeChapter`, so the
-// conversation only handles a selected passage, or a question about the page.
-export type AiAction =
-  | { kind: "explain"; source: Source }
-  | { kind: "summarize"; source: Source }
-  | { kind: "ask"; source: Source; question: string };
+// Translation has its own column, and chapters are summarized by `summarizeChapter`, so the
+// conversation only explains a selected passage or answers a question.
+export type AiAction = { kind: "explain"; source: Source } | { kind: "ask"; source: Source; question: string };
 
 /** The text the request is about: what the reader selected, or the page on screen. */
 export type Source = { kind: "selection" | "page"; text: string; pageNumber: number };
@@ -33,9 +30,6 @@ export function buildMessages(action: AiAction, history: ChatMessage[]): ChatMes
     case "explain":
       request = `${quoted(action.source)}\n\nExplain what this means, including the background a reader needs.`;
       break;
-    case "summarize":
-      request = `${quoted(action.source)}\n\nSummarize the main points in a few short bullet points.`;
-      break;
     case "ask":
       request = `${quoted(action.source)}\n\nQuestion: ${action.question}`;
       break;
@@ -48,8 +42,6 @@ export function describeAction(action: AiAction): string {
   switch (action.kind) {
     case "explain":
       return "わかりやすく説明";
-    case "summarize":
-      return "選んだ範囲を要約";
     case "ask":
       return action.question;
   }

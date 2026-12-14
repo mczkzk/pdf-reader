@@ -24,8 +24,9 @@ type Props = {
 // The buttons cover the two common needs while reading:
 // - わかりやすく説明: one passage is hard to follow. Needs a selection: explaining a whole page
 //   gives a vague answer.
-// - 要約: get the gist of a chapter before reading it, or recall it after. Pages are an accident of
-//   printing, so the unit is the chapter (or a selected passage), never the page.
+// - この章を要約: get the gist of a chapter before reading it, or recall it after. Always about the
+//   chapter being read, whatever is selected: pages are an accident of printing, and a selection
+//   short enough to make is short enough to read (the question box still takes "要約して").
 export function AiPanel({ assistant, documentId, selection, onClearSelection, currentPage, chapter, readPage }: Props) {
   const { connection, model, turns, writing } = assistant;
   const [question, setQuestion] = useState("");
@@ -44,11 +45,7 @@ export function AiPanel({ assistant, documentId, selection, onClearSelection, cu
   }
 
   function summarize() {
-    if (selection) {
-      void assistant.run({ kind: "summarize", source: { kind: "selection", ...selection } });
-    } else if (chapter) {
-      void assistant.summarizeChapter({ documentId, chapter, readPage, fresh: false });
-    }
+    if (chapter) void assistant.summarizeChapter({ documentId, chapter, readPage, fresh: false });
   }
 
   async function ask() {
@@ -70,11 +67,9 @@ export function AiPanel({ assistant, documentId, selection, onClearSelection, cu
 
   const ready = connection.status === "ready" && model !== null;
   const busy = writing || preparing;
-  const summarizeTitle = selection
-    ? "選んだ範囲の要点をまとめる"
-    : chapter
-      ? `「${chapter.title}」(p.${chapter.firstPage}–${chapter.lastPage}) の要点をまとめる`
-      : "目次がないので章が分かりません。要約したい範囲を選んでください";
+  const summarizeTitle = chapter
+    ? `「${chapter.title}」(p.${chapter.firstPage}–${chapter.lastPage}) の要点をまとめる`
+    : "この PDF には目次がないので、章が分かりません";
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -123,8 +118,8 @@ export function AiPanel({ assistant, documentId, selection, onClearSelection, cu
                   分からない文や用語をページ上で選んでから押すと、背景も含めてかみくだいて説明します。
                 </p>
                 <p>
-                  <span className="text-foreground font-medium">要約</span>:
-                  今読んでいる章の要点をまとめます (読む前の下見や、読んだ後のおさらいに)。文を選んでいるときは、その範囲をまとめます。章の要約は保存され、次からはすぐ出ます。
+                  <span className="text-foreground font-medium">この章を要約</span>:
+                  今読んでいる章の要点をまとめます (読む前の下見や、読んだ後のおさらいに)。本を開いている間に裏で作って保存しているので、できていればすぐ出ます。
                 </p>
                 <p>下の欄では、選んだ文 (なければ今のページ) について自由に質問できます。すべてこの Mac の中で {model} が動きます。</p>
               </div>
@@ -160,7 +155,7 @@ export function AiPanel({ assistant, documentId, selection, onClearSelection, cu
                 </span>
               ) : (
                 <span className="text-muted-foreground min-w-0 truncate">
-                  選択なし (要約は「{chapter?.title ?? "章が不明"}」、質問は {currentPage} ページ)
+                  選択なし (質問は {currentPage} ページについて)
                 </span>
               )}
             </div>
@@ -180,12 +175,12 @@ export function AiPanel({ assistant, documentId, selection, onClearSelection, cu
                 variant="outline"
                 size="xs"
                 className="flex-1"
-                disabled={busy || (!selection && !chapter)}
+                disabled={busy || !chapter}
                 title={summarizeTitle}
                 onClick={summarize}
               >
                 <ListCollapse />
-                {selection ? "選んだ範囲を要約" : "この章を要約"}
+                この章を要約
               </Button>
             </div>
             <div className="flex items-end gap-1">

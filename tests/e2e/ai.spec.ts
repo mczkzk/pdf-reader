@@ -14,6 +14,8 @@ test("explaining needs a selection, and answers stream in", async ({ page }) => 
   await expect(explain).toBeDisabled();
   await selectText(page, /^Page 1$/);
   await expect(explain).toBeEnabled();
+  // The summary button is about the chapter, with or without a selection.
+  await expect(page.getByRole("button", { name: "この章を要約" })).toBeEnabled();
   await explain.click();
   await expect(page.getByText("テストの返事です。")).toBeVisible();
 });
