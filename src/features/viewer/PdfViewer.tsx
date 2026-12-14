@@ -43,7 +43,7 @@ import {
 import { PdfPageCanvas } from "./PdfPageCanvas";
 import { useAutoSavePosition } from "./useAutoSavePosition";
 import { usePageSizes, type PageSize } from "./usePageSizes";
-import { ViewerToolbar, type ViewerColumns, type ViewMode } from "./ViewerToolbar";
+import { ViewerToolbar, type ViewMode } from "./ViewerToolbar";
 import { renderScale, scaleToPercent, stepZoom, zoomFromSaved, zoomToSaved, type Zoom } from "./zoom";
 
 /** A place on a page to bring into view. */
@@ -82,8 +82,6 @@ type Props = {
   onProgressSaved: (progress: ReadingProgress) => void;
   /** Called with the part of a page framed with the capture tool. */
   onCapture: (capture: Capture) => void;
-  /** The columns around the page, for the toolbar buttons that open and close them. */
-  columns: ViewerColumns;
   /** The sentence pointed at in the translation, to mark on its page. */
   hovered: HoveredSentence | null;
   /** Given while the translation is open: reports the text position under the pointer. */
@@ -191,7 +189,6 @@ function ReadyViewer({
   onToggleBookmark,
   onProgressSaved,
   onCapture,
-  columns,
   hovered,
   onTextHover,
   onCurrentPageChange,
@@ -484,7 +481,6 @@ function ReadyViewer({
         onZoomChange={setZoom}
         bookmarked={bookmarkedPages.has(currentPage)}
         onToggleBookmark={() => onToggleBookmark(currentPage)}
-        columns={columns}
         tools={
           <AnnotationTools
             tool={tool}

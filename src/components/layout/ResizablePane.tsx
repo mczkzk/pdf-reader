@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { clamp, cn } from "@/lib/utils";
 
@@ -12,16 +12,38 @@ type Props = {
   minWidth: number;
   maxWidth: number;
   defaultWidth: number;
+  open: boolean;
+  /** What the closed pane shows on its strip: the buttons that open it. */
+  strip: React.ReactNode;
   children: React.ReactNode;
 };
 
-/** A side pane whose width the reader sets by dragging its inner edge. Double-click resets it. */
-export function ResizablePane({ side, storageKey, label, minWidth, maxWidth, defaultWidth, children }: Props) {
+// A closed pane stays in sight as a strip this wide, so what can be opened is always where it
+// will open.
+const STRIP_WIDTH_PX = 36;
+const SLIDE_MS = 200;
+
+/**
+ * A side pane that slides open and shut, and whose width the reader sets by dragging its inner
+ * edge (double-click resets it). Closed, it is a narrow strip to click.
+ */
+export function ResizablePane({ side, storageKey, label, minWidth, maxWidth, defaultWidth, open, strip, children }: Props) {
   const fit = (w: number) => clamp(w, minWidth, maxWidth);
   const [width, setWidth] = useState(() => {
     const saved = Number(localStorage.getItem(storageKey));
     return Number.isFinite(saved) && saved > 0 ? fit(saved) : defaultWidth;
   });
+  const [dragging, setDragging] = useState(false);
+  // The content stays while the pane slides shut, and is gone once it is.
+  const [contentShown, setContentShown] = useState(open);
+  useEffect(() => {
+    if (open) {
+      setContentShown(true);
+      return;
+    }
+    const timer = setTimeout(() => setContentShown(false), SLIDE_MS);
+    return () => clearTimeout(timer);
+  }, [open]);
 
   function startResize(e: React.PointerEvent<HTMLDivElement>) {
     e.preventDefault();
@@ -30,6 +52,7 @@ export function ResizablePane({ side, storageKey, label, minWidth, maxWidth, def
     const startX = e.clientX;
     const startWidth = width;
     let latest = startWidth;
+    setDragging(true);
     const onMove = (move: PointerEvent) => {
       // A right-side pane grows when its left edge is dragged to the left.
       const moved = side === "left" ? move.clientX - startX : startX - move.clientX;
@@ -39,6 +62,7 @@ export function ResizablePane({ side, storageKey, label, minWidth, maxWidth, def
     const onUp = () => {
       handle.removeEventListener("pointermove", onMove);
       localStorage.setItem(storageKey, String(latest));
+      setDragging(false);
     };
     handle.addEventListener("pointermove", onMove);
     handle.addEventListener("pointerup", onUp, { once: true });
@@ -47,29 +71,36 @@ export function ResizablePane({ side, storageKey, label, minWidth, maxWidth, def
   return (
     <aside
       className={cn(
-        "bg-sidebar text-sidebar-foreground relative flex h-full shrink-0 flex-col",
+        "bg-sidebar text-sidebar-foreground relative h-full shrink-0 overflow-hidden",
         side === "left" ? "border-r" : "border-l",
+        // Following the pointer while dragging must not lag behind it.
+        !dragging && "transition-[width] ease-out motion-reduce:transition-none",
       )}
-      style={{ width }}
+      style={{ width: open ? width : STRIP_WIDTH_PX, transitionDuration: `${SLIDE_MS}ms` }}
     >
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label={label}
-        aria-valuenow={width}
-        aria-valuemin={minWidth}
-        aria-valuemax={maxWidth}
-        className={cn(
-          "hover:bg-primary/20 absolute inset-y-0 z-20 w-2 cursor-col-resize",
-          side === "left" ? "-right-1" : "-left-1",
-        )}
-        onPointerDown={startResize}
-        onDoubleClick={() => {
-          setWidth(defaultWidth);
-          localStorage.setItem(storageKey, String(defaultWidth));
-        }}
-      />
-      {children}
+      {contentShown ? (
+        // Kept at its full width and pinned to the outer edge, so it slides out of view
+        // instead of being squeezed.
+        <div className={cn("absolute inset-y-0 flex flex-col", side === "left" ? "right-0" : "left-0")} style={{ width }}>
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={label}
+            aria-valuenow={width}
+            aria-valuemin={minWidth}
+            aria-valuemax={maxWidth}
+            className={cn("hover:bg-primary/20 absolute inset-y-0 z-20 w-1.5 cursor-col-resize", side === "left" ? "right-0" : "left-0")}
+            onPointerDown={startResize}
+            onDoubleClick={() => {
+              setWidth(defaultWidth);
+              localStorage.setItem(storageKey, String(defaultWidth));
+            }}
+          />
+          {children}
+        </div>
+      ) : (
+        strip
+      )}
     </aside>
   );
 }

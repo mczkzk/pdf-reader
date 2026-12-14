@@ -4,10 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   File,
-  Languages,
-  MessageCircle,
   Minus,
-  PanelLeft,
   Plus,
   Rows3,
 } from "lucide-react";
@@ -34,16 +31,9 @@ type Props = {
   tools: React.ReactNode;
   bookmarked: boolean;
   onToggleBookmark: () => void;
-  columns: ViewerColumns;
 };
 
-/** A column beside the page: whether it is open, and how to open or close it. */
-type Column = { open: boolean; toggle: () => void };
-export type ViewerColumns = { left: Column; translation: Column; ai: Column };
-
-// Laid out the way the window is: the button for the left pane at the left end, the buttons for
-// the columns right of the page (translation, then AI) at the right end, in the same order as
-// the columns, and what acts on the page in between.
+// Only what acts on the page. The columns beside it open and close from their own edges.
 export function ViewerToolbar({
   title,
   currentPage,
@@ -57,24 +47,11 @@ export function ViewerToolbar({
   tools,
   bookmarked,
   onToggleBookmark,
-  columns,
 }: Props) {
-  const { left, translation, ai } = columns;
   return (
     // The title gives way first when the window is narrow. If even that is not enough, whole
     // groups move to a second row, never single buttons.
     <div className="@container flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-2 py-1.5">
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={left.open ? "左のパネルを閉じる" : "左のパネルを開く"}
-        aria-pressed={left.open}
-        title={`ライブラリ・目次・検索・メモ (⌘\\)`}
-        className={cn(left.open && "bg-muted text-foreground")}
-        onClick={left.toggle}
-      >
-        <PanelLeft />
-      </Button>
       <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
         <span className="hidden @min-[60rem]:inline">{title}</span>
       </span>
@@ -149,42 +126,7 @@ export function ViewerToolbar({
         </ModeButton>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1" role="group" aria-label="右の列">
-        <PanelButton active={translation.open} title="このページの対訳と英語の解説 (⌘T)" onClick={translation.toggle}>
-          <Languages />
-          翻訳
-        </PanelButton>
-        <PanelButton active={ai.open} title="AI に説明・要約・質問を頼む (⌘J)" onClick={ai.toggle}>
-          <MessageCircle />
-          AI
-        </PanelButton>
-      </div>
     </div>
-  );
-}
-
-function PanelButton({
-  active,
-  title,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  title: string;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <Button
-      variant={active ? "secondary" : "ghost"}
-      size="sm"
-      aria-pressed={active}
-      title={title}
-      className={cn(active && "ring-border ring-1")}
-      onClick={onClick}
-    >
-      {children}
-    </Button>
   );
 }
 

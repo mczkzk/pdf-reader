@@ -42,7 +42,7 @@ export function AnnotationTools({
 }: Props) {
   return (
     <div className="flex items-center gap-1">
-      <div className="flex rounded-lg border p-0.5" role="group" aria-label="道具">
+      <div className="relative flex rounded-lg border p-0.5" role="group" aria-label="道具">
         {TOOLS.map(({ tool: t, label, shortcut, icon }) => (
           <Button
             key={t}
@@ -57,26 +57,19 @@ export function AnnotationTools({
             {icon}
           </Button>
         ))}
-      </div>
-
-      {/* Always takes its place, only hidden for tools without colors, so the buttons around it
-          never shift when switching tools. */}
-      <div
-        className={cn("flex items-center gap-1 px-0.5", !isMarkingTool(tool) && "invisible")}
-        role="group"
-        aria-label="色"
-        aria-hidden={!isMarkingTool(tool)}
-      >
-        {(isMarkingTool(tool) ? TOOL_COLORS[tool] : TOOL_COLORS.pen).map((c) => (
-          <ColorSwatch
-            key={c}
-            color={c}
-            selected={color === c}
-            size="size-3.5"
-            hidden={!isMarkingTool(tool)}
-            onSelect={() => onColorChange(c)}
-          />
-        ))}
+        {/* The colors hang below the tools, over the top of the page, so nothing in the toolbar
+            moves or leaves a gap when switching between tools with and without colors. */}
+        {isMarkingTool(tool) && (
+          <div
+            className="bg-background absolute top-full left-0 z-30 mt-2 flex items-center gap-1.5 rounded-lg border p-1.5 shadow-sm"
+            role="group"
+            aria-label="色"
+          >
+            {TOOL_COLORS[tool].map((c) => (
+              <ColorSwatch key={c} color={c} selected={color === c} size="size-3.5" onSelect={() => onColorChange(c)} />
+            ))}
+          </div>
+        )}
       </div>
 
       <Button variant="ghost" size="icon-xs" aria-label="取り消す" title="取り消す (⌘Z)" disabled={!canUndo} onClick={onUndo}>

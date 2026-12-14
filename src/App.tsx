@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Languages, MessageCircle } from "lucide-react";
 
@@ -104,14 +104,6 @@ function App() {
     (sentence: HoveredSentence) => setHovered({ ...sentence, jumpKey: ++jumpKey.current }),
     [],
   );
-  const columns = useMemo(
-    () => ({
-      left: { open: leftOpen, toggle: toggleLeft },
-      translation: { open: translationOpen, toggle: toggleTranslation },
-      ai: { open: aiOpen, toggle: toggleAi },
-    }),
-    [leftOpen, toggleLeft, translationOpen, toggleTranslation, aiOpen, toggleAi],
-  );
   const goToPage = useCallback((pageNumber: number) => viewerRef.current?.goToPage(pageNumber), []);
   const goToPosition = useCallback((pageNumber: number, y: number) => viewerRef.current?.goToPosition(pageNumber, y), []);
   const { toggle: toggleBookmark, remove: removeBookmark } = bookmarks;
@@ -202,9 +194,10 @@ function App() {
 
   return (
     <div className="flex h-screen overflow-hidden">
-      {/* With no book open the library is the only thing to show, so the sidebar stays. */}
-      {(leftOpen || selected === null) && (
-        <Sidebar
+      {/* With no book open the library is the only thing to show, so the sidebar stays open. */}
+      <Sidebar
+          open={leftOpen || selected === null}
+          onToggle={selected === null ? undefined : toggleLeft}
           tab={sidebarTab}
           onTabChange={setSidebarTab}
           documentTabsEnabled={selected !== null}
@@ -295,7 +288,6 @@ function App() {
             ),
           }}
         />
-      )}
       <main className="min-w-0 flex-1">
         {selected && !selected.fileExists ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
@@ -329,7 +321,6 @@ function App() {
             onToggleBookmark={onToggleBookmark}
             onProgressSaved={onProgressSaved}
             onCapture={onCapture}
-            columns={columns}
             hovered={translationOpen ? hovered : null}
             onTextHover={translationOpen ? onTextHover : undefined}
           />
@@ -339,13 +330,15 @@ function App() {
           </div>
         )}
       </main>
-      {translationOpen && selected && pdf && (
+      {selected && pdf && (
         <PanelColumn
           title="翻訳"
           icon={<Languages />}
+          hint="このページの対訳と英語の解説 (⌘T)"
           storageKey="translation-width"
           defaultWidth={460}
-          onClose={toggleTranslation}
+          open={translationOpen}
+          onToggle={toggleTranslation}
           actions={<WorkerStatus progress={translation.progress} onPausedChange={translation.setPaused} />}
         >
           <TranslationPane
@@ -359,8 +352,16 @@ function App() {
           />
         </PanelColumn>
       )}
-      {aiOpen && selected && pdf && (
-        <PanelColumn title="AI" icon={<MessageCircle />} storageKey="ai-width" defaultWidth={360} onClose={toggleAi}>
+      {selected && pdf && (
+        <PanelColumn
+          title="AI"
+          icon={<MessageCircle />}
+          hint="AI に解説や質問を頼む (⌘J)"
+          storageKey="ai-width"
+          defaultWidth={360}
+          open={aiOpen}
+          onToggle={toggleAi}
+        >
           <AiPanel
             assistant={assistant}
             documentId={selected.id}

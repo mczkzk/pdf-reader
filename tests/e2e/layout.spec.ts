@@ -6,14 +6,18 @@ const left = (page: Page) => page.getByRole("tablist", { name: "左のパネル"
 const translation = (page: Page) => page.getByRole("separator", { name: "翻訳の幅を変える" });
 const ai = (page: Page) => page.getByRole("separator", { name: "AIの幅を変える" });
 
-test("the four columns open side by side, each from its own button", async ({ page }) => {
+test("the four columns open side by side, each from its own strip at the edge it opens on", async ({ page }) => {
   await openBook(page, "Book with contents");
   await expect(left(page)).toBeVisible();
   await expect(translation(page)).toHaveCount(0);
   await expect(ai(page)).toHaveCount(0);
 
-  await page.getByRole("button", { name: "翻訳", exact: true }).click();
-  await page.getByRole("button", { name: "AI", exact: true }).click();
+  // Closed columns wait as strips at the right edge, translation before AI.
+  const stripX = async (name: string) => (await page.getByRole("button", { name }).boundingBox())!.x;
+  expect(await stripX("翻訳を開く")).toBeLessThan(await stripX("AIを開く"));
+  expect(await stripX("翻訳を開く")).toBeGreaterThan((await page.locator("main").boundingBox())!.x);
+  await page.getByRole("button", { name: "翻訳を開く" }).click();
+  await page.getByRole("button", { name: "AIを開く" }).click();
   await expect(left(page)).toBeVisible();
   await expect(translation(page)).toBeVisible();
   await expect(ai(page)).toBeVisible();
@@ -25,13 +29,17 @@ test("the four columns open side by side, each from its own button", async ({ pa
   expect(pageX).toBeLessThan(await x(translation(page)));
   expect(await x(translation(page))).toBeLessThan(await x(ai(page)));
 
-  // Each button only closes its own column.
-  await page.getByRole("button", { name: "AI", exact: true }).click();
+  // Each column folds by itself, back to its strip.
+  await page.getByRole("button", { name: "AIを閉じる" }).click();
   await expect(ai(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "AIを開く" })).toBeVisible();
   await expect(translation(page)).toBeVisible();
-  await page.getByRole("button", { name: "左のパネルを閉じる" }).first().click();
+  await page.getByRole("button", { name: "左のパネルを閉じる" }).click();
   await expect(left(page)).toHaveCount(0);
   await expect(translation(page)).toBeVisible();
+  // Folded, the left pane is a column of its tabs' icons: one press opens it on that tab.
+  await page.getByRole("button", { name: "目次を開く" }).click();
+  await expect(left(page).getByRole("tab", { name: "目次" })).toHaveAttribute("aria-selected", "true");
 });
 
 test("keyboard shortcuts open and close each column, and the choice is remembered", async ({ page }) => {

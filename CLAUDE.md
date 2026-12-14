@@ -86,7 +86,9 @@ The `sqlite3` CLI does not enable foreign keys by default, so `ON DELETE CASCADE
 
 - Up to four columns side by side: left pane | page | translation | AI. Each opens and closes on
   its own and remembers its state and width.
-- A toolbar button sits on the side of the column it opens, and no control is duplicated.
+- A closed column stays in sight as a narrow strip at the edge it opens from (the left pane as
+  its tabs' icons) and slides open on a click. The toolbar only holds what acts on the page, and
+  no control is duplicated.
 - The left pane is for getting around the book; the columns right of the page help read it.
 - All text shown to the reader is Japanese. Instructions sent to the AI stay in English.
 
