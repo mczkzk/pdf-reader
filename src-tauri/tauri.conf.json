@@ -13,10 +13,11 @@
     "windows": [
       {
         "title": "Local PDF Reader",
-        "width": 1280,
-        "height": 820,
+        "width": 1440,
+        "height": 900,
         "minWidth": 800,
-        "minHeight": 500
+        "minHeight": 500,
+        "center": true
       }
     ],
     "security": {

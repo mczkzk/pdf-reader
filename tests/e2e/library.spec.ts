@@ -7,7 +7,10 @@ const setDialog = (page: import("@playwright/test").Page, answers: { nextPick?: 
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
-  await page.evaluate(() => localStorage.clear());
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem("background-ai-paused", "true");
+  });
   await page.goto("/");
 });
 

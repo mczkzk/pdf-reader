@@ -1,0 +1,25 @@
+import type { Rect } from "@/lib/api/annotations";
+
+import type { Capture } from "./services";
+
+/**
+ * Cuts a rectangle (in page points) out of a drawn page, at the sharpness it is drawn with.
+ * Marks added by the reader (highlights, pen) are in other layers and are not included.
+ */
+export function capturePage(canvas: HTMLCanvasElement, pageNumber: number, rect: Rect, scale: number): Capture | null {
+  // The canvas holds more pixels than its size on screen (sharp on Retina displays).
+  const pixelsPerPoint = (canvas.width / canvas.clientWidth) * scale;
+  const x = Math.max(0, Math.round(rect.x * pixelsPerPoint));
+  const y = Math.max(0, Math.round(rect.y * pixelsPerPoint));
+  const width = Math.min(canvas.width - x, Math.round(rect.width * pixelsPerPoint));
+  const height = Math.min(canvas.height - y, Math.round(rect.height * pixelsPerPoint));
+  if (width < 8 || height < 8) return null;
+
+  const cut = document.createElement("canvas");
+  cut.width = width;
+  cut.height = height;
+  const context = cut.getContext("2d");
+  if (!context) return null;
+  context.drawImage(canvas, x, y, width, height, 0, 0, width, height);
+  return { pageNumber, width, height, rgba: context.getImageData(0, 0, width, height).data, previewUrl: cut.toDataURL("image/png") };
+}

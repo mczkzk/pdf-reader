@@ -3,21 +3,19 @@ import { expect, test } from "@playwright/test";
 import { openBook, selectText } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
-  await openBook(page, "Book with contents", { "background-ai-paused": "true" });
+  await openBook(page, "Book with contents");
   await page.getByRole("button", { name: "1 ページずつ" }).click();
   await page.keyboard.press("Meta+j");
   await page.getByRole("combobox", { name: "AI モデル" }).waitFor();
 });
 
-test("explaining needs a selection, and answers stream in", async ({ page }) => {
-  const explain = page.getByRole("button", { name: "わかりやすく説明" });
-  await expect(explain).toBeDisabled();
-  await selectText(page, /^Page 1$/);
-  await expect(explain).toBeEnabled();
-  // The summary button is about the chapter, with or without a selection.
-  await expect(page.getByRole("button", { name: "この章を要約" })).toBeEnabled();
-  await explain.click();
+test("a question about the page is answered by the AI on this Mac, as it is written", async ({ page }) => {
+  await page.getByRole("textbox", { name: "質問" }).fill("このページは何について？");
+  await page.getByRole("textbox", { name: "質問" }).press("Enter");
   await expect(page.getByText("テストの返事です。")).toBeVisible();
+  // The chapter summary is offered whether or not text is selected.
+  await selectText(page, /^Page 1$/);
+  await expect(page.getByRole("button", { name: "この章を要約" })).toBeEnabled();
 });
 
 test("a chapter summary is saved and comes back at once", async ({ page }) => {

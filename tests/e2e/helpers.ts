@@ -1,12 +1,22 @@
 import type { Locator, Page } from "@playwright/test";
 
-/** Starts from an empty library state and opens a book, at its first page. */
-export async function openBook(page: Page, title: "Book with contents" | "Plain book", setup?: Record<string, string>) {
+/**
+ * Starts from an empty library state and opens a book, at its first page.
+ * The background preparation (translating and summarizing ahead) is paused unless asked for:
+ * the fake AI answers at once, so left running it redraws the screen dozens of times a second,
+ * and text typed in bulk into a box that has just appeared can get lost between those redraws.
+ * (With a real AI each job takes seconds, and typing one key at a time is never affected.)
+ */
+export async function openBook(
+  page: Page,
+  title: "Book with contents" | "Plain book",
+  { background = false }: { background?: boolean } = {},
+) {
   await page.goto("/");
-  await page.evaluate((items) => {
+  await page.evaluate((paused) => {
     localStorage.clear();
-    for (const [key, value] of Object.entries(items)) localStorage.setItem(key, value);
-  }, setup ?? {});
+    localStorage.setItem("background-ai-paused", String(paused));
+  }, !background);
   await page.goto("/");
   await page.getByRole("button", { name: title, exact: true }).click();
   await page.locator(".textLayer span").first().waitFor();

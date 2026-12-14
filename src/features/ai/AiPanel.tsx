@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BookOpenText, ListCollapse, Loader2, RefreshCw, Send, Square, Trash2, X } from "lucide-react";
+import { ListCollapse, Loader2, RefreshCw, Send, Square, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { OLLAMA_URL } from "@/lib/ai/ollama";
@@ -13,21 +13,21 @@ type Props = {
   assistant: AiAssistant;
   documentId: number;
   selection: PageSelection | null;
-  onClearSelection: () => void;
   currentPage: number;
+  /** The part that hands a passage to an outside AI, shown first: it needs no local AI. */
+  ask: React.ReactNode;
   /** The chapter the page on screen belongs to, from the table of contents. */
   chapter: Chapter | null;
   /** The text of a page, read when a request needs it. */
   readPage: (pageNumber: number) => Promise<string>;
 };
 
-// The buttons cover the two common needs while reading:
-// - わかりやすく説明: one passage is hard to follow. Needs a selection: explaining a whole page
-//   gives a vague answer.
-// - この章を要約: get the gist of a chapter before reading it, or recall it after. Always about the
-//   chapter being read, whatever is selected: pages are an accident of printing, and a selection
-//   short enough to make is short enough to read (the question box still takes "要約して").
-export function AiPanel({ assistant, documentId, selection, onClearSelection, currentPage, chapter, readPage }: Props) {
+// Studying a passage in depth goes to an outside AI (the `ask` part). The AI on this Mac does
+// what it can do unattended and for free:
+// - この章を要約: the gist of the chapter being read, written ahead in the background and saved.
+//   Always about the chapter, whatever is selected: pages are an accident of printing.
+// - the question box: a quick question about the selection or the page, without leaving the app.
+export function AiPanel({ assistant, documentId, selection, currentPage, chapter, readPage, ask: askOutside }: Props) {
   const { connection, model, turns, writing } = assistant;
   const [question, setQuestion] = useState("");
   const [preparing, setPreparing] = useState(false);
@@ -38,11 +38,6 @@ export function AiPanel({ assistant, documentId, selection, onClearSelection, cu
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
   }, [turns.length, last?.answer, last?.progress?.done]);
-
-  function explain() {
-    if (!selection) return;
-    void assistant.run({ kind: "explain", source: { kind: "selection", ...selection } });
-  }
 
   function summarize() {
     if (chapter) void assistant.summarizeChapter({ documentId, chapter, readPage, fresh: false });
@@ -73,7 +68,9 @@ export function AiPanel({ assistant, documentId, selection, onClearSelection, cu
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {askOutside}
       <header className="flex items-center gap-2 border-b px-3 py-1.5">
+        <h3 className="shrink-0 text-xs font-semibold">この Mac の AI</h3>
         {connection.status === "ready" && connection.models.length > 0 ? (
           <select
             aria-label="AI モデル"
@@ -114,10 +111,6 @@ export function AiPanel({ assistant, documentId, selection, onClearSelection, cu
             {turns.length === 0 ? (
               <div className="text-muted-foreground flex flex-col gap-2 text-xs leading-relaxed">
                 <p>
-                  <span className="text-foreground font-medium">わかりやすく説明</span>:
-                  分からない文や用語をページ上で選んでから押すと、背景も含めてかみくだいて説明します。
-                </p>
-                <p>
                   <span className="text-foreground font-medium">この章を要約</span>:
                   今読んでいる章の要点をまとめます (読む前の下見や、読んだ後のおさらいに)。本を開いている間に裏で作って保存しているので、できていればすぐ出ます。
                 </p>
@@ -137,40 +130,7 @@ export function AiPanel({ assistant, documentId, selection, onClearSelection, cu
           </div>
 
           <div className="flex flex-col gap-2 border-t p-2">
-            <div className="flex items-center gap-1.5 text-xs">
-              <span className="text-muted-foreground shrink-0">対象:</span>
-              {selection ? (
-                <span className="bg-background flex min-w-0 flex-1 items-center gap-1 rounded-md border px-1.5 py-0.5">
-                  <span className="min-w-0 flex-1 truncate" title={selection.text}>
-                    “{selection.text}”
-                  </span>
-                  <button
-                    type="button"
-                    aria-label="選択を外す"
-                    className="text-muted-foreground hover:text-foreground shrink-0"
-                    onClick={onClearSelection}
-                  >
-                    <X className="size-3" />
-                  </button>
-                </span>
-              ) : (
-                <span className="text-muted-foreground min-w-0 truncate">
-                  選択なし (質問は {currentPage} ページについて)
-                </span>
-              )}
-            </div>
             <div className="flex gap-1">
-              <Button
-                variant="outline"
-                size="xs"
-                className="flex-1"
-                disabled={busy || !selection}
-                title={selection ? "選んだ文をかみくだいて説明する" : "説明してほしい文や用語をページ上で選んでください"}
-                onClick={explain}
-              >
-                <BookOpenText />
-                わかりやすく説明
-              </Button>
               <Button
                 variant="outline"
                 size="xs"

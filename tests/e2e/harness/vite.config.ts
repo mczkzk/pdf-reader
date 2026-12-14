@@ -9,7 +9,7 @@ export const HARNESS_PORT = 5199;
 export const FAKE_OLLAMA_PORT = 11435;
 
 // Serves the real app for the end-to-end tests, with the parts that need the Mac app swapped for
-// stand-ins: the Rust commands, the system dialogs and the link opener.
+// stand-ins: the Rust commands, the system dialogs, the link opener and the clipboard.
 export default defineConfig({
   root: here,
   plugins: [react(), tailwindcss()],
@@ -18,6 +18,8 @@ export default defineConfig({
       "@tauri-apps/api/core": path.join(here, "tauriMock.ts"),
       "@tauri-apps/plugin-dialog": path.join(here, "dialogMock.ts"),
       "@tauri-apps/plugin-opener": path.join(here, "openerMock.ts"),
+      "@tauri-apps/plugin-clipboard-manager": path.join(here, "clipboardMock.ts"),
+      "@tauri-apps/api/image": path.join(here, "imageMock.ts"),
       "@": path.resolve(here, "../../../src"),
     },
   },

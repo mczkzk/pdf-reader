@@ -1,4 +1,4 @@
-import { Eraser, Highlighter, MousePointer2, PenLine, Redo2, StickyNote, Undo2 } from "lucide-react";
+import { Eraser, Highlighter, MousePointer2, PenLine, Redo2, ScanSearch, StickyNote, Undo2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -23,6 +23,7 @@ const TOOLS: { tool: Tool; label: string; shortcut: string; icon: React.ReactNod
   { tool: "pen", label: "ペン (手書き)", shortcut: "P", icon: <PenLine /> },
   { tool: "note", label: "付箋 (ページをクリックして貼る)", shortcut: "N", icon: <StickyNote /> },
   { tool: "eraser", label: "消しゴム (印をクリックかなぞって消す)", shortcut: "E", icon: <Eraser /> },
+  { tool: "capture", label: "範囲を囲んで AI に聞く (図や数式も含められる)", shortcut: "C", icon: <ScanSearch /> },
 ];
 
 export const TOOL_SHORTCUTS: Record<string, Tool> = Object.fromEntries(

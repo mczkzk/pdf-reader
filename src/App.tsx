@@ -7,6 +7,8 @@ import { AiPanel } from "@/features/ai/AiPanel";
 import { useAiAssistant } from "@/features/ai/useAiAssistant";
 import { useTextSelection } from "@/features/ai/useTextSelection";
 import { AnnotationListPanel } from "@/features/annotations/AnnotationListPanel";
+import { AskSection } from "@/features/ask/AskSection";
+import type { Capture } from "@/features/ask/services";
 import { useAnnotations } from "@/features/annotations/useAnnotations";
 import { useBookmarks } from "@/features/bookmarks/useBookmarks";
 import { LibraryPanel } from "@/features/library/LibraryPanel";
@@ -118,6 +120,19 @@ function App() {
     (progress: ReadingProgress) => selectedId !== null && markRead(selectedId, progress.lastReadAt),
     [selectedId, markRead],
   );
+  // A part of a page framed to ask an outside AI about. Framing one opens the AI column, where
+  // the questions are.
+  const [capture, setCapture] = useState<Capture | null>(null);
+  const clearCapture = useCallback(() => setCapture(null), []);
+  const onCapture = useCallback(
+    (captured: Capture) => {
+      setCapture(captured);
+      if (!aiOpen) toggleAi();
+    },
+    [aiOpen, toggleAi],
+  );
+  const startCapture = useCallback(() => viewerRef.current?.startCapture(), []);
+  useEffect(() => setCapture(null), [selectedId]);
   const sectionTitle = useCallback((page: number) => (outline ? sectionTitleAt(outline, page) : null), [outline]);
   const assistant = useAiAssistant();
   assistantWritingRef.current = assistant.writing;
@@ -312,6 +327,7 @@ function App() {
             bookmarkedPages={bookmarks.pages}
             onToggleBookmark={onToggleBookmark}
             onProgressSaved={onProgressSaved}
+            onCapture={onCapture}
             columns={columns}
             hovered={translationOpen ? hovered : null}
             onTextHover={translationOpen ? onTextHover : undefined}
@@ -348,8 +364,18 @@ function App() {
             assistant={assistant}
             documentId={selected.id}
             selection={textSelection.selection}
-            onClearSelection={textSelection.clear}
             currentPage={currentPage}
+            ask={
+              <AskSection
+                selection={textSelection.selection}
+                onClearSelection={textSelection.clear}
+                capture={capture}
+                onClearCapture={clearCapture}
+                onStartCapture={startCapture}
+                bookTitle={selected.title}
+                chapterTitleAt={sectionTitle}
+              />
+            }
             chapter={outline ? chapterAt(outline, currentPage, pdf.numPages) : null}
             readPage={(n) => getPageText(pdf, n)}
           />

@@ -6,7 +6,7 @@ const pane = (page: import("@playwright/test").Page) => page.locator("aside", { 
 
 test.beforeEach(async ({ page }) => {
   // Background work paused, so the tests see only what the reader asked for.
-  await openBook(page, "Plain book", { "background-ai-paused": "true" });
+  await openBook(page, "Plain book");
 });
 
 test("each sentence is translated and pointing at either side marks the other", async ({ page }) => {

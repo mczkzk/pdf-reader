@@ -1,4 +1,5 @@
-export type Tool = "select" | "highlight" | "pen" | "note" | "eraser";
+// "capture" marks nothing: it frames part of a page to ask an outside AI about.
+export type Tool = "select" | "highlight" | "pen" | "note" | "eraser" | "capture";
 
 /** The tools that leave something on the page, each with its own colors. */
 export type MarkingTool = "highlight" | "pen" | "note";

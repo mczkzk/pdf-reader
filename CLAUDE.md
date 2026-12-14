@@ -53,9 +53,15 @@ The `sqlite3` CLI does not enable foreign keys by default, so `ON DELETE CASCADE
   (`useMemo`/`useCallback`) unless they really changed.
 - Errors shown to the reader go through `readerMessage` (`src/lib/errors.ts`); Rust error texts
   (`error.rs`) are Japanese because they are shown as they are.
-- No network access at runtime: no remote fonts, CDNs, telemetry. The one exception is the AI panel,
-  which talks only to a local Ollama at `http://127.0.0.1:11434` (`src/lib/ai/ollama.ts`), so book
-  text never leaves the machine.
+- No network access at runtime: no remote fonts, CDNs, telemetry. The app itself only talks to a
+  local Ollama at `http://127.0.0.1:11434` (`src/lib/ai/ollama.ts`). Book content leaves the
+  machine only when the reader presses a button in "外部の AI に聞く" (`src/features/ask/`): the app
+  then opens Claude, ChatGPT or Gemini with the question, and copies a picture for the reader to
+  paste. No API keys, no requests of its own.
+- Two kinds of AI, on purpose: the local one for work that runs unattended and free (translation,
+  chapter summaries), outside services for studying a passage in depth (fast, read pictures, build
+  interactive demos). How each service takes a question differs and is not all official; see the
+  comments in `src/features/ask/services.ts` before changing it.
 
 ## Testing
 
@@ -69,8 +75,12 @@ The `sqlite3` CLI does not enable foreign keys by default, so `ON DELETE CASCADE
   refused, what is deleted together, the order of lists.
 - Add a test for every UI bug that gets fixed. The harness cannot cover the native side (menus,
   real dialogs, real files), which still needs a manual check in `npm run tauri dev`.
-- One run of "turning pages…" failed once with the page reloaded mid-test; not reproduced in 12
-  repeats, cause unknown.
+- Tests pause the background preparation unless they are about it (`openBook(..., { background:
+  true })`). The fake AI answers at once, so the worker redraws the app dozens of times a second,
+  and text put into a just-mounted input in one go (Playwright `fill`, also a paste) was lost in
+  9 of 100 runs: React never got the change. 0 of 100 with real key presses, after 300 ms, or
+  with the worker paused. Not a concern with a real AI (seconds per job), but it is why two tests
+  used to fail now and then.
 
 ## UI rules
 
@@ -106,4 +116,6 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
       reader's position on. Pauses for AI chat, can be paused, resumes on the next visit
 - [x] Notes on hard English (for a learner around TOEIC 600) per page, written only for pages read
       with the translation open, because they take about three times as long as translating
+- [x] Ask an outside AI about selected text or a framed part of a page (capture tool, key C), with
+      six study questions, opened in the browser (ChatGPT by default; seen working in the real app)
 - [ ] AI next: a Markdown context of the book for questions across pages

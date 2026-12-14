@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { openBook } from "./helpers";
 
 test("the book is prepared in the background, and pausing stops it", async ({ page }) => {
-  await openBook(page, "Book with contents");
+  await openBook(page, "Book with contents", { background: true });
   const saved = () =>
     page.evaluate(() => {
       const store = JSON.parse(localStorage.getItem("store") ?? "{}");

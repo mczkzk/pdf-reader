@@ -6,7 +6,7 @@ import { drag, openBook, pageArea, pageNumber } from "./helpers";
 // Bringing a spot near the top of a page into view must not hand "current" to the page before.
 
 test.beforeEach(async ({ page }) => {
-  await openBook(page, "Book with contents", { "background-ai-paused": "true" });
+  await openBook(page, "Book with contents");
 });
 
 test("stepping to a search match near the top of a page keeps that page current", async ({ page }) => {

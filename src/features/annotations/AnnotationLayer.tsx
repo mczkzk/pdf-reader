@@ -6,6 +6,9 @@ import { Button } from "@/components/ui/button";
 import type { Annotation, Rect } from "@/lib/api/annotations";
 import { cn } from "@/lib/utils";
 
+import { capturePage } from "@/features/ask/capture";
+import type { Capture } from "@/features/ask/services";
+
 import { ColorSwatch } from "./ColorSwatch";
 import { hitTest, inkPath, mergeLineRects, NOTE_SIZE_PT } from "./geometry";
 import { PEN_WIDTH_PT, TOOL_COLORS, type Tool } from "./tools";
@@ -17,6 +20,8 @@ export type PageAnnotations = {
   tool: Tool;
   color: string;
   actions: Pick<AnnotationsState, "create" | "update" | "remove">;
+  /** Called with the part of the page framed with the capture tool. */
+  onCapture: (capture: Capture) => void;
 };
 
 type ShapesProps = { annotations: Annotation[]; scale: number };
@@ -90,10 +95,13 @@ export function AnnotationControls({
   tool,
   color,
   actions,
+  onCapture,
   pageNumber,
   scale,
   textLayerRef,
 }: ControlsProps) {
+  // The frame being dragged with the capture tool, in page points.
+  const [frame, setFrame] = useState<Rect | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const [stroke, setStroke] = useState<[number, number][] | null>(null);
   // The drag in progress, kept outside React state so every move sees the latest points.
@@ -163,7 +171,7 @@ export function AnnotationControls({
     }
   };
 
-  const surfaceActive = tool === "pen" || tool === "eraser" || tool === "note";
+  const surfaceActive = tool === "pen" || tool === "eraser" || tool === "note" || tool === "capture";
 
   return (
     <div ref={rootRef} className="pointer-events-none absolute inset-0">
@@ -186,7 +194,7 @@ export function AnnotationControls({
             "pointer-events-auto absolute inset-0 touch-none select-none",
             // Notes stay clickable while placing notes, but the pen and eraser go over them.
             tool === "note" ? "z-20 cursor-copy" : "z-40",
-            tool === "pen" && "cursor-crosshair",
+            (tool === "pen" || tool === "capture") && "cursor-crosshair",
             tool === "eraser" && "cursor-cell",
           )}
           onPointerDown={(e) => {
@@ -215,6 +223,7 @@ export function AnnotationControls({
             }
             dragRef.current = { pointerId: e.pointerId, points: [[x, y]] };
             if (tool === "pen") setStroke([[x, y]]);
+            else if (tool === "capture") setFrame({ x, y, width: 0, height: 0 });
             else {
               erasedRef.current = new Set();
               eraseAt(x, y);
@@ -224,6 +233,11 @@ export function AnnotationControls({
             const drag = dragRef.current;
             if (!drag || drag.pointerId !== e.pointerId) return;
             const [x, y] = toPagePoint(e);
+            if (tool === "capture") {
+              const [sx, sy] = drag.points[0];
+              setFrame({ x: Math.min(sx, x), y: Math.min(sy, y), width: Math.abs(x - sx), height: Math.abs(y - sy) });
+              return;
+            }
             if (tool === "pen") {
               const [lx, ly] = drag.points[drag.points.length - 1];
               // Skip points too close to the last one; they add size without changing the line.
@@ -236,6 +250,14 @@ export function AnnotationControls({
             const drag = dragRef.current;
             if (!drag || drag.pointerId !== e.pointerId) return;
             dragRef.current = null;
+            if (tool === "capture") {
+              const canvas = rootRef.current?.parentElement?.querySelector("canvas");
+              const capture = canvas && frame ? capturePage(canvas, pageNumber, frame, scale) : null;
+              setFrame(null);
+              // A click without a drag frames nothing, and is ignored.
+              if (capture) onCapture(capture);
+              return;
+            }
             if (tool !== "pen") return;
             const points = drag.points.map(([x, y]) => [round(x), round(y)] as [number, number]);
             setStroke(null);
@@ -243,6 +265,7 @@ export function AnnotationControls({
           }}
           onPointerCancel={() => {
             dragRef.current = null;
+            setFrame(null);
             setStroke(null);
           }}
         />
@@ -256,6 +279,13 @@ export function AnnotationControls({
           top={editing.y * scale}
           actions={actions}
           onClose={() => setEditing(null)}
+        />
+      )}
+
+      {frame && (
+        <div
+          className="pointer-events-none absolute z-50 border-2 border-dashed border-blue-500 bg-blue-500/10"
+          style={{ left: frame.x * scale, top: frame.y * scale, width: frame.width * scale, height: frame.height * scale }}
         />
       )}
 

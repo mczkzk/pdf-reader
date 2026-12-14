@@ -1,8 +1,8 @@
 import type { ChatMessage } from "@/lib/ai/ollama";
 
-// Translation has its own column, and chapters are summarized by `summarizeChapter`, so the
-// conversation only explains a selected passage or answers a question.
-export type AiAction = { kind: "explain"; source: Source } | { kind: "ask"; source: Source; question: string };
+// Translation has its own column, chapters are summarized by `summarizeChapter`, and studying a
+// passage in depth goes to an outside AI, so the conversation only answers questions.
+export type AiAction = { kind: "ask"; source: Source; question: string };
 
 /** The text the request is about: what the reader selected, or the page on screen. */
 export type Source = { kind: "selection" | "page"; text: string; pageNumber: number };
@@ -27,9 +27,6 @@ function quoted(source: Source): string {
 export function buildMessages(action: AiAction, history: ChatMessage[]): ChatMessage[] {
   let request: string;
   switch (action.kind) {
-    case "explain":
-      request = `${quoted(action.source)}\n\nExplain what this means, including the background a reader needs.`;
-      break;
     case "ask":
       request = `${quoted(action.source)}\n\nQuestion: ${action.question}`;
       break;
@@ -40,8 +37,6 @@ export function buildMessages(action: AiAction, history: ChatMessage[]): ChatMes
 /** How a request is shown in the conversation, without repeating the whole source text. */
 export function describeAction(action: AiAction): string {
   switch (action.kind) {
-    case "explain":
-      return "わかりやすく説明";
     case "ask":
       return action.question;
   }

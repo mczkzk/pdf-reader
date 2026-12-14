@@ -16,6 +16,7 @@ import type { PageAnnotations } from "@/features/annotations/AnnotationLayer";
 import { AnnotationTools, TOOL_SHORTCUTS } from "@/features/annotations/AnnotationTools";
 import { isMarkingTool, TOOL_COLORS, type MarkingTool, type Tool } from "@/features/annotations/tools";
 import type { AnnotationsState } from "@/features/annotations/useAnnotations";
+import type { Capture } from "@/features/ask/services";
 import type { ViewerSearch } from "@/features/search/useSearch";
 import type { HoveredSentence } from "@/features/translation/hover";
 import type { Annotation } from "@/lib/api/annotations";
@@ -61,6 +62,8 @@ export type PdfViewerHandle = {
   goToPage: (pageNumber: number) => void;
   /** Opens a page with the spot `y` (page points from its top) a little below the top of the screen. */
   goToPosition: (pageNumber: number, y: number) => void;
+  /** Switches to the tool that frames part of a page to ask an AI about. */
+  startCapture: () => void;
 };
 
 type Props = {
@@ -77,6 +80,8 @@ type Props = {
   onToggleBookmark: (pageNumber: number) => void;
   /** Called each time the reading position is saved, with the new "last read" time. */
   onProgressSaved: (progress: ReadingProgress) => void;
+  /** Called with the part of a page framed with the capture tool. */
+  onCapture: (capture: Capture) => void;
   /** The columns around the page, for the toolbar buttons that open and close them. */
   columns: ViewerColumns;
   /** The sentence pointed at in the translation, to mark on its page. */
@@ -185,6 +190,7 @@ function ReadyViewer({
   bookmarkedPages,
   onToggleBookmark,
   onProgressSaved,
+  onCapture,
   columns,
   hovered,
   onTextHover,
@@ -208,6 +214,14 @@ function ReadyViewer({
   const color = isMarkingTool(tool) ? colors[tool] : "";
   const { create, update, remove, byPage } = annotations;
   const annotationActions = useMemo(() => ({ create, update, remove }), [create, update, remove]);
+  // After framing a part of the page, the reader goes back to reading.
+  const capture = useCallback(
+    (captured: Capture) => {
+      setTool("select");
+      onCapture(captured);
+    },
+    [onCapture],
+  );
   // The same object for a page until something in it changes, so pages are not drawn again for
   // nothing.
   const annotationsFor = useMemo(() => {
@@ -215,12 +229,18 @@ function ReadyViewer({
     return (pageNumber: number): PageAnnotations => {
       let page = made.get(pageNumber);
       if (!page) {
-        page = { annotations: byPage.get(pageNumber) ?? NO_ANNOTATIONS, tool, color, actions: annotationActions };
+        page = {
+          annotations: byPage.get(pageNumber) ?? NO_ANNOTATIONS,
+          tool,
+          color,
+          actions: annotationActions,
+          onCapture: capture,
+        };
         made.set(pageNumber, page);
       }
       return page;
     };
-  }, [byPage, tool, color, annotationActions]);
+  }, [byPage, tool, color, annotationActions, capture]);
 
   // The pages currently laid out: every page when scrolling, only the open one in single mode.
   const laidOut = useMemo(
@@ -385,7 +405,11 @@ function ReadyViewer({
   // Leaves some room above, so the mark is not stuck to the top edge.
   const goToPosition = useCallback((pageNumber: number, y: number) => reveal(pageNumber, { y, aim: 0.25 }), [reveal]);
 
-  useImperativeHandle(ref, () => ({ goToPage, goToPosition }), [goToPage, goToPosition]);
+  useImperativeHandle(
+    ref,
+    () => ({ goToPage, goToPosition, startCapture: () => setTool("capture") }),
+    [goToPage, goToPosition],
+  );
 
   const onCurrentPageChangeRef = useRef(onCurrentPageChange);
   onCurrentPageChangeRef.current = onCurrentPageChange;
