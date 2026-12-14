@@ -78,7 +78,8 @@ test("several pages go as one picture each, figures included, from the page on s
   await page.keyboard.press("Meta+j");
   await ask(page).getByRole("button", { name: "複数ページ" }).click();
   await expect(ask(page).getByRole("spinbutton", { name: "開始ページ" })).toHaveValue("2");
-  await expect(ask(page).getByRole("spinbutton", { name: "終了ページ" })).toHaveValue("6");
+  // Two pages by default: the one on screen and the next.
+  await expect(ask(page).getByRole("spinbutton", { name: "終了ページ" })).toHaveValue("3");
   await ask(page).getByRole("spinbutton", { name: "終了ページ" }).fill("4");
   await explain(page).click();
   await expect(ask(page).getByRole("status")).toContainText("⌘V で画像を貼って");

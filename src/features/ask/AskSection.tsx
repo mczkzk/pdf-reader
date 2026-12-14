@@ -54,7 +54,8 @@ export function AskSection({
   const [withVisual, toggleVisual] = useRememberedToggle("ask-with-visual", true);
   const [several, setSeveral] = useState(false);
   // Counted from the page on screen, so the range follows the reader until they type a start.
-  const [extraPages, setExtraPages] = useState(4);
+  // Two pages to start with: the page on screen and the next.
+  const [extraPages, setExtraPages] = useState(1);
   const [firstPageTyped, setFirstPageTyped] = useState<number | null>(null);
   const service = SERVICES.find((s) => s.id === serviceId) ?? SERVICES[0];
   const firstPage = clamp(firstPageTyped ?? currentPage, 1, pageCount);
