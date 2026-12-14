@@ -1,4 +1,7 @@
-/** The ways of studying a passage with an outside AI, as buttons. */
+/**
+ * The ways of studying a passage with an outside AI, as buttons. Kept general, so they fit any
+ * kind of book; the reader adds anything specific in the chat itself.
+ */
 export const STUDY_PRESETS = [
   {
     id: "explain",
@@ -6,30 +9,29 @@ export const STUDY_PRESETS = [
     request: "これはどういうことか、何を言おうとしているのかを、初心者にも分かるように丁寧に解説してください。",
   },
   {
-    id: "usage",
-    label: "使われている所",
-    request: "これは実際にどういうサービスやシステムで使われていますか。具体例を挙げて、なぜそこで使われるのかも説明してください。",
+    id: "summary",
+    label: "要約",
+    request: "要点を短くまとめてください。まず一言で結論を述べ、そのあと重要な点を箇条書きにしてください。",
+  },
+  {
+    id: "example",
+    label: "具体例",
+    request: "身近な具体例やたとえを使って説明してください。実際にどんな場面で使われるのかも教えてください。",
   },
   {
     id: "visual",
-    label: "動かして理解",
-    request: "仕組みを自分で動かして理解できる、インタラクティブなビジュアル (操作できるデモ) を作ってください。",
+    label: "図解",
+    request: "仕組みが目で見て分かるように図解してください。できれば、自分で動かして確かめられるインタラクティブなビジュアルにしてください。",
   },
   {
     id: "quiz",
-    label: "理解度の問題",
+    label: "クイズ",
     request: "私の理解度を確かめる問題を作ってください。1 問ずつ出題し、私の答えを待ってから採点と解説をしてください。",
   },
   {
-    id: "interview",
-    label: "面接の練習",
-    request:
-      "これを題材に、技術面接の想定で対話してください。あなたが面接官です。1 つずつ質問し、私の答えにフィードバックをしてから次へ進んでください。",
-  },
-  {
-    id: "related",
-    label: "関連する知識",
-    request: "これと同じレベルで、ほかに知っておくべき関連する概念やアルゴリズムを挙げ、それぞれの違いと使いどころを短く説明してください。",
+    id: "more",
+    label: "深掘り",
+    request: "この内容をより深く理解するために、背景や前提となる知識、あわせて知っておくべき関連事項を教えてください。",
   },
 ] as const;
 
