@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { chat, listModels, withoutThinking, type ChatMessage } from "@/lib/ai/ollama";
+import { canThink, chat, listModels, withoutThinking, type ChatMessage } from "@/lib/ai/ollama";
 
 import { buildMessages, describeAction, type AiAction } from "./prompts";
 
@@ -28,6 +28,8 @@ export function useAiAssistant() {
   const history = useRef<ChatMessage[]>([]);
   const abortRef = useRef<AbortController | null>(null);
   const nextId = useRef(1);
+  // Asked once per model, since it never changes for a model.
+  const thinkingModels = useRef(new Map<string, boolean>());
 
   const connect = useCallback(async () => {
     setConnection({ status: "checking" });
@@ -65,10 +67,14 @@ export function useAiAssistant() {
       abortRef.current = controller;
       let raw = "";
       try {
+        if (!thinkingModels.current.has(model)) {
+          thinkingModels.current.set(model, await canThink(model).catch(() => false));
+        }
         const answer = await chat({
           model,
           messages,
           signal: controller.signal,
+          skipThinking: thinkingModels.current.get(model) ?? false,
           onText: (piece) => {
             raw += piece;
             updateTurn(id, { answer: withoutThinking(raw) });
