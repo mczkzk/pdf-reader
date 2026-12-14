@@ -39,14 +39,13 @@ type Props = {
   onToggleBookmark: (pageNumber: number) => void;
   /** Called each time the reading position is saved, with the new "last read" time. */
   onProgressSaved: (progress: ReadingProgress) => void;
-  aiOpen: boolean;
-  onToggleAi: () => void;
+  leftOpen: boolean;
+  onToggleLeft: () => void;
   translationOpen: boolean;
   onToggleTranslation: () => void;
+  aiOpen: boolean;
+  onToggleAi: () => void;
   translationLink?: TranslationLink;
-  sidebarOpen: boolean;
-  onToggleSidebar: () => void;
-  status?: React.ReactNode;
   ref?: Ref<PdfViewerHandle>;
 };
 
@@ -72,14 +71,13 @@ export function PdfViewer({
   bookmarkedPages,
   onToggleBookmark,
   onProgressSaved,
-  aiOpen,
-  onToggleAi,
+  leftOpen,
+  onToggleLeft,
   translationOpen,
   onToggleTranslation,
+  aiOpen,
+  onToggleAi,
   translationLink,
-  sidebarOpen,
-  onToggleSidebar,
-  status,
   ref,
 }: Props) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
@@ -134,7 +132,7 @@ export function PdfViewer({
   }, [id]);
 
   if (state.status === "loading") {
-    return <CenteredMessage>Opening {document.title}…</CenteredMessage>;
+    return <CenteredMessage>「{document.title}」を開いています…</CenteredMessage>;
   }
   if (state.status === "error") {
     return <CenteredMessage tone="error">{state.message}</CenteredMessage>;
@@ -151,14 +149,13 @@ export function PdfViewer({
       bookmarkedPages={bookmarkedPages}
       onToggleBookmark={onToggleBookmark}
       onProgressSaved={onProgressSaved}
-      aiOpen={aiOpen}
-      onToggleAi={onToggleAi}
+      leftOpen={leftOpen}
+      onToggleLeft={onToggleLeft}
       translationOpen={translationOpen}
       onToggleTranslation={onToggleTranslation}
+      aiOpen={aiOpen}
+      onToggleAi={onToggleAi}
       translationLink={translationLink}
-      sidebarOpen={sidebarOpen}
-      onToggleSidebar={onToggleSidebar}
-      status={status}
       onCurrentPageChange={onCurrentPageChange}
     />
   );
@@ -175,14 +172,13 @@ type ReadyViewerProps = {
   bookmarkedPages: Set<number>;
   onToggleBookmark: (pageNumber: number) => void;
   onProgressSaved: (progress: ReadingProgress) => void;
-  aiOpen: boolean;
-  onToggleAi: () => void;
+  leftOpen: boolean;
+  onToggleLeft: () => void;
   translationOpen: boolean;
   onToggleTranslation: () => void;
+  aiOpen: boolean;
+  onToggleAi: () => void;
   translationLink?: TranslationLink;
-  sidebarOpen: boolean;
-  onToggleSidebar: () => void;
-  status?: React.ReactNode;
   onCurrentPageChange: (pageNumber: number) => void;
   ref?: Ref<PdfViewerHandle>;
 };
@@ -197,14 +193,13 @@ function ReadyViewer({
   bookmarkedPages,
   onToggleBookmark,
   onProgressSaved,
-  aiOpen,
-  onToggleAi,
+  leftOpen,
+  onToggleLeft,
   translationOpen,
   onToggleTranslation,
+  aiOpen,
+  onToggleAi,
   translationLink,
-  sidebarOpen,
-  onToggleSidebar,
-  status,
   onCurrentPageChange,
   ref,
 }: ReadyViewerProps) {
@@ -430,7 +425,7 @@ function ReadyViewer({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [currentPage, mode, pageCount, percent, goToPage, annotations, onToggleBookmark]);
 
-  if (sizes === null) return <CenteredMessage>Laying out pages…</CenteredMessage>;
+  if (sizes === null) return <CenteredMessage>ページを並べています…</CenteredMessage>;
 
   return (
     <div className="flex h-full flex-col">
@@ -446,13 +441,12 @@ function ReadyViewer({
         onZoomChange={setZoom}
         bookmarked={bookmarkedPages.has(currentPage)}
         onToggleBookmark={() => onToggleBookmark(currentPage)}
-        aiOpen={aiOpen}
-        onToggleAi={onToggleAi}
+        leftOpen={leftOpen}
+        onToggleLeft={onToggleLeft}
         translationOpen={translationOpen}
         onToggleTranslation={onToggleTranslation}
-        sidebarOpen={sidebarOpen}
-        onToggleSidebar={onToggleSidebar}
-        status={status}
+        aiOpen={aiOpen}
+        onToggleAi={onToggleAi}
         tools={
           <AnnotationTools
             tool={tool}
@@ -470,7 +464,7 @@ function ReadyViewer({
         <div role="alert" className="text-destructive flex items-center gap-2 border-b px-4 py-1.5 text-xs">
           <span className="flex-1">{annotations.error}</span>
           <button type="button" className="underline" onClick={annotations.dismissError}>
-            Dismiss
+            閉じる
           </button>
         </div>
       )}

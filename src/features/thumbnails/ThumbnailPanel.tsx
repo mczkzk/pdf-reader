@@ -50,11 +50,11 @@ export function ThumbnailPanel({ pdf, currentPage, bookmarkedPages, onSelectPage
   }, [currentPage, sizes]);
 
   if (sizes === null) {
-    return <p className="text-muted-foreground px-3 pt-2 text-sm">Laying out pages…</p>;
+    return <p className="text-muted-foreground px-3 pt-2 text-sm">ページを並べています…</p>;
   }
 
   return (
-    <ul ref={listRef} aria-label="Pages" className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
+    <ul ref={listRef} aria-label="ページ一覧" className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
       {sizes.map((size, i) => {
         const pageNumber = i + 1;
         const height = Math.round((size.height / size.width) * THUMBNAIL_WIDTH);
@@ -70,7 +70,7 @@ export function ThumbnailPanel({ pdf, currentPage, bookmarkedPages, onSelectPage
           >
             <button
               type="button"
-              aria-label={`Page ${pageNumber}`}
+              aria-label={`${pageNumber} ページ`}
               aria-current={isCurrent ? "page" : undefined}
               onClick={() => onSelectPage(pageNumber)}
               className="group mx-auto flex flex-col items-center gap-1"
@@ -85,7 +85,7 @@ export function ThumbnailPanel({ pdf, currentPage, bookmarkedPages, onSelectPage
                 {nearPages.has(pageNumber) && <ThumbnailCanvas pdf={pdf} pageNumber={pageNumber} />}
                 {bookmarkedPages.has(pageNumber) && (
                   <Bookmark
-                    aria-label="Bookmarked"
+                    aria-label="ブックマーク済み"
                     className="absolute top-0 right-1.5 size-4 fill-red-500 text-red-500"
                   />
                 )}

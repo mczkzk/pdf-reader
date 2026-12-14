@@ -32,10 +32,10 @@ export function SearchPanel({ search, focusRequest }: Props) {
     trimmed === ""
       ? null
       : searching
-        ? `Searching… ${results.length} found`
+        ? `検索中… ${results.length} 件`
         : results.length === 0
-          ? "No matches"
-          : `${activeIndex === null ? "" : `${activeIndex + 1} of `}${results.length}${isCapped ? "+" : ""} matches`;
+          ? "見つかりません"
+          : `${activeIndex === null ? "" : `${activeIndex + 1} / `}${results.length}${isCapped ? "+" : ""} 件`;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -45,8 +45,8 @@ export function SearchPanel({ search, focusRequest }: Props) {
           <input
             ref={inputRef}
             type="search"
-            aria-label="Search in this PDF"
-            placeholder="Search in this PDF"
+            aria-label="この本の中を検索"
+            placeholder="この本の中を検索"
             className="border-input bg-background h-8 w-full rounded-md border pr-2 pl-7 text-sm"
             value={query}
             onChange={(e) => search.setQuery(e.target.value)}
@@ -66,7 +66,7 @@ export function SearchPanel({ search, focusRequest }: Props) {
               <Button
                 variant="ghost"
                 size="icon-xs"
-                aria-label="Previous match"
+                aria-label="前の一致"
                 disabled={results.length === 0}
                 onClick={search.previous}
               >
@@ -75,7 +75,7 @@ export function SearchPanel({ search, focusRequest }: Props) {
               <Button
                 variant="ghost"
                 size="icon-xs"
-                aria-label="Next match"
+                aria-label="次の一致"
                 disabled={results.length === 0}
                 onClick={search.next}
               >
@@ -86,7 +86,7 @@ export function SearchPanel({ search, focusRequest }: Props) {
         )}
       </div>
 
-      <ul className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2" aria-label="Search results">
+      <ul className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2" aria-label="検索結果">
         {results.map((result, i) => (
           <li key={`${result.pageNumber}:${result.indexOnPage}`} ref={i === activeIndex ? activeItemRef : undefined}>
             <button

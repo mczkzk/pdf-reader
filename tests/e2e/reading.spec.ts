@@ -1,0 +1,56 @@
+import { expect, test } from "@playwright/test";
+
+import { highlighted, openBook, pageArea, pageNumber } from "./helpers";
+
+test("turning pages, jumping to a page and reopening where the reader left off", async ({ page }) => {
+  await openBook(page, "Book with contents");
+  await page.getByRole("button", { name: "1 ページずつ" }).click();
+  await page.keyboard.press("ArrowRight");
+  await expect(pageNumber(page)).toHaveValue("2");
+  await pageNumber(page).fill("12");
+  await pageNumber(page).press("Enter");
+  await expect(pageNumber(page)).toHaveValue("12");
+
+  // Wait for the position to be saved, then come back as after restarting the app.
+  await page.waitForFunction(() => (window as unknown as { calls: string[] }).calls.includes("save_reading_progress"));
+  await page.waitForTimeout(800);
+  await page.goto("/");
+  await expect(pageNumber(page)).toHaveValue("12");
+});
+
+test("the table of contents and links inside the PDF lead to their pages", async ({ page }) => {
+  await openBook(page, "Book with contents");
+  await page.getByRole("tab", { name: "目次" }).click();
+  await page.getByRole("tree", { name: "目次" }).getByRole("button", { name: /Chapter 3 by name/ }).click();
+  await expect(pageNumber(page)).toHaveValue("30");
+
+  await page.getByRole("button", { name: "1 ページずつ" }).click();
+  await pageNumber(page).fill("2");
+  await pageNumber(page).press("Enter");
+  await page.getByRole("button", { name: "5 ページへ移動" }).click();
+  await expect(pageNumber(page)).toHaveValue("5");
+});
+
+test("search lists matches and marks them on the page", async ({ page }) => {
+  await openBook(page, "Book with contents");
+  await page.keyboard.press("Meta+f");
+  await page.getByRole("searchbox", { name: "この本の中を検索" }).fill("of 1");
+  await expect(page.getByRole("list", { name: "検索結果" }).getByRole("listitem")).toHaveCount(11);
+  await page.getByRole("searchbox", { name: "この本の中を検索" }).press("Enter");
+  await page.getByRole("searchbox", { name: "この本の中を検索" }).press("Enter");
+  await expect(pageNumber(page)).toHaveValue("10");
+  await expect.poll(() => highlighted(page, "search-active")).toEqual(["of 1"]);
+});
+
+test("zooming keeps the reader on the same spot of the page", async ({ page }) => {
+  await openBook(page, "Book with contents");
+  await page.getByRole("button", { name: "縦に続けて" }).click();
+  const area = pageArea(page);
+  await area.evaluate((el) => {
+    const p = el.querySelector<HTMLElement>('[data-page="20"]')!;
+    el.scrollTop = p.offsetTop + p.offsetHeight * 0.4;
+  });
+  await expect(pageNumber(page)).toHaveValue("20");
+  await page.getByRole("combobox", { name: "表示の大きさ" }).selectOption("200");
+  await expect(pageNumber(page)).toHaveValue("20");
+});

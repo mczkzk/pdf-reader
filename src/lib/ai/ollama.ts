@@ -1,6 +1,7 @@
 // Talks to Ollama, an app that runs AI models on this Mac. Only this local address is used:
-// nothing leaves the computer.
-export const OLLAMA_URL = "http://127.0.0.1:11434";
+// nothing leaves the computer. The end-to-end tests point it at a fake Ollama on another port, so
+// they give the same results whether or not the real one is running.
+export const OLLAMA_URL: string = import.meta.env.VITE_OLLAMA_URL ?? "http://127.0.0.1:11434";
 
 export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
 

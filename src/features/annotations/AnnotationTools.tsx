@@ -17,11 +17,11 @@ type Props = {
 };
 
 const TOOLS: { tool: Tool; label: string; shortcut: string; icon: React.ReactNode }[] = [
-  { tool: "select", label: "Select text", shortcut: "V", icon: <MousePointer2 /> },
-  { tool: "highlight", label: "Highlighter: select text to mark it", shortcut: "H", icon: <Highlighter /> },
-  { tool: "pen", label: "Pen", shortcut: "P", icon: <PenLine /> },
-  { tool: "note", label: "Sticky note: click on the page", shortcut: "N", icon: <StickyNote /> },
-  { tool: "eraser", label: "Eraser: click or drag over a mark", shortcut: "E", icon: <Eraser /> },
+  { tool: "select", label: "選択 (文字を選んでコピー)", shortcut: "V", icon: <MousePointer2 /> },
+  { tool: "highlight", label: "マーカー (文字をなぞって色を付ける)", shortcut: "H", icon: <Highlighter /> },
+  { tool: "pen", label: "ペン (手書き)", shortcut: "P", icon: <PenLine /> },
+  { tool: "note", label: "付箋 (ページをクリックして貼る)", shortcut: "N", icon: <StickyNote /> },
+  { tool: "eraser", label: "消しゴム (印をクリックかなぞって消す)", shortcut: "E", icon: <Eraser /> },
 ];
 
 export const TOOL_SHORTCUTS: Record<string, Tool> = Object.fromEntries(
@@ -40,7 +40,7 @@ export function AnnotationTools({
 }: Props) {
   return (
     <div className="flex items-center gap-1">
-      <div className="flex rounded-lg border p-0.5" role="group" aria-label="Tools">
+      <div className="flex rounded-lg border p-0.5" role="group" aria-label="道具">
         {TOOLS.map(({ tool: t, label, shortcut, icon }) => (
           <Button
             key={t}
@@ -62,14 +62,14 @@ export function AnnotationTools({
       <div
         className={cn("flex items-center gap-1 px-0.5", !isMarkingTool(tool) && "invisible")}
         role="group"
-        aria-label="Color"
+        aria-label="色"
         aria-hidden={!isMarkingTool(tool)}
       >
         {(isMarkingTool(tool) ? TOOL_COLORS[tool] : TOOL_COLORS.pen).map((c) => (
           <button
             key={c}
             type="button"
-            aria-label={`Color ${c}`}
+            aria-label={`色 ${c}`}
             aria-pressed={color === c}
             className={cn(
               "size-3.5 rounded-full ring-offset-1 ring-offset-background",
@@ -82,10 +82,10 @@ export function AnnotationTools({
         ))}
       </div>
 
-      <Button variant="ghost" size="icon-xs" aria-label="Undo" title="Undo (⌘Z)" disabled={!canUndo} onClick={onUndo}>
+      <Button variant="ghost" size="icon-xs" aria-label="取り消す" title="取り消す (⌘Z)" disabled={!canUndo} onClick={onUndo}>
         <Undo2 />
       </Button>
-      <Button variant="ghost" size="icon-xs" aria-label="Redo" title="Redo (⇧⌘Z)" disabled={!canRedo} onClick={onRedo}>
+      <Button variant="ghost" size="icon-xs" aria-label="やり直す" title="やり直す (⇧⌘Z)" disabled={!canRedo} onClick={onRedo}>
         <Redo2 />
       </Button>
     </div>

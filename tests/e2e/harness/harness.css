@@ -1,0 +1,4 @@
+@import "../../../src/index.css";
+
+/* The harness runs from this folder, so Tailwind is told where the app's classes are. */
+@source "../../../src";

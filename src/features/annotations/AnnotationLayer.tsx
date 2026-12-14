@@ -321,12 +321,12 @@ function MarkEditor({
           {isHighlight && annotation.text && (
             <p className="text-muted-foreground line-clamp-3 text-xs">“{annotation.text}”</p>
           )}
-          <div className="flex items-center gap-1.5" role="group" aria-label="Color">
+          <div className="flex items-center gap-1.5" role="group" aria-label="色">
             {palette.map((c) => (
               <button
                 key={c}
                 type="button"
-                aria-label={`Color ${c}`}
+                aria-label={`色 ${c}`}
                 aria-pressed={annotation.color === c}
                 className={cn(
                   "ring-offset-background size-5 rounded-full ring-offset-1",
@@ -340,7 +340,7 @@ function MarkEditor({
               variant="ghost"
               size="icon-xs"
               className="ml-auto"
-              aria-label={isHighlight ? "Delete highlight" : "Delete drawing"}
+              aria-label={isHighlight ? "マーカーを削除" : "手書きを削除"}
               onClick={() => {
                 onClose();
                 void actions.remove(annotation);
@@ -351,8 +351,8 @@ function MarkEditor({
           </div>
           {isHighlight && (
             <textarea
-              aria-label="Comment"
-              placeholder="Add a comment…"
+              aria-label="コメント"
+              placeholder="コメントを書く…"
               className="border-input bg-background min-h-16 resize-y rounded-md border p-2 text-sm"
               value={comment}
               onChange={(e) => setComment(e.target.value)}
@@ -396,7 +396,7 @@ function NoteMarker({
       <Popover.Trigger asChild>
         <button
           type="button"
-          aria-label={note.text ? `Note: ${note.text}` : "Empty note"}
+          aria-label={note.text ? `付箋: ${note.text}` : "空の付箋"}
           title={note.text ?? undefined}
           className="pointer-events-auto absolute z-30 flex items-center justify-center rounded-sm shadow-md ring-1 ring-black/20"
           style={{ left: note.data.x * scale, top: note.data.y * scale, width: size, height: size, background: note.color }}
@@ -417,8 +417,8 @@ function NoteMarker({
         >
           <textarea
             autoFocus
-            aria-label="Note"
-            placeholder="Write a note…"
+            aria-label="付箋"
+            placeholder="メモを書く…"
             className="border-input bg-background min-h-24 resize-y rounded-md border p-2 text-sm"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
@@ -427,7 +427,7 @@ function NoteMarker({
             <Button
               variant="ghost"
               size="icon-xs"
-              aria-label="Delete note"
+              aria-label="付箋を削除"
               onClick={() => {
                 onOpenChange(false);
                 void actions.remove(note);
@@ -436,7 +436,7 @@ function NoteMarker({
               <Trash2 />
             </Button>
             <Button size="xs" onClick={close}>
-              Done
+              完了
             </Button>
           </div>
         </Popover.Content>

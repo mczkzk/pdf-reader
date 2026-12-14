@@ -28,7 +28,7 @@ export function AnnotationListPanel({
   if (annotations.length === 0 && bookmarks.length === 0) {
     return (
       <p className="text-muted-foreground px-3 pt-2 text-sm">
-        No bookmarks, highlights, notes or drawings yet. Pick a tool in the toolbar, or bookmark a page with ⌘D.
+        ブックマーク・マーカー・付箋・手書きはまだありません。ツールバーの道具で付けるか、⌘D でページをブックマークできます。
       </p>
     );
   }
@@ -36,8 +36,8 @@ export function AnnotationListPanel({
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1.5">
       {bookmarks.length > 0 && (
-        <section aria-label="Bookmarks" className="mb-2">
-          <h3 className="text-muted-foreground px-2 pb-1 text-[11px] font-medium tracking-wide uppercase">Bookmarks</h3>
+        <section aria-label="ブックマーク" className="mb-2">
+          <h3 className="text-muted-foreground px-2 pb-1 text-[11px] font-medium tracking-wide uppercase">ブックマーク</h3>
           <ul>
             {bookmarks.map((b) => (
               <li key={b.id} className="group relative">
@@ -47,13 +47,13 @@ export function AnnotationListPanel({
                   className="hover:bg-sidebar-accent flex w-full items-center gap-2 rounded-md py-1.5 pr-8 pl-2 text-left text-xs"
                 >
                   <BookmarkIcon className="size-3.5 shrink-0 fill-current text-red-500" />
-                  <span className="min-w-0 flex-1 truncate">{sectionTitleAt(b.pageNumber) ?? `Page ${b.pageNumber}`}</span>
+                  <span className="min-w-0 flex-1 truncate">{sectionTitleAt(b.pageNumber) ?? `${b.pageNumber} ページ`}</span>
                   <span className="text-muted-foreground shrink-0 tabular-nums">{b.pageNumber}</span>
                 </button>
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  aria-label={`Remove bookmark on page ${b.pageNumber}`}
+                  aria-label={`${b.pageNumber} ページのブックマークを外す`}
                   className="absolute top-1 right-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
                   onClick={() => onRemoveBookmark(b)}
                 >
@@ -71,7 +71,7 @@ export function AnnotationListPanel({
 
 function AnnotationList({ annotations, onSelect }: Pick<Props, "annotations" | "onSelect">) {
   return (
-    <ul aria-label="Annotations">
+    <ul aria-label="注釈">
       {annotations.map((a) => (
         <li key={a.id}>
           <button
@@ -105,6 +105,6 @@ function AnnotationSummary({ annotation: a }: { annotation: Annotation }) {
       </>
     );
   }
-  if (a.kind === "note") return <span className="line-clamp-4 whitespace-pre-wrap">{a.text || "Empty note"}</span>;
-  return <span className="text-muted-foreground">Drawing</span>;
+  if (a.kind === "note") return <span className="line-clamp-4 whitespace-pre-wrap">{a.text || "空の付箋"}</span>;
+  return <span className="text-muted-foreground">手書き</span>;
 }

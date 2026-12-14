@@ -34,7 +34,7 @@ export function LibraryPanel({
       <div className="px-1.5 pt-1.5 pb-1">
         <Button variant="ghost" size="sm" onClick={onAdd} className="text-muted-foreground w-full justify-start">
           <Plus />
-          Add PDF…
+          PDF を追加…
         </Button>
       </div>
 
@@ -42,13 +42,13 @@ export function LibraryPanel({
         <div role="alert" className="text-destructive mx-3 mb-2 rounded-md border p-2 text-xs whitespace-pre-wrap">
           {error}
           <button type="button" className="mt-1 block underline" onClick={onDismissError}>
-            Dismiss
+            閉じる
           </button>
         </div>
       )}
 
       {documents.length === 0 ? (
-        <p className="text-muted-foreground flex-1 px-3 text-sm">No PDFs yet.</p>
+        <p className="text-muted-foreground flex-1 px-3 text-sm">まだ本がありません。</p>
       ) : (
         <ul className="flex-1 overflow-y-auto px-1.5 pb-2">
           {documents.map((doc) => (
@@ -63,7 +63,7 @@ export function LibraryPanel({
                   !doc.fileExists && "text-muted-foreground",
                 )}
               >
-                {!doc.fileExists && <FileWarning className="mt-0.5 size-4 shrink-0" aria-label="File not found" />}
+                {!doc.fileExists && <FileWarning className="mt-0.5 size-4 shrink-0" aria-label="ファイルが見つかりません" />}
                 <span className="line-clamp-2">{doc.title}</span>
               </button>
               <EntryMenu doc={doc} onLocate={onLocate} onRemove={onRemove} />
@@ -84,7 +84,7 @@ function EntryMenu({ doc, onLocate, onRemove }: Pick<Props, "onLocate" | "onRemo
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label={`Actions for ${doc.title}`}
+          aria-label={`「${doc.title}」の操作`}
           className="absolute top-1 right-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
         >
           <Ellipsis />
@@ -96,9 +96,9 @@ function EntryMenu({ doc, onLocate, onRemove }: Pick<Props, "onLocate" | "onRemo
           sideOffset={4}
           className="bg-popover text-popover-foreground z-50 min-w-44 rounded-md border p-1 text-sm shadow-md"
         >
-          <MenuItem onSelect={() => onLocate(doc)}>{doc.fileExists ? "Change file location…" : "Locate file…"}</MenuItem>
+          <MenuItem onSelect={() => onLocate(doc)}>{doc.fileExists ? "ファイルの場所を変える…" : "ファイルの場所を指定…"}</MenuItem>
           <MenuItem destructive onSelect={() => onRemove(doc)}>
-            Remove from library…
+            ライブラリから削除…
           </MenuItem>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>

@@ -1,0 +1,73 @@
+// Builds a PDF by hand, so the tests need no PDF files (test PDFs are often copyrighted).
+// Without `withOutline`: every page is a chapter heading and paragraphs of ordinary English.
+// With it: each page shows its number in large type (page 3 is landscape), and there is a table
+// of contents covering nesting, a closed entry, a named destination and an entry that points
+// nowhere, plus links on page 2.
+export function makePdf(pageCount: number, withOutline = false): Uint8Array {
+  const objs: string[] = [];
+  const kids: number[] = [];
+  objs[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
+  let next = 4;
+  for (let i = 1; i <= pageCount; i++) {
+    const [w, h] = i === 3 ? [792, 612] : [612, 792];
+    const pageId = next++, contentId = next++;
+    const stream = withOutline ? `BT /F1 72 Tf 100 ${h - 200} Td (Page ${i}) Tj ET BT /F1 24 Tf 100 100 Td (bottom of ${i}) Tj ET` : prose(i, h);
+    const annots = withOutline && i === 2 ? " /Annots LINKS" : "";
+    objs[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentId} 0 R${annots} >>`;
+    objs[contentId] = `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`;
+    kids.push(pageId);
+  }
+  objs[2] = `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(" ")}] /Count ${pageCount} >>`;
+  const dest = (page: number) => `[${kids[page - 1]} 0 R /XYZ null null null]`;
+  let catalogExtra = "";
+  if (withOutline) {
+    const id = () => next++;
+    const root = id(), ch1 = id(), s11 = id(), s12 = id(), ch2 = id(), s21 = id(), ch3 = id(), notes = id();
+    objs[root] = `<< /Type /Outlines /First ${ch1} 0 R /Last ${notes} 0 R /Count 6 >>`;
+    objs[ch1] = `<< /Title (Chapter 1) /Parent ${root} 0 R /Next ${ch2} 0 R /First ${s11} 0 R /Last ${s12} 0 R /Count 2 /Dest ${dest(1)} >>`;
+    objs[s11] = `<< /Title (Section 1.1) /Parent ${ch1} 0 R /Next ${s12} 0 R /Dest ${dest(2)} >>`;
+    objs[s12] = `<< /Title (Section 1.2) /Parent ${ch1} 0 R /Prev ${s11} 0 R /Dest ${dest(4)} >>`;
+    objs[ch2] = `<< /Title (Chapter 2) /Parent ${root} 0 R /Prev ${ch1} 0 R /Next ${ch3} 0 R /First ${s21} 0 R /Last ${s21} 0 R /Count -1 /Dest ${dest(10)} >>`;
+    objs[s21] = `<< /Title (Section 2.1) /Parent ${ch2} 0 R /Dest ${dest(12)} >>`;
+    objs[ch3] = `<< /Title (Chapter 3 by name) /Parent ${root} 0 R /Prev ${ch2} 0 R /Next ${notes} 0 R /Dest /ch3 >>`;
+    objs[notes] = `<< /Title (Notes nowhere) /Parent ${root} 0 R /Prev ${ch3} 0 R >>`;
+    catalogExtra = ` /Outlines ${root} 0 R /Dests << /ch3 ${dest(30)} >>`;
+    const toPage5 = id(), web = id(), script = id();
+    objs[toPage5] = `<< /Type /Annot /Subtype /Link /Rect [100 400 300 450] /Border [0 0 0] /Dest ${dest(5)} >>`;
+    objs[web] = `<< /Type /Annot /Subtype /Link /Rect [100 300 300 350] /Border [0 0 0] /A << /S /URI /URI (https://example.com/) >> >>`;
+    objs[script] = `<< /Type /Annot /Subtype /Link /Rect [100 200 300 250] /Border [0 0 0] /A << /S /URI /URI (javascript:alert(1)) >> >>`;
+    objs[kids[1]] = objs[kids[1]].replace("LINKS", `[${toPage5} 0 R ${web} 0 R ${script} 0 R]`);
+  }
+  objs[1] = `<< /Type /Catalog /Pages 2 0 R${catalogExtra} >>`;
+  let out = "%PDF-1.4\n";
+  const offsets: number[] = [];
+  for (let i = 1; i < objs.length; i++) { offsets[i] = out.length; out += `${i} 0 obj\n${objs[i]}\nendobj\n`; }
+  const xref = out.length;
+  out += `xref\n0 ${objs.length}\n0000000000 65535 f \n`;
+  for (let i = 1; i < objs.length; i++) out += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
+  out += `trailer\n<< /Size ${objs.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return new TextEncoder().encode(out);
+}
+
+// A page of ordinary book text: a heading, then wrapped paragraphs with a gap between them.
+function prose(page: number, h: number): string {
+  const paragraphs = [
+    "Design questions like this are open-ended. Consistent hashing is a special kind of hashing technique. When a hash table is resized, only a small part of the keys need to be moved. In contrast, most traditional hash tables move nearly all keys.",
+    "This makes it useful for distributed caches, e.g. Amazon DynamoDB and Apache Cassandra. Servers can be added or removed without a large reshuffle of data.",
+    "In this chapter we look at how it works, why virtual nodes help, and what to watch out for in practice.",
+  ];
+  const lines: string[] = [];
+  let y = h - 90;
+  lines.push(`BT /F1 20 Tf 72 ${y} Td (Chapter ${page}: Consistent Hashing) Tj ET`);
+  y -= 40;
+  for (const p of paragraphs) {
+    let line = "";
+    for (const w of p.split(" ")) {
+      if ((line + " " + w).length > 70) { lines.push(`BT /F1 11 Tf 72 ${y} Td (${line}) Tj ET`); y -= 14; line = w; }
+      else line = line ? line + " " + w : w;
+    }
+    lines.push(`BT /F1 11 Tf 72 ${y} Td (${line}) Tj ET`);
+    y -= 28;
+  }
+  return lines.join(" ");
+}

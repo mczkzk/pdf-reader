@@ -165,7 +165,7 @@ export function PdfPageCanvas({ pdf, pageNumber, scale, search, onGoToPage, anno
     setSourceHighlight(range);
     if (range && hovered.jumpKey !== undefined && jumpedForKeyRef.current !== hovered.jumpKey) {
       jumpedForKeyRef.current = hovered.jumpKey;
-      range.startContainer.parentElement?.scrollIntoView({ block: "center" });
+      bringIntoView(range, container);
     }
     return () => setSourceHighlight(null);
   }, [hovered, textVersion]);
@@ -235,4 +235,28 @@ export function PdfPageCanvas({ pdf, pageNumber, scale, search, onGoToPage, anno
       <AnnotationControls {...annotations} pageNumber={pageNumber} scale={scale} textLayerRef={textLayerRef} />
     </>
   );
+}
+
+/**
+ * Scrolls a marked spot into view only if it is not on screen already, and never so far that its
+ * page stops being the current page: the current page is the one crossing a line near the top of
+ * the screen, so centering a spot near the top of a page would hand "current" to the page before,
+ * and the translation would switch pages under the reader.
+ */
+function bringIntoView(range: Range, layer: HTMLElement) {
+  const scroller = layer.closest<HTMLElement>(".overflow-auto");
+  const page = layer.closest<HTMLElement>("[data-page]") ?? layer.parentElement;
+  if (!scroller || !page) return;
+  const view = scroller.getBoundingClientRect();
+  const spot = range.getBoundingClientRect();
+  const margin = 24;
+  if (spot.top >= view.top + margin && spot.bottom <= view.bottom - margin) return;
+
+  // Aim for the spot a third of the way down the screen...
+  let move = spot.top - (view.top + view.height / 3);
+  // ...but keep the top of its page above the line that decides the current page.
+  const pageTopAfter = page.getBoundingClientRect().top - move;
+  const line = view.top + view.height * 0.1;
+  if (pageTopAfter > line) move += pageTopAfter - (line - margin);
+  scroller.scrollTo({ top: scroller.scrollTop + move, left: scroller.scrollLeft });
 }

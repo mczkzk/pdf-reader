@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { Languages, MessageCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { AiPanel } from "@/features/ai/AiPanel";
@@ -17,6 +18,7 @@ import { useSearch } from "@/features/search/useSearch";
 import { Sidebar, type SidebarTab } from "@/features/sidebar/Sidebar";
 import { ThumbnailPanel } from "@/features/thumbnails/ThumbnailPanel";
 import type { HoveredSentence } from "@/features/translation/hover";
+import { PanelColumn } from "@/components/layout/PanelColumn";
 import { TranslationPane } from "@/features/translation/TranslationPane";
 import { useBookWorker } from "@/features/prep/useBookWorker";
 import { WorkerStatus } from "@/features/prep/WorkerStatus";
@@ -25,8 +27,6 @@ import type { DocumentEntry } from "@/lib/api/documents";
 import { chapterAt, sectionTitleAt, type OutlineItem } from "@/lib/pdf/outline";
 import type { PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 import { getPageText } from "@/lib/pdf/textSearch";
-
-const SIDEBAR_OPEN_KEY = "sidebar-open";
 
 function App() {
   const {
@@ -57,34 +57,11 @@ function App() {
   // Kept here rather than in the viewer, so the sidebar can list them too.
   const annotations = useAnnotations(selected?.fileExists ? selected.id : null);
   const bookmarks = useBookmarks(selected?.fileExists ? selected.id : null);
-  // Two columns at a time: the sidebar and the page while reading, or the page and its
-  // translation while translating. The sidebar can still be opened next to the translation.
-  const [sidebarOpen, setSidebarOpenState] = useState(() => localStorage.getItem(SIDEBAR_OPEN_KEY) !== "false");
-  const setSidebarOpen = useCallback((open: boolean) => {
-    localStorage.setItem(SIDEBAR_OPEN_KEY, String(open));
-    setSidebarOpenState(open);
-  }, []);
-  const [translationOpen, setTranslationOpen] = useState(false);
-  // Whether the sidebar was open before the translation closed it, to bring it back after.
-  const sidebarBeforeTranslation = useRef(true);
-  const toggleTranslation = useCallback(() => {
-    if (translationOpen) {
-      setTranslationOpen(false);
-      if (sidebarBeforeTranslation.current) setSidebarOpen(true);
-    } else {
-      sidebarBeforeTranslation.current = sidebarOpen;
-      setSidebarOpen(false);
-      setTranslationOpen(true);
-    }
-  }, [translationOpen, sidebarOpen, setSidebarOpen]);
-  const aiOpen = sidebarOpen && sidebarTab === "ai";
-  const toggleAi = useCallback(() => {
-    if (aiOpen) setSidebarOpen(false);
-    else {
-      setSidebarTab("ai");
-      setSidebarOpen(true);
-    }
-  }, [aiOpen, setSidebarOpen]);
+  // The window is up to four columns side by side: the left pane, the page, the translation and
+  // the AI. Each opens and closes on its own, and is remembered for the next launch.
+  const [leftOpen, toggleLeft] = useRememberedToggle("sidebar-open", true);
+  const [translationOpen, toggleTranslation] = useRememberedToggle("translation-open", false);
+  const [aiOpen, toggleAi] = useRememberedToggle("ai-open", false);
   const assistantWritingRef = useRef(false);
   const translation = useBookWorker({
     pdf,
@@ -129,7 +106,7 @@ function App() {
       const key = e.key.toLowerCase();
       if (key === "\\") {
         e.preventDefault();
-        setSidebarOpen(!sidebarOpen);
+        toggleLeft();
       } else if (key === "j") {
         e.preventDefault();
         toggleAi();
@@ -138,7 +115,7 @@ function App() {
         toggleTranslation();
       } else if (key === "f") {
         e.preventDefault();
-        setSidebarOpen(true);
+        if (!leftOpen) toggleLeft();
         setSidebarTab("search");
         setSearchFocusRequest((n) => n + 1);
       } else if (key === "g") {
@@ -149,7 +126,7 @@ function App() {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selected, nextMatch, previousMatch, toggleAi, toggleTranslation, sidebarOpen, setSidebarOpen]);
+  }, [selected, nextMatch, previousMatch, toggleLeft, toggleTranslation, toggleAi, leftOpen]);
 
   // On launch, reopen the book the user was reading. Runs once, after the library first loads.
   const restoredRef = useRef(false);
@@ -182,25 +159,12 @@ function App() {
   return (
     <div className="flex h-screen overflow-hidden">
       {/* With no book open the library is the only thing to show, so the sidebar stays. */}
-      {(sidebarOpen || selected === null) && (
+      {(leftOpen || selected === null) && (
         <Sidebar
           tab={sidebarTab}
           onTabChange={setSidebarTab}
-          onClose={() => setSidebarOpen(false)}
           documentTabsEnabled={selected !== null}
           panels={{
-            ai:
-              pdf === null || selected === null ? null : (
-                <AiPanel
-                  assistant={assistant}
-                  documentId={selected.id}
-                  selection={textSelection.selection}
-                  onClearSelection={textSelection.clear}
-                  currentPage={currentPage}
-                  chapter={outline ? chapterAt(outline, currentPage, pdf.numPages) : null}
-                  readPage={(n) => getPageText(pdf, n)}
-                />
-              ),
             search: <SearchPanel search={search} focusRequest={searchFocusRequest} />,
             notes: (
               <div className="flex min-h-0 flex-1 flex-col">
@@ -208,7 +172,7 @@ function App() {
                   <p role="alert" className="text-destructive px-3 pt-2 text-xs">
                     {bookmarks.error}{" "}
                     <button type="button" className="underline" onClick={bookmarks.dismissError}>
-                      Dismiss
+                      閉じる
                     </button>
                   </p>
                 )}
@@ -224,7 +188,7 @@ function App() {
             ),
             pages:
               pdf === null ? (
-                <p className="text-muted-foreground px-3 pt-2 text-sm">Opening…</p>
+                <p className="text-muted-foreground px-3 pt-2 text-sm">開いています…</p>
               ) : (
                 <ThumbnailPanel
                   pdf={pdf}
@@ -252,16 +216,16 @@ function App() {
                       >
                         {backup.message.text}
                         <button type="button" className="mt-1 block underline" onClick={backup.dismissMessage}>
-                          Dismiss
+                          閉じる
                         </button>
                       </div>
                     )}
                     <div className="flex gap-1">
                       <Button variant="ghost" size="xs" className="text-muted-foreground flex-1" onClick={() => void backup.backUp()}>
-                        Back up…
+                        バックアップを書き出す…
                       </Button>
                       <Button variant="ghost" size="xs" className="text-muted-foreground flex-1" onClick={() => void backup.restore()}>
-                        Restore…
+                        バックアップから戻す…
                       </Button>
                     </div>
                   </div>
@@ -271,9 +235,9 @@ function App() {
             contents: (
               <div className="min-h-0 flex-1 overflow-y-auto pt-1">
                 {outline === null ? (
-                  <p className="text-muted-foreground px-3 text-sm">Reading table of contents…</p>
+                  <p className="text-muted-foreground px-3 text-sm">目次を読み込んでいます…</p>
                 ) : outline.length === 0 ? (
-                  <p className="text-muted-foreground px-3 text-sm">This PDF has no table of contents.</p>
+                  <p className="text-muted-foreground px-3 text-sm">この PDF には目次がありません。</p>
                 ) : (
                   // Keyed by document so open and closed entries are not carried over to another book.
                   <OutlineTree
@@ -291,17 +255,17 @@ function App() {
       <main className="min-w-0 flex-1">
         {selected && !selected.fileExists ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-            <p className="text-sm font-medium">The file for “{selected.title}” was not found.</p>
+            <p className="text-sm font-medium">「{selected.title}」のファイルが見つかりません。</p>
             <p className="text-muted-foreground max-w-md text-xs break-all">{selected.filePath}</p>
             <p className="text-muted-foreground text-xs">
-              If it was moved or renamed, locate it to keep the reading position.
+              移動や名前の変更をした場合は、ファイルの場所を指定すると読書位置や注釈をそのまま使えます。
             </p>
             <div className="flex gap-2">
               <Button size="sm" onClick={() => void handleLocate(selected)}>
-                Locate file…
+                ファイルの場所を指定…
               </Button>
               <Button size="sm" variant="ghost" onClick={() => void handleRemove(selected)}>
-                Remove from library…
+                ライブラリから削除…
               </Button>
             </div>
           </div>
@@ -320,35 +284,70 @@ function App() {
             bookmarkedPages={bookmarks.pages}
             onToggleBookmark={(page) => void bookmarks.toggle(page)}
             onProgressSaved={(progress) => markRead(selected.id, progress.lastReadAt)}
-            aiOpen={aiOpen}
-            onToggleAi={toggleAi}
+            leftOpen={leftOpen}
+            onToggleLeft={toggleLeft}
             translationOpen={translationOpen}
             onToggleTranslation={toggleTranslation}
-            sidebarOpen={sidebarOpen}
-            onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
-            status={<WorkerStatus progress={translation.progress} onPausedChange={translation.setPaused} />}
+            aiOpen={aiOpen}
+            onToggleAi={toggleAi}
             translationLink={translationOpen ? { hovered, onTextHover } : undefined}
           />
         ) : (
           <div className="text-muted-foreground flex h-full items-center justify-center text-sm">
-            Choose a PDF from the library, or add one with “Add PDF…”.
+            左のライブラリから本を選ぶか、「PDF を追加…」で登録してください。
           </div>
         )}
       </main>
       {translationOpen && selected && pdf && (
-        <TranslationPane
-          pageNumber={currentPage}
-          state={translation.pages.get(currentPage)}
-          hovered={hovered}
-          onHover={setHovered}
-          onJump={(sentence) => setHovered({ ...sentence, jumpKey: ++jumpKey.current })}
-          onRetranslate={() => translation.retranslate(currentPage)}
-          onRetry={() => translation.retry(currentPage)}
+        <PanelColumn
+          title="翻訳"
+          icon={<Languages />}
+          storageKey="translation-width"
+          defaultWidth={460}
           onClose={toggleTranslation}
-        />
+          actions={<WorkerStatus progress={translation.progress} onPausedChange={translation.setPaused} />}
+        >
+          <TranslationPane
+            pageNumber={currentPage}
+            state={translation.pages.get(currentPage)}
+            hovered={hovered}
+            onHover={setHovered}
+            onJump={(sentence) => setHovered({ ...sentence, jumpKey: ++jumpKey.current })}
+            onRetranslate={() => translation.retranslate(currentPage)}
+            onRetry={() => translation.retry(currentPage)}
+          />
+        </PanelColumn>
+      )}
+      {aiOpen && selected && pdf && (
+        <PanelColumn title="AI" icon={<MessageCircle />} storageKey="ai-width" defaultWidth={360} onClose={toggleAi}>
+          <AiPanel
+            assistant={assistant}
+            documentId={selected.id}
+            selection={textSelection.selection}
+            onClearSelection={textSelection.clear}
+            currentPage={currentPage}
+            chapter={outline ? chapterAt(outline, currentPage, pdf.numPages) : null}
+            readPage={(n) => getPageText(pdf, n)}
+          />
+        </PanelColumn>
       )}
     </div>
   );
 }
 
 export default App;
+
+/** An open or closed state that is remembered between launches. */
+function useRememberedToggle(key: string, initial: boolean): [boolean, () => void] {
+  const [open, setOpen] = useState(() => {
+    const saved = localStorage.getItem(key);
+    return saved === null ? initial : saved === "true";
+  });
+  const toggle = useCallback(() => {
+    setOpen((current) => {
+      localStorage.setItem(key, String(!current));
+      return !current;
+    });
+  }, [key]);
+  return [open, toggle];
+}

@@ -3,7 +3,7 @@ import { confirm, open, save } from "@tauri-apps/plugin-dialog";
 
 import { exportBackup, importBackup } from "@/lib/api/backup";
 
-const FILTERS = [{ name: "Library backup", extensions: ["db"] }];
+const FILTERS = [{ name: "ライブラリのバックアップ", extensions: ["db"] }];
 
 /** Back up and restore the whole library through the system file dialogs. */
 export function useBackup({
@@ -22,9 +22,9 @@ export function useBackup({
     if (path === null) return;
     try {
       await exportBackup(path);
-      setMessage({ tone: "info", text: `Backed up to ${path}. The PDF files themselves are not included.` });
+      setMessage({ tone: "info", text: `${path} に書き出しました。PDF ファイル自体は含まれません。` });
     } catch (e) {
-      setMessage({ tone: "error", text: `Could not back up: ${String(e)}` });
+      setMessage({ tone: "error", text: `書き出せませんでした: ${String(e)}` });
     }
   }, []);
 
@@ -32,9 +32,9 @@ export function useBackup({
     const path = await open({ multiple: false, directory: false, filters: FILTERS });
     if (path === null) return;
     const ok = await confirm(
-      "Everything in the library now (entries, reading positions, highlights, notes, drawings) is replaced " +
-        "by the backup. A copy of the current library is kept, so this can be undone.",
-      { title: "Restore from this backup?", kind: "warning", okLabel: "Restore" },
+      "今のライブラリ (登録した本・読書位置・注釈・翻訳など) が、バックアップの内容に置き換わります。" +
+        "今のライブラリは別に残すので、元に戻せます。",
+      { title: "このバックアップから戻しますか？", kind: "warning", okLabel: "戻す" },
     );
     if (!ok) return;
     // Close the open book first and let that finish, so its last reading position is saved
@@ -43,9 +43,9 @@ export function useBackup({
     await new Promise((resolve) => window.setTimeout(resolve, 100));
     try {
       const previous = await importBackup(path);
-      setMessage({ tone: "info", text: `Restored. The library from before is kept at ${previous}.` });
+      setMessage({ tone: "info", text: `戻しました。それまでのライブラリは ${previous} に残してあります。` });
     } catch (e) {
-      setMessage({ tone: "error", text: `Could not restore: ${String(e)}` });
+      setMessage({ tone: "error", text: `戻せませんでした: ${String(e)}` });
     } finally {
       afterRestore();
     }

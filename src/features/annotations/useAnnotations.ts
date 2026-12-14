@@ -42,7 +42,7 @@ export function useAnnotations(documentId: number | null) {
     let cancelled = false;
     listAnnotations(documentId).then(
       (list) => !cancelled && setAnnotations(list),
-      (e: unknown) => !cancelled && setError(`Could not load annotations: ${String(e)}`),
+      (e: unknown) => !cancelled && setError(`注釈を読み込めませんでした: ${String(e)}`),
     );
     return () => {
       cancelled = true;
@@ -67,7 +67,7 @@ export function useAnnotations(documentId: number | null) {
 
   const run = useCallback(<T,>(task: () => Promise<T>): Promise<T | null> => {
     const next = queue.current.then(task).catch((e: unknown) => {
-      setError(`Could not save the change: ${String(e)}`);
+      setError(`変更を保存できませんでした: ${String(e)}`);
       return null;
     });
     queue.current = next;

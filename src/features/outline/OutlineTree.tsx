@@ -24,7 +24,7 @@ export function OutlineTree({ items, currentPage, onSelectPage }: Props) {
   }
 
   return (
-    <ul role="tree" aria-label="Table of contents" className="px-1.5 pb-2 text-sm">
+    <ul role="tree" aria-label="目次" className="px-1.5 pb-2 text-sm">
       {items.map((item) => (
         <OutlineNode
           key={item.id}
@@ -70,7 +70,7 @@ function OutlineNode({ item, depth, openIds, activePath, onToggle, onSelectPage 
         {hasChildren ? (
           <button
             type="button"
-            aria-label={isOpen ? `Close ${item.title}` : `Open ${item.title}`}
+            aria-label={isOpen ? `「${item.title}」を閉じる` : `「${item.title}」を開く`}
             className="text-muted-foreground hover:text-foreground mt-1 shrink-0 rounded p-0.5"
             onClick={() => onToggle(item.id)}
           >

@@ -13,7 +13,7 @@ export function useBookmarks(documentId: number | null) {
     let cancelled = false;
     listBookmarks(documentId).then(
       (list) => !cancelled && setBookmarks(list),
-      (e: unknown) => !cancelled && setError(`Could not load bookmarks: ${String(e)}`),
+      (e: unknown) => !cancelled && setError(`ブックマークを読み込めませんでした: ${String(e)}`),
     );
     return () => {
       cancelled = true;
@@ -27,7 +27,7 @@ export function useBookmarks(documentId: number | null) {
       await removeBookmark(bookmark.id);
       setBookmarks((list) => list.filter((b) => b.id !== bookmark.id));
     } catch (e) {
-      setError(`Could not remove the bookmark: ${String(e)}`);
+      setError(`ブックマークを外せませんでした: ${String(e)}`);
     }
   }, []);
 
@@ -44,7 +44,7 @@ export function useBookmarks(documentId: number | null) {
         const added = await addBookmark(documentId, pageNumber);
         setBookmarks((list) => [...list.filter((b) => b.id !== added.id), added].sort((a, b) => a.pageNumber - b.pageNumber));
       } catch (e) {
-        setError(`Could not add the bookmark: ${String(e)}`);
+        setError(`ブックマークを付けられませんでした: ${String(e)}`);
       }
     },
     [documentId, bookmarks, remove],

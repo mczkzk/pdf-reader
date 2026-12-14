@@ -13,6 +13,7 @@ often copyrighted; `*.pdf` is ignored). Generate test PDFs on the fly instead.
 ```sh
 npm run tauri dev                 # run the app
 npm run build                     # type check + frontend build
+npm run test:e2e                  # frontend end-to-end tests in WebKit (see "Testing")
 cd src-tauri && cargo test        # Rust tests (migrations, repositories, commands)
 cd src-tauri && cargo clippy --all-targets
 cd src-tauri && cargo fmt
@@ -47,6 +48,26 @@ The `sqlite3` CLI does not enable foreign keys by default, so `ON DELETE CASCADE
   which talks only to a local Ollama at `http://127.0.0.1:11434` (`src/lib/ai/ollama.ts`), so book
   text never leaves the machine.
 
+## Testing
+
+- `npm run test:e2e` runs Playwright in WebKit (the engine the macOS app uses) against
+  `tests/e2e/harness`: the real frontend, with the Rust commands (`tauriMock.ts`), the system
+  dialogs and Ollama (`tests/e2e/fakeOllama.mjs`, on its own port) replaced by stand-ins.
+  First time: `npx playwright install webkit`.
+- A new Rust command needs a matching case in `tests/e2e/harness/tauriMock.ts`.
+- Add a test for every UI bug that gets fixed. The harness cannot cover the native side (menus,
+  real dialogs, real files), which still needs a manual check in `npm run tauri dev`.
+- One run of "turning pages…" failed once with the page reloaded mid-test; not reproduced in 12
+  repeats, cause unknown.
+
+## UI rules
+
+- Up to four columns side by side: left pane | page | translation | AI. Each opens and closes on
+  its own and remembers its state and width.
+- A toolbar button sits on the side of the column it opens, and no control is duplicated.
+- The left pane is for getting around the book; the columns right of the page help read it.
+- All text shown to the reader is Japanese. Instructions sent to the AI stay in English.
+
 ## Status
 
 Phase 1 (basic viewer) is feature complete, but not yet usable day to day. Order changed from SPEC.md:
@@ -62,8 +83,7 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
       backups, and keeps the previous library as `library.before-restore.bak.db`
 - [x] Bookmarks (toolbar button and Cmd+D, listed in the Notes tab, marked on thumbnails)
 - [x] Library order updates as soon as a book is read
-- [x] Two columns at a time: sidebar | page while reading, page | translation while translating.
-      The sidebar hides with Cmd+\ and its tabs are icons. The AI is a sidebar tab (Cmd+J)
+- [x] Four-column layout (see "UI rules"): Cmd+\ left pane, Cmd+T translation, Cmd+J AI
 - [x] AI tab, through a local Ollama, answers in Japanese: explain a selected passage, summarize the
       current chapter (from the table of contents, saved in `summaries`) or a selection, and ask
 - [x] Translation pane (Cmd+T, separate from the AI chat): the page on screen, sentence by sentence;

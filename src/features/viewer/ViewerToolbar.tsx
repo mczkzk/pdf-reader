@@ -5,11 +5,11 @@ import {
   ChevronRight,
   File,
   Languages,
+  MessageCircle,
   Minus,
   PanelLeft,
   Plus,
   Rows3,
-  Sparkles,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -30,20 +30,21 @@ type Props = {
   onGoToPage: (pageNumber: number) => void;
   onModeChange: (mode: ViewMode) => void;
   onZoomChange: (zoom: Zoom) => void;
-  /** The annotation tools, shown after the title. */
+  /** The annotation tools. */
   tools: React.ReactNode;
   bookmarked: boolean;
   onToggleBookmark: () => void;
-  aiOpen: boolean;
-  onToggleAi: () => void;
+  leftOpen: boolean;
+  onToggleLeft: () => void;
   translationOpen: boolean;
   onToggleTranslation: () => void;
-  sidebarOpen: boolean;
-  onToggleSidebar: () => void;
-  /** How far the background preparation of the book has come. */
-  status?: React.ReactNode;
+  aiOpen: boolean;
+  onToggleAi: () => void;
 };
 
+// Laid out the way the window is: the button for the left pane at the left end, the buttons for
+// the columns right of the page (translation, then AI) at the right end, in the same order as
+// the columns, and what acts on the page in between.
 export function ViewerToolbar({
   title,
   currentPage,
@@ -57,35 +58,41 @@ export function ViewerToolbar({
   tools,
   bookmarked,
   onToggleBookmark,
-  aiOpen,
-  onToggleAi,
+  leftOpen,
+  onToggleLeft,
   translationOpen,
   onToggleTranslation,
-  sidebarOpen,
-  onToggleSidebar,
-  status,
+  aiOpen,
+  onToggleAi,
 }: Props) {
   return (
-    // The title gives way first when the window is narrow (for example with the AI panel open).
-    // If even that is not enough, whole groups move to a second row, never single buttons.
+    // The title gives way first when the window is narrow. If even that is not enough, whole
+    // groups move to a second row, never single buttons.
     <div className="@container flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-2 py-1.5">
-      {!sidebarOpen && (
-        <Button variant="ghost" size="icon-sm" aria-label="Show sidebar" title="Show sidebar (⌘\\)" onClick={onToggleSidebar}>
-          <PanelLeft />
-        </Button>
-      )}
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={leftOpen ? "左のパネルを閉じる" : "左のパネルを開く"}
+        aria-pressed={leftOpen}
+        title={`ライブラリ・目次・検索・メモ (⌘\\)`}
+        className={cn(leftOpen && "bg-muted text-foreground")}
+        onClick={onToggleLeft}
+      >
+        <PanelLeft />
+      </Button>
       <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
         <span className="hidden @min-[60rem]:inline">{title}</span>
       </span>
+
       <div className="flex shrink-0 items-center">{tools}</div>
 
       <div className="flex shrink-0 items-center gap-0.5">
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label={bookmarked ? "Remove bookmark from this page" : "Bookmark this page"}
+          aria-label={bookmarked ? "このページのブックマークを外す" : "このページをブックマーク"}
           aria-pressed={bookmarked}
-          title={bookmarked ? "Remove bookmark (⌘D)" : "Bookmark this page (⌘D)"}
+          title={bookmarked ? "ブックマークを外す (⌘D)" : "このページをブックマーク (⌘D)"}
           onClick={onToggleBookmark}
         >
           <Bookmark className={cn(bookmarked && "fill-red-500 text-red-500")} />
@@ -93,7 +100,8 @@ export function ViewerToolbar({
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="Previous page"
+          aria-label="前のページ"
+          title="前のページ (←)"
           disabled={currentPage <= 1}
           onClick={() => onGoToPage(currentPage - 1)}
         >
@@ -104,7 +112,8 @@ export function ViewerToolbar({
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="Next page"
+          aria-label="次のページ"
+          title="次のページ (→)"
           disabled={currentPage >= pageCount}
           onClick={() => onGoToPage(currentPage + 1)}
         >
@@ -116,7 +125,8 @@ export function ViewerToolbar({
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="Zoom out"
+          aria-label="縮小"
+          title="縮小 (⌘-)"
           disabled={percent <= MIN_PERCENT}
           onClick={() => onZoomChange(stepZoom(percent, "out"))}
         >
@@ -126,7 +136,8 @@ export function ViewerToolbar({
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="Zoom in"
+          aria-label="拡大"
+          title="拡大 (⌘+)"
           disabled={percent >= MAX_PERCENT}
           onClick={() => onZoomChange(stepZoom(percent, "in"))}
         >
@@ -134,40 +145,51 @@ export function ViewerToolbar({
         </Button>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1">
-        {status}
-        <div className="flex rounded-lg border p-0.5" role="group" aria-label="Page layout">
-          <ModeButton label="Single page" active={mode === "single"} onClick={() => onModeChange("single")}>
-            <File />
-          </ModeButton>
-          <ModeButton label="Continuous scroll" active={mode === "continuous"} onClick={() => onModeChange("continuous")}>
-            <Rows3 />
-          </ModeButton>
-        </div>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={translationOpen ? "Close translation" : "Open translation"}
-          aria-pressed={translationOpen}
-          title="Translation (⌘T)"
-          className={cn(translationOpen && "bg-muted text-foreground")}
-          onClick={onToggleTranslation}
-        >
+      <div className="flex rounded-lg border p-0.5" role="group" aria-label="ページの並べ方">
+        <ModeButton label="1 ページずつ" active={mode === "single"} onClick={() => onModeChange("single")}>
+          <File />
+        </ModeButton>
+        <ModeButton label="縦に続けて" active={mode === "continuous"} onClick={() => onModeChange("continuous")}>
+          <Rows3 />
+        </ModeButton>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-1" role="group" aria-label="右の列">
+        <PanelButton active={translationOpen} title="このページの対訳と英語の解説 (⌘T)" onClick={onToggleTranslation}>
           <Languages />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={aiOpen ? "Close AI" : "Open AI"}
-          aria-pressed={aiOpen}
-          title="AI (⌘J)"
-          className={cn(aiOpen && "bg-muted text-foreground")}
-          onClick={onToggleAi}
-        >
-          <Sparkles />
-        </Button>
+          翻訳
+        </PanelButton>
+        <PanelButton active={aiOpen} title="AI に説明・要約・質問を頼む (⌘J)" onClick={onToggleAi}>
+          <MessageCircle />
+          AI
+        </PanelButton>
       </div>
     </div>
+  );
+}
+
+function PanelButton({
+  active,
+  title,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  title: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <Button
+      variant={active ? "secondary" : "ghost"}
+      size="sm"
+      aria-pressed={active}
+      title={title}
+      className={cn(active && "ring-border ring-1")}
+      onClick={onClick}
+    >
+      {children}
+    </Button>
   );
 }
 
@@ -192,7 +214,7 @@ function PageNumberInput({
   return (
     <label className="flex shrink-0 items-center gap-1 text-xs whitespace-nowrap tabular-nums">
       <input
-        aria-label="Page number"
+        aria-label="ページ番号"
         inputMode="numeric"
         className="border-input bg-background h-7 w-12 rounded-md border px-1.5 text-center"
         value={text}
@@ -220,7 +242,7 @@ function ZoomSelect({ zoom, percent, onZoomChange }: Pick<Props, "zoom" | "perce
 
   return (
     <select
-      aria-label="Zoom"
+      aria-label="表示の大きさ"
       className="border-input bg-background h-7 rounded-md border px-1.5 text-xs tabular-nums"
       value={value}
       onChange={(e) => {
@@ -229,8 +251,8 @@ function ZoomSelect({ zoom, percent, onZoomChange }: Pick<Props, "zoom" | "perce
         else onZoomChange({ kind: "percent", value: Number(next) });
       }}
     >
-      <option value="fit-width">{zoom.kind === "fit-width" ? `Fit width (${percent}%)` : "Fit width"}</option>
-      <option value="fit-page">{zoom.kind === "fit-page" ? `Fit page (${percent}%)` : "Fit page"}</option>
+      <option value="fit-width">{zoom.kind === "fit-width" ? `幅に合わせる (${percent}%)` : "幅に合わせる"}</option>
+      <option value="fit-page">{zoom.kind === "fit-page" ? `ページ全体 (${percent}%)` : "ページ全体"}</option>
       {percents.map((p) => (
         <option key={p} value={String(p)}>
           {p}%

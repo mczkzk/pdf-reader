@@ -55,7 +55,7 @@ export function useLibrary() {
     const path = await open({
       multiple: false,
       directory: false,
-      title: `Locate “${doc.title}”`,
+      title: `「${doc.title}」のファイルを選ぶ`,
       filters: [{ name: "PDF", extensions: ["pdf"] }],
     });
     if (path === null) return null;
@@ -72,8 +72,8 @@ export function useLibrary() {
   /** Asks first. Returns true if the entry was removed. */
   const removeWithConfirm = useCallback(async (doc: DocumentEntry): Promise<boolean> => {
     const ok = await confirm(
-      `The PDF file stays on your disk, but its highlights, notes, drawings and reading position will be deleted.`,
-      { title: `Remove “${doc.title}” from the library?`, kind: "warning", okLabel: "Remove" },
+      `PDF ファイル自体はディスクに残りますが、マーカー・付箋・手書き・ブックマーク・翻訳・要約・読書位置は削除されます。`,
+      { title: `「${doc.title}」をライブラリから削除しますか？`, kind: "warning", okLabel: "削除" },
     );
     if (!ok) return false;
     try {

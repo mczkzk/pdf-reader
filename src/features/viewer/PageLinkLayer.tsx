@@ -53,7 +53,7 @@ export function PageLinkLayer({ pdf, pageNumber, scale, onGoToPage }: Props) {
     <div className="pointer-events-none absolute inset-0 z-10">
       {placed.map(({ link, left, top, width, height }, i) => {
         const { target } = link;
-        const label = target.kind === "page" ? `Go to page ${target.pageNumber}` : target.url;
+        const label = target.kind === "page" ? `${target.pageNumber} ページへ移動` : target.url;
         return (
           <button
             key={i}
