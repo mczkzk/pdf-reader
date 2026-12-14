@@ -143,6 +143,13 @@ pub fn get_page_translation(
     translations::get(&conn, id, page_number)
 }
 
+/// The pages of a document that already have a saved translation.
+#[tauri::command]
+pub fn list_translated_pages(db: State<'_, Database>, id: i64) -> AppResult<Vec<i64>> {
+    let conn = db.conn()?;
+    translations::list_pages(&conn, id)
+}
+
 #[tauri::command]
 pub fn save_page_translation(
     db: State<'_, Database>,
@@ -165,6 +172,12 @@ pub fn get_summary(
 ) -> AppResult<Option<Summary>> {
     let conn = db.conn()?;
     summaries::get(&conn, id, first_page, last_page)
+}
+
+#[tauri::command]
+pub fn list_summaries(db: State<'_, Database>, id: i64) -> AppResult<Vec<Summary>> {
+    let conn = db.conn()?;
+    summaries::list(&conn, id)
 }
 
 #[tauri::command]

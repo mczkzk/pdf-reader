@@ -47,6 +47,17 @@ pub fn get(
     }))
 }
 
+/// The pages that have a saved translation, in page order.
+pub fn list_pages(conn: &Connection, document_id: i64) -> AppResult<Vec<i64>> {
+    let mut stmt = conn.prepare(
+        "SELECT page_number FROM page_translations WHERE document_id = ?1 ORDER BY page_number",
+    )?;
+    let pages = stmt
+        .query_map([document_id], |row| row.get(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(pages)
+}
+
 /// Saves a page's translation, replacing an earlier one.
 pub fn save(
     conn: &Connection,
@@ -88,6 +99,16 @@ mod tests {
             get(&conn, doc.id, 3).unwrap().unwrap().data,
             json!({ "paragraphs": [1] })
         );
+    }
+
+    #[test]
+    fn list_pages_in_order() {
+        let conn = test_connection();
+        let doc = documents::insert_or_get(&conn, "/books/a.pdf", "a").unwrap();
+        save(&conn, doc.id, 9, "m", &json!({})).unwrap();
+        save(&conn, doc.id, 2, "m", &json!({})).unwrap();
+
+        assert_eq!(list_pages(&conn, doc.id).unwrap(), [2, 9]);
     }
 
     #[test]

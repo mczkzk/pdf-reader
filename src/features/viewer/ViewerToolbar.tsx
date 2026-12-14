@@ -40,6 +40,8 @@ type Props = {
   onToggleTranslation: () => void;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
+  /** How far the background preparation of the book has come. */
+  status?: React.ReactNode;
 };
 
 export function ViewerToolbar({
@@ -61,6 +63,7 @@ export function ViewerToolbar({
   onToggleTranslation,
   sidebarOpen,
   onToggleSidebar,
+  status,
 }: Props) {
   return (
     // The title gives way first when the window is narrow (for example with the AI panel open).
@@ -132,6 +135,7 @@ export function ViewerToolbar({
       </div>
 
       <div className="flex shrink-0 items-center gap-1">
+        {status}
         <div className="flex rounded-lg border p-0.5" role="group" aria-label="Page layout">
           <ModeButton label="Single page" active={mode === "single"} onClick={() => onModeChange("single")}>
             <File />

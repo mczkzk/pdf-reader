@@ -69,4 +69,9 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
 - [x] Translation pane (Cmd+T, separate from the AI chat): the page on screen, sentence by sentence;
       pointing at a sentence on either side marks the other. Saved per page (`page_translations`),
       next page translated ahead. Sentences come from `src/lib/pdf/pageSegments.ts`
+- [x] Background preparation per book (`src/features/prep/useBookWorker.ts`): one AI job at a time,
+      the page on screen first, then every chapter summary, then every page's translation from the
+      reader's position on. Pauses for AI chat, can be paused, resumes on the next visit
+- [x] Notes on hard English (for a learner around TOEIC 600) per page, written only for pages read
+      with the translation open, because they take about three times as long as translating
 - [ ] AI next: a Markdown context of the book for questions across pages

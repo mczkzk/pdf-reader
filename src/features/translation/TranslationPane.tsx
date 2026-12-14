@@ -3,10 +3,11 @@ import { Loader2, RefreshCw, X } from "lucide-react";
 
 import { ResizablePane } from "@/components/layout/ResizablePane";
 import { Button } from "@/components/ui/button";
+import type { ExpressionNote } from "@/lib/api/translations";
 import { cn } from "@/lib/utils";
 
 import type { HoveredSentence } from "./hover";
-import type { PageTranslationState } from "./useTranslation";
+import type { PageTranslationState } from "@/features/prep/useBookWorker";
 
 type Props = {
   pageNumber: number;
@@ -29,7 +30,9 @@ export function TranslationPane({ pageNumber, state, hovered, onHover, onJump, o
     if (hovered?.from === "page") activeRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [hovered]);
 
-  const paragraphs = state && (state.status === "translating" || state.status === "done") ? state.paragraphs : null;
+  const paragraphs =
+    state?.status === "translating" ? state.paragraphs : state?.status === "done" ? state.data.paragraphs : null;
+  const notes = state?.status === "done" ? state.data.notes : undefined;
 
   return (
     <ResizablePane
@@ -85,6 +88,16 @@ export function TranslationPane({ pageNumber, state, hovered, onHover, onJump, o
             This page has no text to translate (it may be a picture or a scanned page).
           </p>
         )}
+        {paragraphs && paragraphs.length > 0 && state?.status === "done" && (
+          <ExpressionNotes
+            pageNumber={pageNumber}
+            notes={notes}
+            writing={state.writingNotes}
+            hovered={hovered}
+            onHover={onHover}
+            onJump={onJump}
+          />
+        )}
         {paragraphs?.map((paragraph, p) => (
           <p key={p} className="mb-3 text-sm leading-relaxed">
             {paragraph.sentences.map((s) => {
@@ -114,5 +127,64 @@ export function TranslationPane({ pageNumber, state, hovered, onHover, onJump, o
         ))}
       </div>
     </ResizablePane>
+  );
+}
+
+/**
+ * English expressions on the page worth learning, explained in Japanese. Pointing at one marks
+ * it on the page; clicking scrolls the page to it.
+ */
+function ExpressionNotes({
+  pageNumber,
+  notes,
+  writing,
+  hovered,
+  onHover,
+  onJump,
+}: {
+  pageNumber: number;
+  notes: ExpressionNote[] | undefined;
+  writing: boolean;
+  hovered: HoveredSentence | null;
+  onHover: (sentence: HoveredSentence | null) => void;
+  onJump: (sentence: HoveredSentence) => void;
+}) {
+  if (!notes) {
+    return (
+      <p className="text-muted-foreground mb-3 flex items-center gap-1.5 text-xs">
+        {writing && <Loader2 className="size-3 animate-spin" />}
+        {writing ? "英語の表現の解説を作っています…" : "英語の表現の解説は、このページを開いている間に作られます。"}
+      </p>
+    );
+  }
+  if (notes.length === 0) return null;
+  return (
+    <section aria-label="英語の表現" className="bg-background mb-4 rounded-md border p-2.5">
+      <h3 className="text-muted-foreground mb-1.5 text-[11px] font-medium">このページの英語の表現</h3>
+      <dl className="flex flex-col gap-2 text-xs">
+        {notes.map((note, i) => {
+          const place =
+            note.start !== undefined && note.end !== undefined
+              ? ({ pageNumber, start: note.start, end: note.end, from: "translation" } as const)
+              : null;
+          const active = place && hovered?.pageNumber === pageNumber && hovered.start === place.start && hovered.end === place.end;
+          return (
+            <div
+              key={i}
+              className={cn("rounded-sm px-1 py-0.5", place && "cursor-pointer", active && "bg-blue-500/15")}
+              onMouseEnter={() => place && onHover(place)}
+              onMouseLeave={() => onHover(null)}
+              onClick={() => place && onJump(place)}
+            >
+              <dt>
+                <span className="font-semibold">{note.expression}</span>
+                <span className="text-muted-foreground"> … {note.meaning}</span>
+              </dt>
+              <dd className="text-muted-foreground mt-0.5 leading-relaxed">{note.explanation}</dd>
+            </div>
+          );
+        })}
+      </dl>
+    </section>
   );
 }

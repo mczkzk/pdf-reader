@@ -44,6 +44,18 @@ pub fn get(
         .optional()?)
 }
 
+/// All saved summaries of a document, in page order.
+pub fn list(conn: &Connection, document_id: i64) -> AppResult<Vec<Summary>> {
+    let mut stmt = conn.prepare(
+        "SELECT first_page, last_page, title, model, text, created_at FROM summaries
+         WHERE document_id = ?1 ORDER BY first_page, last_page",
+    )?;
+    let summaries = stmt
+        .query_map([document_id], from_row)?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(summaries)
+}
+
 /// Saves a summary, replacing an earlier one of the same pages.
 pub fn save(conn: &Connection, document_id: i64, summary: &Summary) -> AppResult<Summary> {
     documents::get(conn, document_id)?;
@@ -95,6 +107,7 @@ mod tests {
 
         assert_eq!(get(&conn, doc.id, 34, 41).unwrap().unwrap().text, "second");
         assert!(get(&conn, doc.id, 34, 40).unwrap().is_none());
+        assert_eq!(list(&conn, doc.id).unwrap().len(), 1);
     }
 
     #[test]

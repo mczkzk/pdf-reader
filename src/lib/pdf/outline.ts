@@ -101,3 +101,20 @@ export function chapterAt(items: OutlineItem[], pageNumber: number, pageCount: n
     level = item.children;
   }
 }
+
+/** Every chapter of the book, in order, by the same rule as `chapterAt`. */
+export function listChapters(items: OutlineItem[], pageCount: number): Chapter[] {
+  const chapters: Chapter[] = [];
+  const seen = new Set<string>();
+  for (let page = 1; page <= pageCount; page++) {
+    const chapter = chapterAt(items, page, pageCount);
+    if (!chapter) continue;
+    const key = `${chapter.firstPage}-${chapter.lastPage}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    chapters.push(chapter);
+    // Jump to the end of this chapter instead of asking again for each of its pages.
+    page = chapter.lastPage;
+  }
+  return chapters;
+}

@@ -18,7 +18,8 @@ import { Sidebar, type SidebarTab } from "@/features/sidebar/Sidebar";
 import { ThumbnailPanel } from "@/features/thumbnails/ThumbnailPanel";
 import type { HoveredSentence } from "@/features/translation/hover";
 import { TranslationPane } from "@/features/translation/TranslationPane";
-import { useTranslation } from "@/features/translation/useTranslation";
+import { useBookWorker } from "@/features/prep/useBookWorker";
+import { WorkerStatus } from "@/features/prep/WorkerStatus";
 import { PdfViewer, type PdfViewerHandle } from "@/features/viewer/PdfViewer";
 import type { DocumentEntry } from "@/lib/api/documents";
 import { chapterAt, sectionTitleAt, type OutlineItem } from "@/lib/pdf/outline";
@@ -84,11 +85,14 @@ function App() {
       setSidebarOpen(true);
     }
   }, [aiOpen, setSidebarOpen]);
-  const translation = useTranslation({
+  const assistantWritingRef = useRef(false);
+  const translation = useBookWorker({
     pdf,
     documentId: selected?.fileExists ? selected.id : null,
+    outline,
     currentPage,
-    enabled: translationOpen,
+    translationOpen,
+    isChatBusy: () => assistantWritingRef.current,
   });
   const [hovered, setHovered] = useState<HoveredSentence | null>(null);
   const jumpKey = useRef(0);
@@ -97,7 +101,8 @@ function App() {
   const onTextHover = useCallback(
     (pageNumber: number, offset: number | null) => {
       const state = translationPages.get(pageNumber);
-      const paragraphs = state && (state.status === "done" || state.status === "translating") ? state.paragraphs : [];
+      const paragraphs =
+        state?.status === "done" ? state.data.paragraphs : state?.status === "translating" ? state.paragraphs : [];
       const sentence =
         offset === null
           ? undefined
@@ -111,6 +116,7 @@ function App() {
     [translationPages],
   );
   const assistant = useAiAssistant();
+  assistantWritingRef.current = assistant.writing;
   const textSelection = useTextSelection(currentPage);
   const { clear: clearTextSelection } = textSelection;
   useEffect(() => clearTextSelection(), [selectedId, clearTextSelection]);
@@ -320,6 +326,7 @@ function App() {
             onToggleTranslation={toggleTranslation}
             sidebarOpen={sidebarOpen}
             onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
+            status={<WorkerStatus progress={translation.progress} onPausedChange={translation.setPaused} />}
             translationLink={translationOpen ? { hovered, onTextHover } : undefined}
           />
         ) : (

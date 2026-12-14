@@ -15,6 +15,10 @@ export function getSummary(documentId: number, firstPage: number, lastPage: numb
   return invoke<Summary | null>("get_summary", { id: documentId, firstPage, lastPage });
 }
 
+export function listSummaries(documentId: number): Promise<Summary[]> {
+  return invoke<Summary[]>("list_summaries", { id: documentId });
+}
+
 /** Saves a summary, replacing an earlier one of the same pages. */
 export function saveSummary(documentId: number, summary: Omit<Summary, "createdAt">): Promise<Summary> {
   return invoke<Summary>("save_summary", { id: documentId, summary });
