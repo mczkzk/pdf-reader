@@ -31,6 +31,23 @@ test("the table of contents and links inside the PDF lead to their pages", async
   await expect(pageNumber(page)).toHaveValue("5");
 });
 
+test("a web address that is only printed in the text opens in the browser", async ({ page }) => {
+  await openBook(page, "Book with contents");
+  await page.getByRole("button", { name: "1 ページずつ" }).click();
+  await pageNumber(page).fill("6");
+  await pageNumber(page).press("Enter");
+  // The full stop after the address is not part of it.
+  await page.getByRole("button", { name: "https://example.org/plain", exact: true }).click();
+  // An address broken over two lines is one address, clickable on both lines.
+  const broken = page.getByRole("button", { name: "https://example.org/back-of-the-envelope.html", exact: true });
+  await expect(broken).toHaveCount(2);
+  await broken.last().click();
+  expect(await page.evaluate(() => (window as unknown as { opened: string[] }).opened)).toEqual([
+    "https://example.org/plain",
+    "https://example.org/back-of-the-envelope.html",
+  ]);
+});
+
 test("search lists matches and marks them on the page", async ({ page }) => {
   await openBook(page, "Book with contents");
   await page.keyboard.press("Meta+f");

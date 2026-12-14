@@ -14,6 +14,7 @@ export type TextPiece = {
   end: number;
   /** PDF.js's placement of the piece: [a, b, c, d, x, y]. */
   transform: number[];
+  width: number;
   height: number;
   endsLine: boolean;
 };
@@ -39,7 +40,7 @@ export function getPageContent(pdf: PDFDocumentProxy, pageNumber: number): Promi
         if (!("str" in item)) continue;
         const start = text.length;
         text += item.str;
-        pieces.push({ start, end: text.length, transform: item.transform as number[], height: item.height, endsLine: item.hasEOL });
+        pieces.push({ start, end: text.length, transform: item.transform as number[], width: item.width, height: item.height, endsLine: item.hasEOL });
         if (item.hasEOL) text += " ";
       }
       return { text, pieces };

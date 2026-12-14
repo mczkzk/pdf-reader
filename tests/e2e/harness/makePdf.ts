@@ -2,7 +2,7 @@
 // Without `withOutline`: every page is a chapter heading and paragraphs of ordinary English.
 // With it: each page shows its number in large type (page 3 is landscape), and there is a table
 // of contents covering nesting, a closed entry, a named destination and an entry that points
-// nowhere, plus links on page 2.
+// nowhere, plus links on page 2 and web addresses that are only printed on page 6.
 export function makePdf(pageCount: number, withOutline = false): Uint8Array {
   const objs: string[] = [];
   const kids: number[] = [];
@@ -11,7 +11,15 @@ export function makePdf(pageCount: number, withOutline = false): Uint8Array {
   for (let i = 1; i <= pageCount; i++) {
     const [w, h] = i === 3 ? [792, 612] : [612, 792];
     const pageId = next++, contentId = next++;
-    const stream = withOutline ? `BT /F1 72 Tf 100 ${h - 200} Td (Page ${i}) Tj ET BT /F1 24 Tf 100 100 Td (bottom of ${i}) Tj ET` : prose(i, h);
+    // Printed addresses: one ending a sentence, one broken over two lines at a hyphen.
+    const printed =
+      withOutline && i === 6
+        ? " BT /F1 12 Tf 100 400 Td (See https://example.org/plain.) Tj ET" +
+          " BT /F1 12 Tf 100 380 Td (Read https://example.org/back-of-the-) Tj ET BT /F1 12 Tf 100 366 Td (envelope.html [2] next) Tj ET"
+        : "";
+    const stream = withOutline
+      ? `BT /F1 72 Tf 100 ${h - 200} Td (Page ${i}) Tj ET BT /F1 24 Tf 100 100 Td (bottom of ${i}) Tj ET${printed}`
+      : prose(i, h);
     const annots = withOutline && i === 2 ? " /Annots LINKS" : "";
     objs[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentId} 0 R${annots} >>`;
     objs[contentId] = `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`;
