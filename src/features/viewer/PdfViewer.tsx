@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
+import { flushSync } from "react-dom";
 
 import { readDocumentFile, updateDocumentMetadata, type DocumentEntry } from "@/lib/api/documents";
 import type { PageAnnotations } from "@/features/annotations/AnnotationLayer";
@@ -13,13 +14,37 @@ import { loadPdf, readAuthor, type PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 import { clamp } from "@/lib/utils";
 
 import { ContinuousPages } from "./ContinuousPages";
-import { PAGE_PADDING_PX, pageBoxSize, pageIndexAt, pageTops, READING_LINE } from "./layout";
+import {
+  anchorAt,
+  layoutOf,
+  PAGE_PADDING_PX,
+  pageBoxSize,
+  pageIndexAt,
+  positionOf,
+  READING_LINE,
+  readingLineAt,
+  scrollTopForPage,
+  scrollTopForSpot,
+  type PageLayout,
+} from "./layout";
 import { pageSearch, type ViewerSearch } from "./pageSearch";
 import { PdfPageCanvas, type TranslationLink } from "./PdfPageCanvas";
 import { useAutoSavePosition } from "./useAutoSavePosition";
 import { usePageSizes, type PageSize } from "./usePageSizes";
 import { ViewerToolbar, type ViewMode } from "./ViewerToolbar";
 import { renderScale, scaleToPercent, stepZoom, zoomFromSaved, zoomToSaved, type Zoom } from "./zoom";
+
+/** A place on a page to bring into view. */
+export type RevealSpot = {
+  /** Page points below the top of the page. */
+  y: number;
+  /** Where on the screen to put it, as a fraction of the height (0 top, 0.5 middle). */
+  aim: number;
+  /** Leave the view alone when the spot is already on screen. */
+  onlyIfHidden?: boolean;
+  /** Where the spot is on screen sideways now, to scroll sideways if it is out of view. */
+  clientX?: number;
+};
 
 export type PdfViewerHandle = {
   goToPage: (pageNumber: number) => void;
@@ -240,7 +265,11 @@ function ReadyViewer({
     };
     return renderScale(zoom, fitTo, visible);
   }, [laidOut, visible, zoom]);
-  const tops = useMemo(() => (laidOut && scale ? pageTops(laidOut, scale) : null), [laidOut, scale]);
+  const layout = useMemo(() => (laidOut && scale ? layoutOf(laidOut, scale) : null), [laidOut, scale]);
+  const tops = layout?.tops ?? null;
+  // The layout and state as of the latest render, for code that runs right after forcing one.
+  const latest = useRef({ layout, scale, mode, currentPage });
+  latest.current = { layout, scale, mode, currentPage };
   const percent = scale === null ? 100 : scaleToPercent(scale);
 
   // Where the user last scrolled to. Read from here rather than from the element, because the
@@ -255,16 +284,15 @@ function ReadyViewer({
     [scrollEl],
   );
 
-  // Set once the saved position is on screen. Until then nothing is saved.
-  const restoredRef = useRef(false);
   const scheduleSave = useAutoSavePosition(documentId, () => {
-    if (!restoredRef.current || !scrollEl || tops === null || laidOut === null || scale === null) return null;
+    // Nothing is saved until the saved position has been put on screen (the first layout).
+    if (previousLayoutRef.current === null || !scrollEl || layout === null) return null;
     const index = mode === "continuous" ? currentPage - 1 : 0;
-    const height = pageBoxSize(laidOut[index], scale).height;
-    const readingLine = lastScrollRef.current.top + scrollEl.clientHeight * READING_LINE;
+    const line = readingLineAt(lastScrollRef.current.top, scrollEl.clientHeight);
     return {
       currentPage,
-      scrollPosition: clamp((readingLine - tops[index]) / height, 0, 1),
+      // Measured on the current page, also when the line is in the gap just outside it.
+      scrollPosition: clamp((line - layout.tops[index]) / (layout.heights[index] || 1), 0, 1),
       ...zoomToSaved(zoom, percent),
       displayMode: mode,
       progress: currentPage / pageCount,
@@ -282,7 +310,7 @@ function ReadyViewer({
       // The last pages may be too short to ever reach the reading line, so scrolling to the very
       // end counts as being on the last page.
       const atEnd = el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
-      const index = atEnd ? tops.length - 1 : pageIndexAt(tops, el.scrollTop + el.clientHeight * READING_LINE);
+      const index = atEnd ? tops.length - 1 : pageIndexAt(tops, readingLineAt(el.scrollTop, el.clientHeight));
       setCurrentPage(index + 1);
     }
     el.addEventListener("scroll", onScroll, { passive: true });
@@ -290,79 +318,87 @@ function ReadyViewer({
   }, [scrollEl, mode, tops, scheduleSave]);
 
   // When the scale or layout changes, keep the same spot of the same page at the top of the screen.
-  const previousLayoutRef = useRef<{ scale: number; tops: number[]; laidOut: PageSize[]; mode: ViewMode } | null>(
-    null,
-  );
+  const previousLayoutRef = useRef<{ scale: number; layout: PageLayout; mode: ViewMode } | null>(null);
   useLayoutEffect(() => {
-    if (!scrollEl || scale === null || tops === null || laidOut === null) return;
+    if (!scrollEl || scale === null || layout === null) return;
     const previous = previousLayoutRef.current;
-    previousLayoutRef.current = { scale, tops, laidOut, mode };
+    previousLayoutRef.current = { scale, layout, mode };
+    const index = mode === "continuous" ? currentPage - 1 : 0;
 
     if (previous === null) {
       // Opening the document: put the reading line back where it was on the saved page.
-      const index = mode === "continuous" ? currentPage - 1 : 0;
-      const height = pageBoxSize(laidOut[index], scale).height;
       const top =
         saved === null
-          ? tops[index] - PAGE_PADDING_PX
-          : tops[index] + saved.scrollPosition * height - scrollEl.clientHeight * READING_LINE;
+          ? scrollTopForPage(layout, index, scrollEl.clientHeight)
+          : positionOf(layout, { index, fraction: saved.scrollPosition, outsidePx: 0 }) -
+            scrollEl.clientHeight * READING_LINE;
       scrollTo(top, 0);
-      restoredRef.current = true;
       // Opening a book counts as reading it, even without scrolling.
       scheduleSave();
       return;
     }
     if (previous.mode !== mode) {
       // Switching layout: start at the top of the current page.
-      scrollTo(mode === "continuous" ? tops[currentPage - 1] - PAGE_PADDING_PX : 0, 0);
+      scrollTo(mode === "continuous" ? scrollTopForPage(layout, index, scrollEl.clientHeight) : 0, 0);
       return;
     }
     if (previous.scale === scale) return;
 
     const { top, left } = lastScrollRef.current;
-    const index = pageIndexAt(previous.tops, top);
-    const oldHeight = pageBoxSize(previous.laidOut[index], previous.scale).height;
-    const newHeight = pageBoxSize(laidOut[index], scale).height;
-    const fraction = clamp((top - previous.tops[index]) / oldHeight, 0, 1);
     const centerX = left + scrollEl.clientWidth / 2;
     scrollTo(
-      tops[index] + fraction * newHeight,
+      positionOf(layout, anchorAt(previous.layout, top)),
       centerX * (scale / previous.scale) - scrollEl.clientWidth / 2,
     );
     // currentPage is read only when the layout switches, which `mode` already covers.
     // `saved` is only read on the first layout.
-  }, [scrollEl, scale, tops, laidOut, mode, scrollTo, scheduleSave]);
+  }, [scrollEl, scale, layout, mode, scrollTo, scheduleSave]);
 
-  const goToPage = useCallback(
-    (pageNumber: number) => {
+  /**
+   * Opens a page. With `spot`, brings that place of the page into view instead of its start,
+   * without making another page the current one. This is the one way anything jumps in the book
+   * (toolbar, contents, links, search, notes, translation), so they all agree on what "current
+   * page" means afterward.
+   */
+  const reveal = useCallback(
+    (pageNumber: number, spot?: RevealSpot) => {
+      if (!scrollEl) return;
       const target = clamp(pageNumber, 1, pageCount);
-      setCurrentPage(target);
-      if (mode === "continuous" && tops) scrollTo(tops[target - 1] - PAGE_PADDING_PX, lastScrollRef.current.left);
-      // A new page in single mode starts at its top, like turning a page in a book.
-      else scrollTo(0, lastScrollRef.current.left);
+      // In single-page mode another page has to be swapped in before its layout is known. (Only
+      // then: a forced render is not allowed while React is already rendering, which is when
+      // pages ask to show a spot of their own.)
+      if (latest.current.mode === "single" && target !== latest.current.currentPage) {
+        flushSync(() => setCurrentPage(target));
+      } else {
+        setCurrentPage(target);
+      }
+      const now = latest.current;
+      if (now.layout === null || now.scale === null) return;
+      const index = now.mode === "continuous" ? target - 1 : 0;
+      const viewHeight = scrollEl.clientHeight;
+      let left = lastScrollRef.current.left;
+      if (spot?.clientX !== undefined) {
+        const view = scrollEl.getBoundingClientRect();
+        // Sideways only when the spot is out of view (a zoomed-in page), then to the middle.
+        if (spot.clientX < view.left + 24 || spot.clientX > view.right - 24) {
+          left += spot.clientX - (view.left + view.width / 2);
+        }
+      }
+      if (!spot) {
+        // A page opened in single mode starts at its top, like turning a page in a book.
+        scrollTo(now.mode === "continuous" ? scrollTopForPage(now.layout, index, viewHeight) : 0, left);
+        return;
+      }
+      const yPx = spot.y * now.scale;
+      const onScreen = now.layout.tops[index] + yPx - scrollEl.scrollTop;
+      if (spot.onlyIfHidden && onScreen >= 24 && onScreen <= viewHeight - 24) return;
+      scrollTo(scrollTopForSpot(now.layout, index, yPx, viewHeight, spot.aim), left);
     },
-    [mode, pageCount, tops, scrollTo],
+    [scrollEl, pageCount, scrollTo],
   );
-
-  // A spot to scroll to once its page is laid out: in single mode the page (and maybe the scale)
-  // changes first, so the position is only known after that render.
-  const pendingSpotRef = useRef<{ pageNumber: number; y: number } | null>(null);
-  const goToPosition = useCallback(
-    (pageNumber: number, y: number) => {
-      pendingSpotRef.current = { pageNumber, y };
-      goToPage(pageNumber);
-    },
-    [goToPage],
-  );
-  useLayoutEffect(() => {
-    const spot = pendingSpotRef.current;
-    if (!spot || !scrollEl || tops === null || scale === null) return;
-    const index = mode === "continuous" ? spot.pageNumber - 1 : 0;
-    if (mode === "single" && spot.pageNumber !== currentPage) return;
-    pendingSpotRef.current = null;
-    // Leave some room above, so the mark is not stuck to the top edge.
-    scrollTo(tops[index] + spot.y * scale - scrollEl.clientHeight * 0.25, lastScrollRef.current.left);
-  });
+  const goToPage = useCallback((pageNumber: number) => reveal(pageNumber), [reveal]);
+  // Leaves some room above, so the mark is not stuck to the top edge.
+  const goToPosition = useCallback((pageNumber: number, y: number) => reveal(pageNumber, { y, aim: 0.25 }), [reveal]);
 
   useImperativeHandle(ref, () => ({ goToPage, goToPosition }), [goToPage, goToPosition]);
 
@@ -486,6 +522,7 @@ function ReadyViewer({
                 scale={scale}
                 search={pageSearch(search, currentPage)}
                 onGoToPage={goToPage}
+                onReveal={reveal}
                 annotations={annotationsFor(currentPage)}
                 translationLink={translationLink}
               />
@@ -498,6 +535,7 @@ function ReadyViewer({
               scrollRoot={scrollEl}
               search={search}
               onGoToPage={goToPage}
+              onReveal={reveal}
               annotationsFor={annotationsFor}
               translationLink={translationLink}
             />

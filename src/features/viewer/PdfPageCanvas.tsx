@@ -8,8 +8,8 @@ import { findRangesInTextLayer } from "@/lib/pdf/textSearch";
 
 import { AnnotationControls, AnnotationShapes, type PageAnnotations } from "@/features/annotations/AnnotationLayer";
 
-import { READING_LINE } from "./layout";
 import { PageLinkLayer } from "./PageLinkLayer";
+import type { RevealSpot } from "./PdfViewer";
 import "@/lib/pdf/textLayer.css";
 import { readerMessage } from "@/lib/errors";
 
@@ -30,6 +30,8 @@ type Props = {
   search?: PageSearch;
   /** For links inside the PDF that lead to another page. */
   onGoToPage: (pageNumber: number) => void;
+  /** Asks the viewer to bring a spot of a page into view. Pages never scroll by themselves. */
+  onReveal: (pageNumber: number, spot: RevealSpot) => void;
   annotations: PageAnnotations;
   /** Links this page's text with the translation pane while it is open. */
   translationLink?: TranslationLink;
@@ -46,7 +48,21 @@ export type TranslationLink = {
  * links and annotations in layers of their own, never in the canvas.
  * The parent must be positioned (for example `relative`) and the size of the page.
  */
-export function PdfPageCanvas({ pdf, pageNumber, scale, search, onGoToPage, annotations, translationLink }: Props) {
+export function PdfPageCanvas({
+  pdf,
+  pageNumber,
+  scale,
+  search,
+  onGoToPage,
+  onReveal,
+  annotations,
+  translationLink,
+}: Props) {
+  // Where a marked piece of text is on this page, in the terms the viewer scrolls by.
+  const spotOf = (range: Range, layer: HTMLElement) => {
+    const mark = range.getBoundingClientRect();
+    return { y: (mark.top - layer.getBoundingClientRect().top) / scale, clientX: mark.left + mark.width / 2 };
+  };
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textLayerRef = useRef<HTMLDivElement>(null);
   // Counts finished text layer renders, so highlights are placed again on the new text.
@@ -146,7 +162,7 @@ export function PdfPageCanvas({ pdf, pageNumber, scale, search, onGoToPage, anno
     // redrawing later does not pull the view back to it.
     if (active && scrolledForKeyRef.current !== activeKey) {
       scrolledForKeyRef.current = activeKey;
-      active.startContainer.parentElement?.scrollIntoView({ block: "center", inline: "nearest" });
+      onReveal(pageNumber, { ...spotOf(active, container), aim: 0.5 });
     }
   }, [query, activeIndex, activeKey, textVersion]);
 
@@ -167,7 +183,7 @@ export function PdfPageCanvas({ pdf, pageNumber, scale, search, onGoToPage, anno
     setSourceHighlight(range);
     if (range && hovered.jumpKey !== undefined && jumpedForKeyRef.current !== hovered.jumpKey) {
       jumpedForKeyRef.current = hovered.jumpKey;
-      bringIntoView(range, container);
+      onReveal(pageNumber, { ...spotOf(range, container), aim: 1 / 3, onlyIfHidden: true });
     }
     return () => setSourceHighlight(null);
   }, [hovered, textVersion]);
@@ -237,28 +253,4 @@ export function PdfPageCanvas({ pdf, pageNumber, scale, search, onGoToPage, anno
       <AnnotationControls {...annotations} pageNumber={pageNumber} scale={scale} textLayerRef={textLayerRef} />
     </>
   );
-}
-
-/**
- * Scrolls a marked spot into view only if it is not on screen already, and never so far that its
- * page stops being the current page: the current page is the one crossing a line near the top of
- * the screen, so centering a spot near the top of a page would hand "current" to the page before,
- * and the translation would switch pages under the reader.
- */
-function bringIntoView(range: Range, layer: HTMLElement) {
-  const scroller = layer.closest<HTMLElement>(".overflow-auto");
-  const page = layer.closest<HTMLElement>("[data-page]");
-  if (!scroller || !page) return;
-  const view = scroller.getBoundingClientRect();
-  const spot = range.getBoundingClientRect();
-  const margin = 24;
-  if (spot.top >= view.top + margin && spot.bottom <= view.bottom - margin) return;
-
-  // Aim for the spot a third of the way down the screen...
-  let move = spot.top - (view.top + view.height / 3);
-  // ...but keep the top of its page above the line that decides the current page.
-  const pageTopAfter = page.getBoundingClientRect().top - move;
-  const line = view.top + view.height * READING_LINE;
-  if (pageTopAfter > line) move += pageTopAfter - (line - margin);
-  scroller.scrollTo({ top: scroller.scrollTop + move, left: scroller.scrollLeft });
 }

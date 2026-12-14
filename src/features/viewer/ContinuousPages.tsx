@@ -4,6 +4,7 @@ import type { PageAnnotations } from "@/features/annotations/AnnotationLayer";
 import type { PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 
 import type { TranslationLink } from "./PdfPageCanvas";
+import type { RevealSpot } from "./PdfViewer";
 
 import { PAGE_GAP_PX, pageBoxSize } from "./layout";
 import { PdfPageCanvas } from "./PdfPageCanvas";
@@ -19,6 +20,7 @@ type Props = {
   scrollRoot: HTMLElement;
   search: ViewerSearch;
   onGoToPage: (pageNumber: number) => void;
+  onReveal: (pageNumber: number, spot: RevealSpot) => void;
   annotationsFor: (pageNumber: number) => PageAnnotations;
   translationLink?: TranslationLink;
 };
@@ -35,6 +37,7 @@ export function ContinuousPages({
   scrollRoot,
   search,
   onGoToPage,
+  onReveal,
   annotationsFor,
   translationLink,
 }: Props) {
@@ -62,6 +65,7 @@ export function ContinuousPages({
                 scale={scale}
                 search={pageSearch(search, pageNumber)}
                 onGoToPage={onGoToPage}
+                onReveal={onReveal}
                 annotations={annotationsFor(pageNumber)}
                 translationLink={translationLink}
               />
