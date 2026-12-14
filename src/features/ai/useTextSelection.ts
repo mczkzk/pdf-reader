@@ -1,6 +1,20 @@
 import { useCallback, useEffect, useState } from "react";
 
-export type PageSelection = { text: string; pageNumber: number };
+import { mapTextLayer, offsetOf } from "@/lib/pdf/textLayerMap";
+
+export type PageSelection = {
+  text: string;
+  pageNumber: number;
+  /**
+   * The text around the selection with the selected part between 【 and 】, so a question like
+   * "what does this refer to?" can be answered, and the right one of several equal words is
+   * meant. `null` when the place of the selection in the page text could not be found.
+   */
+  around: string | null;
+};
+
+// Enough for a few sentences on each side.
+const AROUND_CHARS = 400;
 
 /**
  * The last text the reader selected on a page. It survives clicks outside the pages (for example
@@ -26,7 +40,8 @@ export function useTextSelection() {
       // Every page, in either layout, is inside an element that carries its number.
       const pageNumber = Number(element.closest<HTMLElement>("[data-page]")?.dataset.page);
       if (!pageNumber) return;
-      setSelection({ text, pageNumber });
+      const layer = element.closest<HTMLElement>(".textLayer");
+      setSelection({ text, pageNumber, around: layer ? textAround(layer, current.getRangeAt(0)) : null });
     };
     document.addEventListener("selectionchange", onChange);
     return () => document.removeEventListener("selectionchange", onChange);
@@ -34,4 +49,14 @@ export function useTextSelection() {
 
   const clear = useCallback(() => setSelection(null), []);
   return { selection, clear };
+}
+
+function textAround(layer: HTMLElement, range: Range): string | null {
+  const map = mapTextLayer(layer);
+  const start = offsetOf(map, range.startContainer, range.startOffset);
+  const end = offsetOf(map, range.endContainer, range.endOffset);
+  if (start === null || end === null || end <= start) return null;
+  const before = map.text.slice(Math.max(0, start - AROUND_CHARS), start);
+  const after = map.text.slice(end, end + AROUND_CHARS);
+  return `${before}【${map.text.slice(start, end)}】${after}`;
 }

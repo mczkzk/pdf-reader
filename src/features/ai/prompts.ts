@@ -4,8 +4,12 @@ import type { ChatMessage } from "@/lib/ai/ollama";
 // passage in depth goes to an outside AI, so the conversation only answers questions.
 export type AiAction = { kind: "ask"; source: Source; question: string };
 
-/** The text the request is about: what the reader selected, or the page on screen. */
-export type Source = { kind: "selection" | "page"; text: string; pageNumber: number };
+/**
+ * What a question is about: the page, and the part of it the reader selected, if any. The page
+ * always goes along, because a question about a few selected words ("what does this refer to?")
+ * can only be answered from what is around them.
+ */
+export type Source = { pageNumber: number; pageText: string; selection: { text: string; around: string | null } | null };
 
 // Answers are in Japanese because the reader reads in Japanese; the books are often in English.
 const SYSTEM = [
@@ -19,9 +23,15 @@ const SYSTEM = [
 const MAX_SOURCE_CHARS = 12000;
 
 function quoted(source: Source): string {
-  const text = source.text.length > MAX_SOURCE_CHARS ? `${source.text.slice(0, MAX_SOURCE_CHARS)}…` : source.text;
-  const what = source.kind === "selection" ? `A passage selected on page ${source.pageNumber}` : `The text of page ${source.pageNumber}`;
-  return `${what}:\n"""\n${text}\n"""`;
+  const pageText =
+    source.pageText.length > MAX_SOURCE_CHARS ? `${source.pageText.slice(0, MAX_SOURCE_CHARS)}…` : source.pageText;
+  const page = `The text of page ${source.pageNumber}:\n"""\n${pageText}\n"""`;
+  if (!source.selection) return page;
+  const { text, around } = source.selection;
+  const selected = around
+    ? `On that page the reader selected the part between 【 and 】 in this passage:\n"""\n${around}\n"""`
+    : `On that page the reader selected:\n"""\n${text}\n"""`;
+  return `${page}\n\n${selected}\nThe question is about the selected part. Answer briefly and to the point.`;
 }
 
 export function buildMessages(action: AiAction, history: ChatMessage[]): ChatMessage[] {

@@ -29,3 +29,18 @@ test("a chapter summary is saved and comes back at once", async ({ page }) => {
   await expect(page.getByText(/保存済み/)).toHaveCount(2);
   expect(await calls()).toBe(1);
 });
+
+test("a question about a few selected words goes with the text around them", async ({ page }) => {
+  await selectText(page, /^Page 1$/);
+  await expect(page.getByText("選択中:")).toContainText("Page 1");
+  await page.getByRole("button", { name: "何を指してる？" }).click();
+  await expect(page.getByText("テストの返事です。")).toBeVisible();
+
+  const sent = await (await page.request.get("http://127.0.0.1:11435/last-chat")).json();
+  const message = sent.messages.at(-1).content as string;
+  // The whole page, the selection marked in its surroundings, and the question.
+  expect(message).toContain("The text of page 1:");
+  expect(message).toContain("bottom of 1");
+  expect(message).toContain("【Page 1】");
+  expect(message).toContain("Question: 何を指してる？");
+});

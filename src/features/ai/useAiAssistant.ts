@@ -92,7 +92,10 @@ export function useAiAssistant() {
   const run = useCallback(
     (action: AiAction) =>
       startTurn(
-        { request: describeAction(action), excerpt: action.source.text.slice(0, 120) },
+        {
+          request: describeAction(action),
+          excerpt: (action.source.selection?.text ?? action.source.pageText).slice(0, 120),
+        },
         async ({ model, skipThinking, signal, update }) => {
           const messages = buildMessages(action, history.current.slice(-HISTORY_MESSAGES));
           let raw = "";

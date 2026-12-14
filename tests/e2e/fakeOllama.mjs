@@ -10,6 +10,8 @@ const cors = {
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 };
 
+let lastChat = null;
+
 function json(res, body) {
   res.writeHead(200, { ...cors, "Content-Type": "application/json" });
   res.end(JSON.stringify(body));
@@ -37,6 +39,8 @@ http
       return res.end();
     }
     if (req.url === "/api/tags") return json(res, { models: [{ name: MODEL }] });
+    // For tests to check what the app sent.
+    if (req.url === "/last-chat") return json(res, lastChat);
     let body = "";
     req.on("data", (chunk) => (body += chunk));
     req.on("end", async () => {
@@ -46,6 +50,7 @@ http
         res.writeHead(404, cors);
         return res.end();
       }
+      lastChat = request;
       const prompt = request.messages?.at(-1)?.content ?? "";
       if (request.format) return json(res, { message: { role: "assistant", content: JSON.stringify(structured(request.format, prompt)) }, done: true });
       const answer = prompt.includes("Write a summary of the whole chapter") ? "章の要約です。\n- 要点1\n- 要点2" : "テストの返事です。";

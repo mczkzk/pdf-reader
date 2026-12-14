@@ -26,7 +26,11 @@ type Props = {
 // what it can do unattended and for free:
 // - この章を要約: the gist of the chapter being read, written ahead in the background and saved.
 //   Always about the chapter, whatever is selected: pages are an accident of printing.
-// - the question box: a quick question about the selection or the page, without leaving the app.
+// - the question box: a quick question about the selected words ("what does this refer to?") or
+//   the page, without leaving the app. Small questions like these are not worth a trip outside,
+//   and the answer starts within a second.
+const QUICK_QUESTIONS = ["何を指してる？", "どういう意味？", "なぜそう言える？"];
+
 export function AiPanel({ assistant, documentId, selection, currentPage, chapter, readPage, ask: askOutside }: Props) {
   const { connection, model, turns, writing } = assistant;
   const [question, setQuestion] = useState("");
@@ -43,21 +47,19 @@ export function AiPanel({ assistant, documentId, selection, currentPage, chapter
     if (chapter) void assistant.summarizeChapter({ documentId, chapter, readPage, fresh: false });
   }
 
-  async function ask() {
-    const q = question.trim();
+  async function ask(typed: string) {
+    const q = typed.trim();
     if (q === "") return;
-    let source;
-    if (selection) source = { kind: "selection" as const, ...selection };
-    else {
-      setPreparing(true);
-      try {
-        source = { kind: "page" as const, text: (await readPage(currentPage)).trim(), pageNumber: currentPage };
-      } finally {
-        setPreparing(false);
-      }
+    const pageNumber = selection?.pageNumber ?? currentPage;
+    setPreparing(true);
+    let pageText: string;
+    try {
+      pageText = (await readPage(pageNumber)).trim();
+    } finally {
+      setPreparing(false);
     }
     setQuestion("");
-    void assistant.run({ kind: "ask", source, question: q });
+    void assistant.run({ kind: "ask", source: { pageNumber, pageText, selection }, question: q });
   }
 
   const ready = connection.status === "ready" && model !== null;
@@ -143,6 +145,21 @@ export function AiPanel({ assistant, documentId, selection, currentPage, chapter
                 この章を要約
               </Button>
             </div>
+            {selection && (
+              <div className="flex flex-col gap-1 text-xs">
+                <span className="text-muted-foreground truncate" title={selection.text}>
+                  選択中: <span className="text-foreground">“{selection.text}”</span>
+                </span>
+                {/* The questions a reader most often has about a few words, one press each. */}
+                <div className="flex gap-1">
+                  {QUICK_QUESTIONS.map((q) => (
+                    <Button key={q} variant="outline" size="xs" className="flex-1" disabled={busy} onClick={() => void ask(q)}>
+                      {q}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="flex items-end gap-1">
               <textarea
                 aria-label="質問"
@@ -156,7 +173,7 @@ export function AiPanel({ assistant, documentId, selection, currentPage, chapter
                   // characters (IME) only confirms them.
                   if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
-                    if (!busy) void ask();
+                    if (!busy) void ask(question);
                   }
                 }}
               />
@@ -170,7 +187,7 @@ export function AiPanel({ assistant, documentId, selection, currentPage, chapter
                   aria-label="質問する"
                   title="質問する (Enter)"
                   disabled={busy || question.trim() === ""}
-                  onClick={() => void ask()}
+                  onClick={() => void ask(question)}
                 >
                   <Send />
                 </Button>
