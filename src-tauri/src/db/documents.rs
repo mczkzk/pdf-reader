@@ -116,7 +116,8 @@ pub fn relink(conn: &Connection, id: i64, file_path: &str) -> AppResult<Document
     get(conn, id)
 }
 
-/// Removes the entry and everything saved about it (reading position, and later notes).
+/// Removes the entry and everything saved about it (reading position, annotations, bookmarks,
+/// translations, summaries).
 /// The PDF file itself is not touched.
 pub fn remove(conn: &Connection, id: i64) -> AppResult<()> {
     let changed = conn.execute("DELETE FROM documents WHERE id = ?1", [id])?;

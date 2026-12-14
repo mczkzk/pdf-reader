@@ -1,49 +1,51 @@
 use serde::{Serialize, Serializer};
 
+// The messages are in Japanese because they are shown to the reader as they are (the UI is
+// Japanese): Tauri sends a failed command's error to the frontend as this text.
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
-    #[error("database error: {0}")]
+    #[error("データベースでエラーが起きました: {0}")]
     Database(#[from] rusqlite::Error),
 
-    #[error("migration to schema version {version} failed: {source}")]
+    #[error("データベースをバージョン {version} の形に更新できませんでした: {source}")]
     Migration {
         version: i64,
         source: rusqlite::Error,
     },
 
     #[error(
-        "the database was created by a newer version of this app (schema {found}, this app supports up to {supported})"
+        "このデータは、より新しいバージョンのアプリで作られています (データの形式 {found}、このアプリが扱えるのは {supported} まで)"
     )]
     SchemaTooNew { found: i64, supported: i64 },
 
-    #[error("the database lock is broken because an earlier operation crashed")]
+    #[error("前の処理が異常終了したため、データベースを使えません。アプリを起動し直してください")]
     DatabaseLockPoisoned,
 
-    #[error("file system error: {0}")]
+    #[error("ファイルを読み書きできませんでした: {0}")]
     Io(#[from] std::io::Error),
 
-    #[error("no document with id {0} in the library")]
+    #[error("この本はライブラリにありません (id {0})")]
     DocumentNotFound(i64),
 
-    #[error("the file is no longer at {0}. It may have been moved or deleted")]
+    #[error("ファイルが {0} に見つかりません。移動または削除された可能性があります")]
     FileMissing(String),
 
-    #[error("{0} is not a PDF file")]
+    #[error("{0} は PDF ファイルではありません")]
     NotAPdf(String),
 
-    #[error("{0} is not a library backup from this app")]
+    #[error("{0} は、このアプリのバックアップではありません")]
     NotABackup(String),
 
-    #[error("no bookmark with id {0}")]
+    #[error("このブックマークは見つかりません (id {0})")]
     BookmarkNotFound(i64),
 
-    #[error("no annotation with id {0}")]
+    #[error("この注釈は見つかりません (id {0})")]
     AnnotationNotFound(i64),
 
-    #[error("{0} is already in the library as another entry")]
+    #[error("{0} は、すでに別の本としてライブラリにあります")]
     AlreadyInLibrary(String),
 
-    #[error("could not find the app data folder: {0}")]
+    #[error("アプリのデータを置くフォルダが見つかりません: {0}")]
     AppDataDir(String),
 }
 

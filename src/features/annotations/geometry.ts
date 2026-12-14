@@ -1,7 +1,7 @@
 import type { Annotation, Rect } from "@/lib/api/annotations";
+import { clamp } from "@/lib/utils";
 
-const NOTE_SIZE_PT = 18;
-export { NOTE_SIZE_PT };
+export const NOTE_SIZE_PT = 18;
 
 /**
  * Joins the boxes the browser gives for selected text into one box per line, so overlapping
@@ -53,7 +53,7 @@ function distanceToSegment(x: number, y: number, [ax, ay]: [number, number], [bx
   const dy = by - ay;
   const lengthSquared = dx * dx + dy * dy;
   // Where along the segment the closest point lies, from 0 (start) to 1 (end).
-  const t = lengthSquared === 0 ? 0 : Math.min(Math.max(((x - ax) * dx + (y - ay) * dy) / lengthSquared, 0), 1);
+  const t = lengthSquared === 0 ? 0 : clamp(((x - ax) * dx + (y - ay) * dy) / lengthSquared, 0, 1);
   return Math.hypot(x - (ax + t * dx), y - (ay + t * dy));
 }
 

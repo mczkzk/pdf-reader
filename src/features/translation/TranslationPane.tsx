@@ -60,7 +60,7 @@ export function TranslationPane({ pageNumber, state, hovered, onHover, onJump, o
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3" onMouseLeave={() => onHover(null)}>
-        {(!state || state.status === "loading") && <p className="text-muted-foreground text-sm">準備しています…</p>}
+        {!state && <p className="text-muted-foreground text-sm">準備しています…</p>}
         {state?.status === "error" && (
           <div className="flex flex-col items-start gap-2 text-sm">
             <p className="text-destructive">{state.message}</p>

@@ -109,7 +109,7 @@ export function listChapters(items: OutlineItem[], pageCount: number): Chapter[]
   for (let page = 1; page <= pageCount; page++) {
     const chapter = chapterAt(items, page, pageCount);
     if (!chapter) continue;
-    const key = `${chapter.firstPage}-${chapter.lastPage}`;
+    const key = chapterKey(chapter);
     if (seen.has(key)) continue;
     seen.add(key);
     chapters.push(chapter);
@@ -117,4 +117,9 @@ export function listChapters(items: OutlineItem[], pageCount: number): Chapter[]
     page = chapter.lastPage;
   }
   return chapters;
+}
+
+/** Names a range of pages, to tell chapters (and their saved summaries) apart. */
+export function chapterKey(range: { firstPage: number; lastPage: number }): string {
+  return `${range.firstPage}-${range.lastPage}`;
 }

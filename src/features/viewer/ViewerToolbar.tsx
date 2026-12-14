@@ -206,9 +206,9 @@ function PageNumberInput({
       setText(String(currentPage));
       return;
     }
-    const clamped = Math.min(Math.max(n, 1), pageCount);
-    setText(String(clamped));
-    onGoToPage(clamped);
+    // Out-of-range numbers are brought into range by the viewer; the box then shows the page reached.
+    onGoToPage(n);
+    setText(String(currentPage));
   }
 
   return (

@@ -1,5 +1,7 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 
+import { getPageContent } from "./textSearch";
+
 /** A sentence, as characters `start` to `end` of the page text that `getPageText` builds. */
 export type SentenceSpan = { start: number; end: number; text: string };
 export type ParagraphSpan = { sentences: SentenceSpan[] };
@@ -13,25 +15,20 @@ type Line = { start: number; end: number; top: number; height: number; left: num
  * column).
  */
 export async function segmentPage(pdf: PDFDocumentProxy, pageNumber: number): Promise<ParagraphSpan[]> {
-  const page = await pdf.getPage(pageNumber);
-  const content = await page.getTextContent();
+  const { text, pieces } = await getPageContent(pdf, pageNumber);
 
-  // Build the same joined text as getPageText, noting where each line starts and ends.
-  let text = "";
+  // Group the pieces into lines, noting where each line starts and ends in the page text.
   const lines: Line[] = [];
   let line: Line | null = null;
-  for (const item of content.items) {
-    if (!("str" in item)) continue;
-    const [, , c, d, x, y] = item.transform as number[];
-    const height = Math.hypot(c, d) || item.height;
-    if (item.str !== "") {
-      line ??= { start: text.length, end: text.length, top: y, height, left: x };
+  for (const piece of pieces) {
+    const [, , c, d, x, y] = piece.transform;
+    const height = Math.hypot(c, d) || piece.height;
+    if (piece.end > piece.start) {
+      line ??= { start: piece.start, end: piece.end, top: y, height, left: x };
       line.height = Math.max(line.height, height);
     }
-    text += item.str;
-    if (line) line.end = text.length;
-    if (item.hasEOL) {
-      text += " ";
+    if (line) line.end = piece.end;
+    if (piece.endsLine) {
       if (line) lines.push(line);
       line = null;
     }

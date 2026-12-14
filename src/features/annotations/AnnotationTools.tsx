@@ -3,6 +3,7 @@ import { Eraser, Highlighter, MousePointer2, PenLine, Redo2, StickyNote, Undo2 }
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+import { ColorSwatch } from "./ColorSwatch";
 import { isMarkingTool, TOOL_COLORS, type Tool } from "./tools";
 
 type Props = {
@@ -66,18 +67,13 @@ export function AnnotationTools({
         aria-hidden={!isMarkingTool(tool)}
       >
         {(isMarkingTool(tool) ? TOOL_COLORS[tool] : TOOL_COLORS.pen).map((c) => (
-          <button
+          <ColorSwatch
             key={c}
-            type="button"
-            aria-label={`色 ${c}`}
-            aria-pressed={color === c}
-            className={cn(
-              "size-3.5 rounded-full ring-offset-1 ring-offset-background",
-              color === c ? "ring-foreground ring-2" : "ring-1 ring-black/20",
-            )}
-            style={{ background: c }}
-            tabIndex={isMarkingTool(tool) ? undefined : -1}
-            onClick={() => onColorChange(c)}
+            color={c}
+            selected={color === c}
+            size="size-3.5"
+            hidden={!isMarkingTool(tool)}
+            onSelect={() => onColorChange(c)}
           />
         ))}
       </div>

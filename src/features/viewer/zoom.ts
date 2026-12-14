@@ -1,4 +1,5 @@
 import type { ReadingPosition } from "@/lib/api/readingProgress";
+import { clamp } from "@/lib/utils";
 
 import { PAGE_PADDING_PX } from "./layout";
 import type { PageSize } from "./usePageSizes";
@@ -31,7 +32,7 @@ export function renderScale(zoom: Zoom, fitTo: PageSize, visible: PageSize): num
   // would also give every page zero height, so all of them would count as on screen and be drawn.
   const min = (MIN_PERCENT / 100) * CSS_PX_PER_POINT;
   const max = (MAX_PERCENT / 100) * CSS_PX_PER_POINT;
-  return Number.isFinite(scale) ? Math.min(Math.max(scale, min), max) : min;
+  return Number.isFinite(scale) ? clamp(scale, min, max) : min;
 }
 
 export function scaleToPercent(scale: number): number {
@@ -52,7 +53,7 @@ export function zoomFromSaved({ zoomFit, zoomLevel }: Pick<ReadingPosition, "zoo
   if (zoomFit === "width") return { kind: "fit-width" };
   if (zoomFit === "page") return { kind: "fit-page" };
   const value = Math.round(zoomLevel * 100);
-  return { kind: "percent", value: Math.min(Math.max(value, MIN_PERCENT), MAX_PERCENT) };
+  return { kind: "percent", value: clamp(value, MIN_PERCENT, MAX_PERCENT) };
 }
 
 /** `percent` is what is on screen, saved too for "fit" choices as a record of what they gave. */

@@ -14,21 +14,6 @@ use crate::db::summaries::{self, Summary};
 use crate::db::translations::{self, PageTranslation};
 use crate::error::{AppError, AppResult};
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DatabaseInfo {
-    pub path: String,
-    pub schema_version: i64,
-}
-
-#[tauri::command]
-pub fn get_database_info(db: State<'_, Database>) -> AppResult<DatabaseInfo> {
-    Ok(DatabaseInfo {
-        path: db.path().to_string_lossy().into_owned(),
-        schema_version: db.schema_version()?,
-    })
-}
-
 /// A library entry plus whether its PDF is still where it was registered.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

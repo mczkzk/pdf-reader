@@ -60,12 +60,10 @@ pub fn run(conn: &mut Connection, db_path: &Path) -> AppResult<()> {
 }
 
 fn backup_before_migration(conn: &Connection, db_path: &Path, from_version: i64) -> AppResult<()> {
-    let backup_path = db_path.with_extension(format!("v{from_version}.bak.db"));
-    if backup_path.exists() {
-        std::fs::remove_file(&backup_path)?;
-    }
-    conn.execute("VACUUM INTO ?1", [backup_path.to_string_lossy()])?;
-    Ok(())
+    super::backup::export(
+        conn,
+        &db_path.with_extension(format!("v{from_version}.bak.db")),
+    )
 }
 
 #[cfg(test)]

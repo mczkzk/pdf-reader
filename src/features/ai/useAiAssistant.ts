@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { canThink, chat, listModels, withoutThinking, type ChatMessage } from "@/lib/ai/ollama";
-import { summarizeChapter as writeChapterSummary } from "@/lib/ai/summarize";
-import { getSummary, saveSummary } from "@/lib/api/summaries";
+import { chapterSummary } from "@/features/prep/chapterSummary";
+import { canThink, chat, listModels, pickModel, saveModel, savedModel, withoutThinking, type ChatMessage } from "@/lib/ai/ollama";
+import { readerMessage } from "@/lib/errors";
 import type { Chapter } from "@/lib/pdf/outline";
 
 import { buildMessages, describeAction, type AiAction } from "./prompts";
@@ -23,28 +23,31 @@ export type Turn = {
 
 type Connection = { status: "checking" } | { status: "offline" } | { status: "ready"; models: string[] };
 
-const MODEL_KEY = "ai-model";
 // Earlier questions and answers sent along with a new question, so follow-ups make sense.
 // Kept short: each one may carry a whole page of text.
 const HISTORY_MESSAGES = 6;
 
+type TurnWork = (tools: {
+  model: string;
+  skipThinking: boolean;
+  signal: AbortSignal;
+  update: (change: Partial<Turn>) => void;
+}) => Promise<Partial<Turn>>;
+
 export function useAiAssistant() {
   const [connection, setConnection] = useState<Connection>({ status: "checking" });
-  const [model, setModelState] = useState<string | null>(() => localStorage.getItem(MODEL_KEY));
+  const [model, setModelState] = useState<string | null>(savedModel);
   const [turns, setTurns] = useState<Turn[]>([]);
   const history = useRef<ChatMessage[]>([]);
   const abortRef = useRef<AbortController | null>(null);
   const nextId = useRef(1);
-  // Asked once per model, since it never changes for a model.
-  const thinkingModels = useRef(new Map<string, boolean>());
 
   const connect = useCallback(async () => {
     setConnection({ status: "checking" });
     try {
       const models = await listModels(AbortSignal.timeout(3000));
       setConnection({ status: "ready", models });
-      // Keep the saved choice if it is still installed; otherwise take the first model.
-      setModelState((current) => (current && models.includes(current) ? current : (models[0] ?? null)));
+      setModelState((current) => pickModel(models, current));
     } catch {
       setConnection({ status: "offline" });
     }
@@ -55,43 +58,30 @@ export function useAiAssistant() {
   }, [connect]);
 
   const setModel = useCallback((name: string) => {
-    localStorage.setItem(MODEL_KEY, name);
+    saveModel(name);
     setModelState(name);
   }, []);
 
-  const updateTurn = (id: number, change: Partial<Turn>) =>
-    setTurns((list) => list.map((t) => (t.id === id ? { ...t, ...change } : t)));
-
-  const run = useCallback(
-    async (action: AiAction) => {
+  /**
+   * Adds a turn to the conversation and runs `work` for it: one at a time, stoppable, and with
+   * failures shown in the turn. `work` resolves with what the finished turn should show.
+   */
+  const startTurn = useCallback(
+    async (turn: Pick<Turn, "request" | "excerpt" | "chapter">, work: TurnWork) => {
       if (!model || abortRef.current) return;
       const id = nextId.current++;
-      const excerpt = action.source.text.slice(0, 120);
-      setTurns((list) => [...list, { id, request: describeAction(action), excerpt, answer: "", status: "writing" }]);
+      const update = (change: Partial<Turn>) =>
+        setTurns((list) => list.map((t) => (t.id === id ? { ...t, ...change } : t)));
+      setTurns((list) => [...list, { ...turn, id, answer: "", status: "writing" }]);
 
-      const messages = buildMessages(action, history.current.slice(-HISTORY_MESSAGES));
       const controller = new AbortController();
       abortRef.current = controller;
-      let raw = "";
       try {
-        if (!thinkingModels.current.has(model)) {
-          thinkingModels.current.set(model, await canThink(model).catch(() => false));
-        }
-        const answer = await chat({
-          model,
-          messages,
-          signal: controller.signal,
-          skipThinking: thinkingModels.current.get(model) ?? false,
-          onText: (piece) => {
-            raw += piece;
-            updateTurn(id, { answer: withoutThinking(raw) });
-          },
-        });
-        updateTurn(id, { answer: withoutThinking(answer), status: "done" });
-        history.current.push(messages[messages.length - 1], { role: "assistant", content: withoutThinking(answer) });
+        const skipThinking = await canThink(model);
+        update({ ...(await work({ model, skipThinking, signal: controller.signal, update })), status: "done", progress: undefined });
       } catch (e) {
-        if (controller.signal.aborted) updateTurn(id, { status: "stopped" });
-        else updateTurn(id, { status: "error", error: String(e) });
+        if (controller.signal.aborted) update({ status: "stopped", progress: undefined });
+        else update({ status: "error", error: readerMessage(e), progress: undefined });
       } finally {
         abortRef.current = null;
       }
@@ -99,12 +89,38 @@ export function useAiAssistant() {
     [model],
   );
 
+  const run = useCallback(
+    (action: AiAction) =>
+      startTurn(
+        { request: describeAction(action), excerpt: action.source.text.slice(0, 120) },
+        async ({ model, skipThinking, signal, update }) => {
+          const messages = buildMessages(action, history.current.slice(-HISTORY_MESSAGES));
+          let raw = "";
+          const answer = withoutThinking(
+            await chat({
+              model,
+              messages,
+              signal,
+              skipThinking,
+              onText: (piece) => {
+                raw += piece;
+                update({ answer: withoutThinking(raw) });
+              },
+            }),
+          );
+          history.current.push(messages[messages.length - 1], { role: "assistant", content: answer });
+          return { answer };
+        },
+      ),
+    [startTurn],
+  );
+
   /**
    * Shows the saved summary of a chapter, or writes one (and saves it). `fresh` writes it again.
    * The summary also joins the conversation, so follow-up questions can refer to it.
    */
   const summarizeChapter = useCallback(
-    async ({
+    ({
       documentId,
       chapter,
       readPage,
@@ -114,55 +130,32 @@ export function useAiAssistant() {
       chapter: Chapter;
       readPage: (pageNumber: number) => Promise<string>;
       fresh: boolean;
-    }) => {
-      if (!model || abortRef.current) return;
-      const id = nextId.current++;
-      const request = `この章を要約: ${chapter.title}`;
-      setTurns((list) => [
-        ...list,
-        { id, request, excerpt: `p.${chapter.firstPage}–${chapter.lastPage}`, answer: "", status: "writing", chapter: { ...chapter, saved: false } },
-      ]);
-      const remember = (text: string) =>
-        history.current.push(
-          { role: "user", content: `Summarize the chapter "${chapter.title}" (pages ${chapter.firstPage}-${chapter.lastPage}).` },
-          { role: "assistant", content: text },
-        );
-
-      const controller = new AbortController();
-      abortRef.current = controller;
-      try {
-        if (!fresh) {
-          const saved = await getSummary(documentId, chapter.firstPage, chapter.lastPage);
-          if (saved) {
-            updateTurn(id, { answer: saved.text, status: "done", chapter: { ...chapter, saved: true, model: saved.model } });
-            remember(saved.text);
-            return;
-          }
-        }
-        if (!thinkingModels.current.has(model)) {
-          thinkingModels.current.set(model, await canThink(model).catch(() => false));
-        }
-        const pageNumbers = Array.from({ length: chapter.lastPage - chapter.firstPage + 1 }, (_, i) => chapter.firstPage + i);
-        const pages = await Promise.all(pageNumbers.map(readPage));
-        const text = await writeChapterSummary({
-          model,
-          title: chapter.title,
-          pages,
-          skipThinking: thinkingModels.current.get(model) ?? false,
-          signal: controller.signal,
-          onProgress: (done, total) => updateTurn(id, { progress: { done, total } }),
-        });
-        await saveSummary(documentId, { ...chapter, model, text });
-        updateTurn(id, { answer: text, status: "done", progress: undefined, chapter: { ...chapter, saved: true, model } });
-        remember(text);
-      } catch (e) {
-        if (controller.signal.aborted) updateTurn(id, { status: "stopped", progress: undefined });
-        else updateTurn(id, { status: "error", error: String(e), progress: undefined });
-      } finally {
-        abortRef.current = null;
-      }
-    },
-    [model],
+    }) =>
+      startTurn(
+        {
+          request: `この章を要約: ${chapter.title}`,
+          excerpt: `p.${chapter.firstPage}–${chapter.lastPage}`,
+          chapter: { ...chapter, saved: false },
+        },
+        async ({ model, skipThinking, signal, update }) => {
+          const summary = await chapterSummary({
+            documentId,
+            chapter,
+            readPage,
+            model,
+            skipThinking,
+            signal,
+            fresh,
+            onProgress: (done, total) => update({ progress: { done, total } }),
+          });
+          history.current.push(
+            { role: "user", content: `Summarize the chapter "${chapter.title}" (pages ${chapter.firstPage}-${chapter.lastPage}).` },
+            { role: "assistant", content: summary.text },
+          );
+          return { answer: summary.text, chapter: { ...chapter, saved: true, model: summary.model } };
+        },
+      ),
+    [startTurn],
   );
 
   const stop = useCallback(() => abortRef.current?.abort(), []);

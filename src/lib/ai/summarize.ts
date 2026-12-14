@@ -1,4 +1,4 @@
-import { OLLAMA_URL } from "./ollama";
+import { chatOnce } from "./ollama";
 
 const SYSTEM = [
   "You summarize parts of books for a Japanese reader.",
@@ -9,7 +9,6 @@ const SYSTEM = [
 // About as much English text as fits comfortably in what a small model reads at once, with
 // room left for the instructions and the answer.
 const CHUNK_CHARS = 9000;
-const CONTEXT_TOKENS = 8192;
 
 /**
  * Summarizes a chapter. A chapter is usually longer than the model can read at once, so its
@@ -29,18 +28,18 @@ export async function summarizeChapter({
   pages: string[];
   skipThinking: boolean;
   signal: AbortSignal;
-  onProgress: (done: number, total: number) => void;
+  onProgress?: (done: number, total: number) => void;
 }): Promise<string> {
   const chunks = chunk(pages);
   const total = chunks.length === 1 ? 1 : chunks.length + 1;
   if (chunks.length === 1) {
     const summary = await ask(model, skipThinking, signal, finalRequest(title, chunks[0], "text"));
-    onProgress(1, 1);
+    onProgress?.(1, 1);
     return summary;
   }
   const notes: string[] = [];
   for (const [i, text] of chunks.entries()) {
-    onProgress(i, total);
+    onProgress?.(i, total);
     notes.push(
       await ask(
         model,
@@ -50,9 +49,9 @@ export async function summarizeChapter({
       ),
     );
   }
-  onProgress(chunks.length, total);
+  onProgress?.(chunks.length, total);
   const summary = await ask(model, skipThinking, signal, finalRequest(title, notes.join("\n"), "notes"));
-  onProgress(total, total);
+  onProgress?.(total, total);
   return summary;
 }
 
@@ -85,24 +84,6 @@ function chunk(pages: string[]): string[] {
   return chunks.length > 0 ? chunks : [""];
 }
 
-async function ask(model: string, skipThinking: boolean, signal: AbortSignal, content: string): Promise<string> {
-  const response = await fetch(`${OLLAMA_URL}/api/chat`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    signal,
-    body: JSON.stringify({
-      model,
-      stream: false,
-      ...(skipThinking ? { think: false } : {}),
-      // Ollama reads only the first 4096 tokens by default, which would silently cut the text.
-      options: { num_ctx: CONTEXT_TOKENS, temperature: 0.3 },
-      messages: [
-        { role: "system", content: SYSTEM },
-        { role: "user", content },
-      ],
-    }),
-  });
-  if (!response.ok) throw new Error(`Ollama answered ${response.status}: ${await response.text().catch(() => "")}`);
-  const body = (await response.json()) as { message?: { content?: string } };
-  return (body.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+function ask(model: string, skipThinking: boolean, signal: AbortSignal, content: string): Promise<string> {
+  return chatOnce({ model, system: SYSTEM, content, skipThinking, signal, temperature: 0.3 });
 }

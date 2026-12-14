@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Bookmark } from "lucide-react";
 
+import { useNearPages } from "@/features/viewer/useNearPages";
 import { usePageSizes } from "@/features/viewer/usePageSizes";
 import type { PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 import { cn } from "@/lib/utils";
@@ -17,32 +18,10 @@ const THUMBNAIL_WIDTH = 140;
 /** Small pictures of every page. Only those near the visible part of the list are drawn. */
 export function ThumbnailPanel({ pdf, currentPage, bookmarkedPages, onSelectPage }: Props) {
   const sizes = usePageSizes(pdf);
-  const listRef = useRef<HTMLUListElement>(null);
+  // State, not a ref, so the list is watched once it exists (it is not drawn while sizes load).
+  const [list, setList] = useState<HTMLUListElement | null>(null);
   const itemRefs = useRef<(HTMLLIElement | null)[]>([]);
-  const [nearPages, setNearPages] = useState<Set<number>>(() => new Set());
-
-  useEffect(() => {
-    const root = listRef.current;
-    if (!root || sizes === null) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        setNearPages((prev) => {
-          const next = new Set(prev);
-          for (const entry of entries) {
-            const n = Number((entry.target as HTMLElement).dataset.page);
-            if (entry.isIntersecting) next.add(n);
-            else next.delete(n);
-          }
-          return next;
-        });
-      },
-      { root, rootMargin: "100% 0px" },
-    );
-    for (const el of itemRefs.current) {
-      if (el) observer.observe(el);
-    }
-    return () => observer.disconnect();
-  }, [sizes]);
+  const nearPages = useNearPages(list, itemRefs, sizes);
 
   // Keep the page being read in view in the list, also when the list first opens.
   useEffect(() => {
@@ -54,7 +33,7 @@ export function ThumbnailPanel({ pdf, currentPage, bookmarkedPages, onSelectPage
   }
 
   return (
-    <ul ref={listRef} aria-label="ページ一覧" className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
+    <ul ref={setList} aria-label="ページ一覧" className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
       {sizes.map((size, i) => {
         const pageNumber = i + 1;
         const height = Math.round((size.height / size.width) * THUMBNAIL_WIDTH);

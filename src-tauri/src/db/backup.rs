@@ -6,8 +6,8 @@ use rusqlite::{Connection, MAIN_DB};
 use super::migrations;
 use crate::error::{AppError, AppResult};
 
-/// Writes a copy of the whole library (entries, reading positions, annotations, bookmarks) to
-/// `dest`. The PDF files themselves are not included. A file already at `dest` is replaced: the
+/// Writes a copy of the whole library (entries, reading positions, annotations, bookmarks,
+/// translations, summaries) to `dest`. The PDF files themselves are not included. A file already at `dest` is replaced: the
 /// save dialog has asked the user about that.
 pub fn export(conn: &Connection, dest: &Path) -> AppResult<()> {
     if dest.exists() {

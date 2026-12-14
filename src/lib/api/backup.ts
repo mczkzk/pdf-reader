@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 
-/** Writes a copy of the library (entries, reading positions, annotations; not the PDFs) to `path`. */
+/** Writes a copy of the library (entries, reading positions, annotations, bookmarks, translations, summaries; not the PDFs) to `path`. */
 export function exportBackup(path: string): Promise<void> {
   return invoke<void>("export_backup", { path });
 }

@@ -1,4 +1,6 @@
-import { OLLAMA_URL } from "./ollama";
+import type { ExpressionNote } from "@/lib/api/translations";
+
+import { chatJson } from "./ollama";
 
 const SYSTEM = [
   "You translate books into natural, easy-to-read Japanese for a Japanese reader who is learning English.",
@@ -6,13 +8,8 @@ const SYSTEM = [
   "Translate every sentence you are given; never merge, split, skip or explain them in the translation itself.",
 ].join(" ");
 
-/** An English expression a learner may not know, explained in Japanese. */
-export type ExpressionNote = {
-  /** Exactly as it appears in the original text, so it can be found and marked there. */
-  expression: string;
-  meaning: string;
-  explanation: string;
-};
+/** An English expression a learner may not know, explained in Japanese, as the model returns it. */
+type ModelNote = Pick<ExpressionNote, "expression" | "meaning" | "explanation">;
 
 // Enough to cover what most pages need, few enough to stay quick to read.
 const MAX_NOTES = 8;
@@ -71,7 +68,7 @@ export async function explainExpressions({
   text: string;
   skipThinking: boolean;
   signal: AbortSignal;
-}): Promise<ExpressionNote[]> {
+}): Promise<ModelNote[]> {
   const parsed = (await askJson({
     model,
     skipThinking,
@@ -101,42 +98,11 @@ export async function explainExpressions({
   return Array.isArray(parsed.notes) ? parsed.notes.filter(isNote) : [];
 }
 
-async function askJson({
-  model,
-  skipThinking,
-  signal,
-  format,
-  content,
-}: {
-  model: string;
-  skipThinking: boolean;
-  signal: AbortSignal;
-  format: object;
-  content: string;
-}): Promise<unknown> {
-  const response = await fetch(`${OLLAMA_URL}/api/chat`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    signal,
-    body: JSON.stringify({
-      model,
-      stream: false,
-      ...(skipThinking ? { think: false } : {}),
-      format,
-      // Ollama reads only the first 4096 tokens by default; a full page needs more room.
-      options: { temperature: 0.2, num_ctx: 8192 },
-      messages: [
-        { role: "system", content: SYSTEM },
-        { role: "user", content },
-      ],
-    }),
-  });
-  if (!response.ok) throw new Error(`Ollama answered ${response.status}: ${await response.text().catch(() => "")}`);
-  const body = (await response.json()) as { message?: { content?: string } };
-  return JSON.parse(body.message?.content ?? "{}");
+function askJson(request: { model: string; skipThinking: boolean; signal: AbortSignal; format: object; content: string }) {
+  return chatJson({ ...request, system: SYSTEM, temperature: 0.2 });
 }
 
-function isNote(value: unknown): value is ExpressionNote {
+function isNote(value: unknown): value is ModelNote {
   if (typeof value !== "object" || value === null) return false;
   const { expression, meaning, explanation } = value as Record<string, unknown>;
   return typeof expression === "string" && expression.trim() !== "" && typeof meaning === "string" && typeof explanation === "string";

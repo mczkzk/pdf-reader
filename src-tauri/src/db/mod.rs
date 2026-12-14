@@ -48,10 +48,6 @@ impl Database {
         self.conn.lock().map_err(|_| AppError::DatabaseLockPoisoned)
     }
 
-    pub fn path(&self) -> &Path {
-        &self.path
-    }
-
     /// Writes a copy of the whole library to `dest`.
     pub fn export_backup(&self, dest: &Path) -> AppResult<()> {
         let conn = self.conn()?;
@@ -66,11 +62,6 @@ impl Database {
         let mut conn = self.conn()?;
         backup::import(&mut conn, source, work_dir, &safety_copy)?;
         Ok(safety_copy)
-    }
-
-    pub fn schema_version(&self) -> AppResult<i64> {
-        let conn = self.conn()?;
-        migrations::current_version(&conn)
     }
 }
 

@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { cn } from "@/lib/utils";
+import { clamp, cn } from "@/lib/utils";
 
 type Props = {
   /** Which edge the pane is on. Its handle is on the opposite edge, facing the page. */
@@ -12,16 +12,15 @@ type Props = {
   minWidth: number;
   maxWidth: number;
   defaultWidth: number;
-  className?: string;
   children: React.ReactNode;
 };
 
 /** A side pane whose width the reader sets by dragging its inner edge. Double-click resets it. */
-export function ResizablePane({ side, storageKey, label, minWidth, maxWidth, defaultWidth, className, children }: Props) {
-  const clamp = (w: number) => Math.min(Math.max(w, minWidth), maxWidth);
+export function ResizablePane({ side, storageKey, label, minWidth, maxWidth, defaultWidth, children }: Props) {
+  const fit = (w: number) => clamp(w, minWidth, maxWidth);
   const [width, setWidth] = useState(() => {
     const saved = Number(localStorage.getItem(storageKey));
-    return Number.isFinite(saved) && saved > 0 ? clamp(saved) : defaultWidth;
+    return Number.isFinite(saved) && saved > 0 ? fit(saved) : defaultWidth;
   });
 
   function startResize(e: React.PointerEvent<HTMLDivElement>) {
@@ -34,7 +33,7 @@ export function ResizablePane({ side, storageKey, label, minWidth, maxWidth, def
     const onMove = (move: PointerEvent) => {
       // A right-side pane grows when its left edge is dragged to the left.
       const moved = side === "left" ? move.clientX - startX : startX - move.clientX;
-      latest = clamp(startWidth + moved);
+      latest = fit(startWidth + moved);
       setWidth(latest);
     };
     const onUp = () => {
@@ -50,7 +49,6 @@ export function ResizablePane({ side, storageKey, label, minWidth, maxWidth, def
       className={cn(
         "bg-sidebar text-sidebar-foreground relative flex h-full shrink-0 flex-col",
         side === "left" ? "border-r" : "border-l",
-        className,
       )}
       style={{ width }}
     >

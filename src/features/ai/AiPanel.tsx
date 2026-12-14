@@ -93,7 +93,7 @@ export function AiPanel({ assistant, documentId, selection, onClearSelection, cu
             ))}
           </select>
         ) : (
-          <span className="flex-1 text-sm font-semibold">AI</span>
+          <span className="flex-1" />
         )}
         <Button
           variant="ghost"

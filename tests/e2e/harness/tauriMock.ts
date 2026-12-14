@@ -1,5 +1,5 @@
 // Stands in for the Rust side of the app (src-tauri) in the end-to-end tests: every command the
-// frontend calls, backed by localStorage instead of SQLite, so a page reload acts like an app
+// frontend calls (error texts are copied from src-tauri/src/error.rs), backed by localStorage instead of SQLite, so a page reload acts like an app
 // restart. Tests read `window.calls` to check what was called, and in what order.
 import { makePdf } from "./makePdf";
 
@@ -12,6 +12,7 @@ type Store = {
   translations: Record<string, unknown>;
   summaries: Record<string, Record<string, unknown>>;
   nextId: number;
+  nextDocId: number;
 };
 
 const testWindow = window as unknown as { calls: string[] };
@@ -37,6 +38,7 @@ function initialStore(): Store {
     translations: {},
     summaries: {},
     nextId: 1,
+    nextDocId: 4,
   };
 }
 
@@ -55,7 +57,7 @@ export async function invoke(cmd: string, args: any = {}): Promise<unknown> {
   const s = load();
   const doc = () => {
     const d = s.docs.find((x) => x.id === args.id);
-    if (!d) throw `no document with id ${args.id} in the library`;
+    if (!d) throw `この本はライブラリにありません (id ${args.id})`;
     return d;
   };
   const now = new Date().toISOString();
@@ -66,8 +68,19 @@ export async function invoke(cmd: string, args: any = {}): Promise<unknown> {
         .sort((a, b) => (b.lastReadAt ?? "").localeCompare(a.lastReadAt ?? "") || b.createdAt.localeCompare(a.createdAt));
     case "read_document_file": {
       const d = doc();
-      if (!fileExists(d.filePath)) throw `the file is no longer at ${d.filePath}`;
+      if (!fileExists(d.filePath)) throw `ファイルが ${d.filePath} に見つかりません。移動または削除された可能性があります`;
       return makePdf(40, d.id === 1).buffer;
+    }
+    case "add_document": {
+      // Adding the same file twice gives the entry already there, like the real library.
+      let d = s.docs.find((x) => x.filePath === args.path);
+      if (!d) {
+        const title = String(args.path).split("/").pop()!.replace(/\.pdf$/i, "");
+        d = { id: s.nextDocId++, filePath: args.path, title, author: null, pageCount: 0, createdAt: now, updatedAt: now };
+        s.docs.push(d);
+        save(s);
+      }
+      return entry(d, s);
     }
     case "update_document_metadata":
       return entry(doc(), s);
@@ -80,7 +93,7 @@ export async function invoke(cmd: string, args: any = {}): Promise<unknown> {
       return s.progress[args.id];
     case "relink_document": {
       const d = doc();
-      if (s.docs.some((o) => o.id !== d.id && o.filePath === args.path)) throw `${args.path} is already in the library as another entry`;
+      if (s.docs.some((o) => o.id !== d.id && o.filePath === args.path)) throw `${args.path} は、すでに別の本としてライブラリにあります`;
       d.filePath = args.path;
       d.pageCount = 0;
       save(s);
@@ -101,7 +114,7 @@ export async function invoke(cmd: string, args: any = {}): Promise<unknown> {
     }
     case "update_annotation": {
       const a = s.annotations.find((x) => x.id === args.annotationId);
-      if (!a) throw "no annotation";
+      if (!a) throw `この注釈は見つかりません (id ${args.annotationId})`;
       Object.assign(a, { color: args.annotation.color, data: args.annotation.data, text: args.annotation.text, updatedAt: now });
       save(s);
       return a;

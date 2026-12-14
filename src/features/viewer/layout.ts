@@ -32,3 +32,7 @@ export function pageIndexAt(tops: number[], y: number): number {
   }
   return low;
 }
+
+// How far down the screen (as a fraction of its height) a page must reach to count as the current
+// page while scrolling. Near the top, so jumping to a page, which puts its top there, makes it current.
+export const READING_LINE = 0.1;

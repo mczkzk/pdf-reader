@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import type { Annotation, Rect } from "@/lib/api/annotations";
 import { cn } from "@/lib/utils";
 
+import { ColorSwatch } from "./ColorSwatch";
 import { hitTest, inkPath, mergeLineRects, NOTE_SIZE_PT } from "./geometry";
 import { PEN_WIDTH_PT, TOOL_COLORS, type Tool } from "./tools";
 import type { AnnotationsState } from "./useAnnotations";
@@ -117,7 +118,8 @@ export function AnnotationControls({
     };
     page.addEventListener("click", onClick);
     return () => page.removeEventListener("click", onClick);
-  });
+    // toPagePoint only depends on scale.
+  }, [tool, annotations, scale]);
 
   const toPagePoint = (e: { clientX: number; clientY: number }): [number, number] => {
     const box = rootRef.current!.getBoundingClientRect();
@@ -323,17 +325,12 @@ function MarkEditor({
           )}
           <div className="flex items-center gap-1.5" role="group" aria-label="色">
             {palette.map((c) => (
-              <button
+              <ColorSwatch
                 key={c}
-                type="button"
-                aria-label={`色 ${c}`}
-                aria-pressed={annotation.color === c}
-                className={cn(
-                  "ring-offset-background size-5 rounded-full ring-offset-1",
-                  annotation.color === c ? "ring-foreground ring-2" : "ring-1 ring-black/20",
-                )}
-                style={{ background: c }}
-                onClick={() => annotation.color !== c && void actions.update(annotation, { ...annotation, color: c })}
+                color={c}
+                selected={annotation.color === c}
+                size="size-5"
+                onSelect={() => annotation.color !== c && void actions.update(annotation, { ...annotation, color: c })}
               />
             ))}
             <Button

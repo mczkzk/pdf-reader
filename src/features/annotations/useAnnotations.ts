@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { readerMessage } from "@/lib/errors";
 
 import {
   createAnnotation,
@@ -42,7 +43,7 @@ export function useAnnotations(documentId: number | null) {
     let cancelled = false;
     listAnnotations(documentId).then(
       (list) => !cancelled && setAnnotations(list),
-      (e: unknown) => !cancelled && setError(`注釈を読み込めませんでした: ${String(e)}`),
+      (e: unknown) => !cancelled && setError(`注釈を読み込めませんでした: ${readerMessage(e)}`),
     );
     return () => {
       cancelled = true;
@@ -51,7 +52,12 @@ export function useAnnotations(documentId: number | null) {
 
   /** In reading order: by page, then from the top of the page down. */
   const all = useMemo(
-    () => [...annotations].sort((a, b) => a.pageNumber - b.pageNumber || topOf(a) - topOf(b)),
+    () =>
+      annotations
+        // Measured once each, not on every comparison: a drawing can have thousands of points.
+        .map((annotation) => ({ annotation, top: topOf(annotation) }))
+        .sort((a, b) => a.annotation.pageNumber - b.annotation.pageNumber || a.top - b.top)
+        .map(({ annotation }) => annotation),
     [annotations],
   );
 
@@ -67,7 +73,7 @@ export function useAnnotations(documentId: number | null) {
 
   const run = useCallback(<T,>(task: () => Promise<T>): Promise<T | null> => {
     const next = queue.current.then(task).catch((e: unknown) => {
-      setError(`変更を保存できませんでした: ${String(e)}`);
+      setError(`変更を保存できませんでした: ${readerMessage(e)}`);
       return null;
     });
     queue.current = next;
@@ -91,7 +97,7 @@ export function useAnnotations(documentId: number | null) {
   const create = useCallback(
     (input: AnnotationInput) =>
       run(async () => {
-        if (documentId === null) throw new Error("no document is open");
+        if (documentId === null) throw new Error("本が開かれていません");
         const created = await createAnnotation(documentId, input);
         put(created);
         record({ type: "create", after: created });
@@ -187,7 +193,8 @@ export function topOf(a: Annotation): number {
     case "highlight":
       return Math.min(...a.data.rects.map((r) => r.y));
     case "ink":
-      return Math.min(...a.data.points.map(([, y]) => y));
+      // A loop, since spreading thousands of points into Math.min can overflow the call stack.
+      return a.data.points.reduce((top, [, y]) => Math.min(top, y), Infinity);
     case "note":
       return a.data.y;
   }

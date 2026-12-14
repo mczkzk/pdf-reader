@@ -24,6 +24,7 @@ import { useBookWorker } from "@/features/prep/useBookWorker";
 import { WorkerStatus } from "@/features/prep/WorkerStatus";
 import { PdfViewer, type PdfViewerHandle } from "@/features/viewer/PdfViewer";
 import type { DocumentEntry } from "@/lib/api/documents";
+import { useRememberedToggle } from "@/lib/useRememberedToggle";
 import { chapterAt, sectionTitleAt, type OutlineItem } from "@/lib/pdf/outline";
 import type { PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 import { getPageText } from "@/lib/pdf/textSearch";
@@ -94,11 +95,12 @@ function App() {
   );
   const assistant = useAiAssistant();
   assistantWritingRef.current = assistant.writing;
-  const textSelection = useTextSelection(currentPage);
+  const textSelection = useTextSelection();
   const { clear: clearTextSelection } = textSelection;
   useEffect(() => clearTextSelection(), [selectedId, clearTextSelection]);
 
-  // Cmd+F opens search, Cmd+G and Shift+Cmd+G step through the matches, as in other Mac apps.
+  // Shortcuts for the columns (Cmd+\, T, J) and for search: Cmd+F opens it, Cmd+G and
+  // Shift+Cmd+G step through the matches, as in other Mac apps.
   const { next: nextMatch, previous: previousMatch } = search;
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -336,18 +338,3 @@ function App() {
 }
 
 export default App;
-
-/** An open or closed state that is remembered between launches. */
-function useRememberedToggle(key: string, initial: boolean): [boolean, () => void] {
-  const [open, setOpen] = useState(() => {
-    const saved = localStorage.getItem(key);
-    return saved === null ? initial : saved === "true";
-  });
-  const toggle = useCallback(() => {
-    setOpen((current) => {
-      localStorage.setItem(key, String(!current));
-      return !current;
-    });
-  }, [key]);
-  return [open, toggle];
-}

@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { confirm, open, save } from "@tauri-apps/plugin-dialog";
 
 import { exportBackup, importBackup } from "@/lib/api/backup";
+import { readerMessage } from "@/lib/errors";
 
 const FILTERS = [{ name: "ライブラリのバックアップ", extensions: ["db"] }];
 
@@ -24,7 +25,7 @@ export function useBackup({
       await exportBackup(path);
       setMessage({ tone: "info", text: `${path} に書き出しました。PDF ファイル自体は含まれません。` });
     } catch (e) {
-      setMessage({ tone: "error", text: `書き出せませんでした: ${String(e)}` });
+      setMessage({ tone: "error", text: `書き出せませんでした: ${readerMessage(e)}` });
     }
   }, []);
 
@@ -45,7 +46,7 @@ export function useBackup({
       const previous = await importBackup(path);
       setMessage({ tone: "info", text: `戻しました。それまでのライブラリは ${previous} に残してあります。` });
     } catch (e) {
-      setMessage({ tone: "error", text: `戻せませんでした: ${String(e)}` });
+      setMessage({ tone: "error", text: `戻せませんでした: ${readerMessage(e)}` });
     } finally {
       afterRestore();
     }

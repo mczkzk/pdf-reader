@@ -22,7 +22,6 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            commands::get_database_info,
             commands::list_documents,
             commands::add_document,
             commands::update_document_metadata,

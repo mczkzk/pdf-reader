@@ -1,4 +1,5 @@
 import { confirm, open } from "@tauri-apps/plugin-dialog";
+import { readerMessage } from "@/lib/errors";
 import { useCallback, useEffect, useState } from "react";
 
 import {
@@ -18,7 +19,7 @@ export function useLibrary() {
       setDocuments(await listDocuments());
       setError(null);
     } catch (e) {
-      setError(String(e));
+      setError(readerMessage(e));
     }
   }, []);
 
@@ -42,7 +43,7 @@ export function useLibrary() {
       try {
         lastAdded = await addDocument(path);
       } catch (e) {
-        failures.push(String(e));
+        failures.push(readerMessage(e));
       }
     }
     await refresh();
@@ -61,10 +62,10 @@ export function useLibrary() {
     if (path === null) return null;
     try {
       const updated = await relinkDocument(doc.id, path);
-      setDocuments((current) => current.map((d) => (d.id === updated.id ? updated : d)));
+      replaceDocument(updated);
       return updated;
     } catch (e) {
-      setError(String(e));
+      setError(readerMessage(e));
       return null;
     }
   }, []);
@@ -81,7 +82,7 @@ export function useLibrary() {
       setDocuments((current) => current.filter((d) => d.id !== doc.id));
       return true;
     } catch (e) {
-      setError(String(e));
+      setError(readerMessage(e));
       return false;
     }
   }, []);

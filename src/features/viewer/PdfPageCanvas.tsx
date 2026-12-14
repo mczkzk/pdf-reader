@@ -8,8 +8,10 @@ import { findRangesInTextLayer } from "@/lib/pdf/textSearch";
 
 import { AnnotationControls, AnnotationShapes, type PageAnnotations } from "@/features/annotations/AnnotationLayer";
 
+import { READING_LINE } from "./layout";
 import { PageLinkLayer } from "./PageLinkLayer";
 import "@/lib/pdf/textLayer.css";
+import { readerMessage } from "@/lib/errors";
 
 /** What to highlight on this page. */
 export type PageSearch = {
@@ -40,9 +42,9 @@ export type TranslationLink = {
 };
 
 /**
- * Draws one PDF page, with its text as an invisible layer on top so it can be selected.
+ * Draws one PDF page, with its text as an invisible layer on top so it can be selected, and the
+ * links and annotations in layers of their own, never in the canvas.
  * The parent must be positioned (for example `relative`) and the size of the page.
- * Annotations will go in a separate layer on top, never into this canvas.
  */
 export function PdfPageCanvas({ pdf, pageNumber, scale, search, onGoToPage, annotations, translationLink }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -77,7 +79,7 @@ export function PdfPageCanvas({ pdf, pageNumber, scale, search, onGoToPage, anno
       } catch (e) {
         // A newer render replaced this one: not an error the user needs to see.
         if (cancelled || (e instanceof Error && e.name === "RenderingCancelledException")) return;
-        setError(String(e));
+        setError(readerMessage(e));
       }
     })();
 
@@ -220,7 +222,7 @@ export function PdfPageCanvas({ pdf, pageNumber, scale, search, onGoToPage, anno
   }, []);
 
   if (error) {
-    return <p className="text-destructive text-sm">Could not draw page {pageNumber}: {error}</p>;
+    return <p className="text-destructive text-sm">{pageNumber} ページを表示できませんでした。{error}</p>;
   }
   return (
     <>
@@ -245,7 +247,7 @@ export function PdfPageCanvas({ pdf, pageNumber, scale, search, onGoToPage, anno
  */
 function bringIntoView(range: Range, layer: HTMLElement) {
   const scroller = layer.closest<HTMLElement>(".overflow-auto");
-  const page = layer.closest<HTMLElement>("[data-page]") ?? layer.parentElement;
+  const page = layer.closest<HTMLElement>("[data-page]");
   if (!scroller || !page) return;
   const view = scroller.getBoundingClientRect();
   const spot = range.getBoundingClientRect();
@@ -256,7 +258,7 @@ function bringIntoView(range: Range, layer: HTMLElement) {
   let move = spot.top - (view.top + view.height / 3);
   // ...but keep the top of its page above the line that decides the current page.
   const pageTopAfter = page.getBoundingClientRect().top - move;
-  const line = view.top + view.height * 0.1;
+  const line = view.top + view.height * READING_LINE;
   if (pageTopAfter > line) move += pageTopAfter - (line - margin);
   scroller.scrollTo({ top: scroller.scrollTop + move, left: scroller.scrollLeft });
 }

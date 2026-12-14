@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { canThink, listModels } from "@/lib/ai/ollama";
-import { summarizeChapter } from "@/lib/ai/summarize";
+import { canThink, listModels, OllamaError, pickModel } from "@/lib/ai/ollama";
 import { explainExpressions, translateParagraph } from "@/lib/ai/translate";
-import { getSummary, listSummaries, saveSummary } from "@/lib/api/summaries";
+import { listSummaries } from "@/lib/api/summaries";
 import {
   getPageTranslation,
   listTranslatedPages,
@@ -13,13 +12,15 @@ import {
   type TranslatedSentence,
   type TranslationData,
 } from "@/lib/api/translations";
-import { listChapters, type Chapter, type OutlineItem } from "@/lib/pdf/outline";
+import { readerMessage } from "@/lib/errors";
+import { chapterKey, listChapters, type Chapter, type OutlineItem } from "@/lib/pdf/outline";
 import { segmentPage } from "@/lib/pdf/pageSegments";
 import type { PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 import { getPageText } from "@/lib/pdf/textSearch";
 
+import { chapterSummary } from "./chapterSummary";
+
 export type PageTranslationState =
-  | { status: "loading" }
   | { status: "translating"; paragraphs: TranslatedParagraph[]; done: number }
   | { status: "done"; data: TranslationData; model: string; writingNotes: boolean }
   | { status: "error"; message: string };
@@ -42,7 +43,6 @@ type Task =
   | { kind: "summary"; chapter: Chapter };
 
 const PAUSED_KEY = "background-ai-paused";
-const MODEL_KEY = "ai-model";
 const OFFLINE_RETRY_MS = 15000;
 const BUSY_CHECK_MS = 500;
 
@@ -119,9 +119,11 @@ export function useBookWorker({
     if (!value) wake.current?.();
   }, []);
 
+  // What the reader is waiting for now replaces what they were waiting for before: pages only
+  // scrolled past are left to the background (which translates them, without notes), instead of
+  // each queueing a translation and notes ahead of everything else.
   const schedule = useCallback((tasks: Task[]) => {
-    const keys = new Set(tasks.map(taskKey));
-    urgent.current = [...tasks, ...urgent.current.filter((t) => !keys.has(taskKey(t)))];
+    urgent.current = tasks;
     wake.current?.();
   }, []);
 
@@ -134,7 +136,6 @@ export function useBookWorker({
     summarized.current = new Set();
     failed.current = new Set();
     urgent.current = [];
-    chapters.current = outline ? listChapters(outline, pdf.numPages) : [];
 
     const translatePage = async (page: number, fresh: boolean, ai: Ai) => {
       if (!fresh) {
@@ -189,22 +190,7 @@ export function useBookWorker({
     };
 
     const writeSummary = async (chapter: Chapter, ai: Ai) => {
-      // The reader may have asked for it in the AI tab meanwhile.
-      if (await getSummary(documentId, chapter.firstPage, chapter.lastPage)) {
-        summarized.current.add(chapterKey(chapter));
-        return;
-      }
-      const pageNumbers = Array.from({ length: chapter.lastPage - chapter.firstPage + 1 }, (_, i) => chapter.firstPage + i);
-      const text = await summarizeChapter({
-        model: ai.model,
-        title: chapter.title,
-        pages: await Promise.all(pageNumbers.map((n) => getPageText(pdf, n))),
-        skipThinking: ai.skipThinking,
-        signal,
-        onProgress: () => {},
-      });
-      if (signal.aborted) return;
-      await saveSummary(documentId, { ...chapter, model: ai.model, text });
+      await chapterSummary({ documentId, chapter, readPage: (n) => getPageText(pdf, n), ...ai, signal });
       summarized.current.add(chapterKey(chapter));
     };
 
@@ -229,6 +215,7 @@ export function useBookWorker({
         const done = () => {
           wake.current = null;
           window.clearTimeout(timer);
+          signal.removeEventListener("abort", done);
           resolve();
         };
         const timer = ms === undefined ? undefined : window.setTimeout(done, ms);
@@ -244,7 +231,7 @@ export function useBookWorker({
       if (signal.aborted) return;
       translated.current = new Set(donePages);
       summarized.current = new Set(doneSummaries.map(chapterKey));
-      setProgress((prev) => ({ ...prev, pageCount: pdf.numPages, chapterCount: chapters.current.length }));
+      setProgress((prev) => ({ ...prev, pageCount: pdf.numPages }));
       countProgress(null);
 
       while (!signal.aborted) {
@@ -282,7 +269,7 @@ export function useBookWorker({
         } catch (e) {
           if (signal.aborted) break;
           failed.current.add(taskKey(task));
-          if (task.kind === "translate") setPage(task.page, { status: "error", message: String(e) });
+          if (task.kind === "translate") setPage(task.page, { status: "error", message: readerMessage(e) });
           if (task.kind === "notes") {
             const state = pagesRef.current.get(task.page);
             if (state?.status === "done") setPage(task.page, { ...state, writingNotes: false });
@@ -293,7 +280,15 @@ export function useBookWorker({
     })();
 
     return () => controller.abort();
-  }, [pdf, documentId, outline, setPage, countProgress]);
+  }, [pdf, documentId, setPage, countProgress]);
+
+  // The table of contents arrives a moment after the book opens. It only adds chapters to
+  // summarize, so the work already under way goes on.
+  useEffect(() => {
+    chapters.current = pdf && outline ? listChapters(outline, pdf.numPages) : [];
+    setProgress((prev) => ({ ...prev, chapterCount: chapters.current.length }));
+    wake.current?.();
+  }, [pdf, outline]);
 
   // The page on screen and the next one come first while the translation is open.
   useEffect(() => {
@@ -335,17 +330,11 @@ export function useBookWorker({
 
 type Ai = { model: string; skipThinking: boolean };
 
-/** The model chosen in the AI tab if it is still installed, otherwise the first one. */
+/** The model chosen in the AI column if it is still installed, otherwise the first one. */
 async function chooseModel(): Promise<Ai> {
-  const models = await listModels(AbortSignal.timeout(3000));
-  const saved = localStorage.getItem(MODEL_KEY);
-  const model = saved && models.includes(saved) ? saved : models[0];
-  if (!model) throw new Error("no model installed");
-  return { model, skipThinking: await canThink(model).catch(() => false) };
-}
-
-function chapterKey(c: { firstPage: number; lastPage: number }): string {
-  return `${c.firstPage}-${c.lastPage}`;
+  const model = pickModel(await listModels(AbortSignal.timeout(3000)));
+  if (!model) throw new OllamaError("noModel", "no model installed");
+  return { model, skipThinking: await canThink(model) };
 }
 
 function taskKey(task: Task): string {

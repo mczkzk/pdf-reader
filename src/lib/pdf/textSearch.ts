@@ -4,32 +4,56 @@ import { mapTextLayer, rangeBetween } from "./textLayerMap";
 
 // The text of a page is built the same way from PDF.js's text content and from the text layer on
 // screen (each piece of text, plus a space where a line ends), so "the 3rd match on page 12" means
-// the same spot in the results list and in the highlights.
+// the same spot in the results list and in the highlights. Positions saved with translations
+// count characters of this text too, so the rule lives only here (and in `mapTextLayer`, for the
+// layer on screen).
 
-const pageTextCache = new WeakMap<PDFDocumentProxy, Map<number, Promise<string>>>();
+/** One piece of text as the PDF places it, and where it is in the page's joined text. */
+export type TextPiece = {
+  start: number;
+  end: number;
+  /** PDF.js's placement of the piece: [a, b, c, d, x, y]. */
+  transform: number[];
+  height: number;
+  endsLine: boolean;
+};
 
-/** The searchable text of one page. Cached per document. */
-export function getPageText(pdf: PDFDocumentProxy, pageNumber: number): Promise<string> {
-  let pages = pageTextCache.get(pdf);
+export type PageContent = { text: string; pieces: TextPiece[] };
+
+const contentCache = new WeakMap<PDFDocumentProxy, Map<number, Promise<PageContent>>>();
+
+/** The text of one page with the place of each piece in it. Read once per page of a document. */
+export function getPageContent(pdf: PDFDocumentProxy, pageNumber: number): Promise<PageContent> {
+  let pages = contentCache.get(pdf);
   if (!pages) {
     pages = new Map();
-    pageTextCache.set(pdf, pages);
+    contentCache.set(pdf, pages);
   }
-  let text = pages.get(pageNumber);
-  if (!text) {
-    text = (async () => {
-      const content = await (await pdf.getPage(pageNumber)).getTextContent();
-      let result = "";
-      for (const item of content.items) {
+  let content = pages.get(pageNumber);
+  if (!content) {
+    content = (async () => {
+      const { items } = await (await pdf.getPage(pageNumber)).getTextContent();
+      let text = "";
+      const pieces: TextPiece[] = [];
+      for (const item of items) {
         if (!("str" in item)) continue;
-        result += item.str;
-        if (item.hasEOL) result += " ";
+        const start = text.length;
+        text += item.str;
+        pieces.push({ start, end: text.length, transform: item.transform as number[], height: item.height, endsLine: item.hasEOL });
+        if (item.hasEOL) text += " ";
       }
-      return result;
+      return { text, pieces };
     })();
-    pages.set(pageNumber, text);
+    pages.set(pageNumber, content);
+    // A failed read is not kept, so the page can be tried again.
+    content.catch(() => pages.delete(pageNumber));
   }
-  return text;
+  return content;
+}
+
+/** The searchable text of one page. */
+export async function getPageText(pdf: PDFDocumentProxy, pageNumber: number): Promise<string> {
+  return (await getPageContent(pdf, pageNumber)).text;
 }
 
 /** Start positions of every match, ignoring upper and lower case. */

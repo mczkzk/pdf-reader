@@ -5,24 +5,85 @@ export const OLLAMA_URL: string = import.meta.env.VITE_OLLAMA_URL ?? "http://127
 
 export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
 
+/** Where the reader's choice of model is remembered. */
+const MODEL_KEY = "ai-model";
+
+/**
+ * Something went wrong talking to Ollama. `kind` lets the screen say what, in the reader's
+ * language, instead of showing this English message.
+ */
+export class OllamaError extends Error {
+  constructor(
+    readonly kind: "status" | "noModel" | "badAnswer",
+    message: string,
+  ) {
+    super(message);
+    this.name = "OllamaError";
+  }
+}
+
+async function failed(response: Response): Promise<OllamaError> {
+  const detail = await response.text().catch(() => "");
+  return new OllamaError("status", `Ollama answered ${response.status}${detail ? `: ${detail}` : ""}`);
+}
+
 /** The models installed in Ollama. Rejects when Ollama is not running. */
 export async function listModels(signal?: AbortSignal): Promise<string[]> {
   const response = await fetch(`${OLLAMA_URL}/api/tags`, { signal });
-  if (!response.ok) throw new Error(`Ollama answered ${response.status}`);
+  if (!response.ok) throw await failed(response);
   const body = (await response.json()) as { models?: { name?: unknown }[] };
   return (body.models ?? []).map((m) => m.name).filter((name): name is string => typeof name === "string");
 }
 
-/** Whether a model "thinks" before answering, which Ollama lets callers switch off. */
-export async function canThink(model: string): Promise<boolean> {
-  const response = await fetch(`${OLLAMA_URL}/api/show`, {
+/** The model the reader chose earlier, if any. */
+export function savedModel(): string | null {
+  return localStorage.getItem(MODEL_KEY);
+}
+
+export function saveModel(model: string): void {
+  localStorage.setItem(MODEL_KEY, model);
+}
+
+/** The reader's chosen model if it is still installed, otherwise the first one, or `null`. */
+export function pickModel(installed: string[], chosen: string | null = savedModel()): string | null {
+  return chosen && installed.includes(chosen) ? chosen : (installed[0] ?? null);
+}
+
+// The answer never changes for a model, so it is asked once. A failed attempt is not kept.
+const thinking = new Map<string, Promise<boolean>>();
+
+/**
+ * Whether a model "thinks" before answering, which Ollama lets callers switch off. Answering
+ * right away cut the wait for the first words of a translation from about 20 seconds to under 1,
+ * with no visible loss. Models that do not think may not accept the switch, so it is only sent
+ * to those that do.
+ */
+export function canThink(model: string): Promise<boolean> {
+  let answer = thinking.get(model);
+  if (!answer) {
+    answer = (async () => {
+      const response = await fetch(`${OLLAMA_URL}/api/show`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model }),
+      });
+      if (!response.ok) throw await failed(response);
+      const body = (await response.json()) as { capabilities?: unknown };
+      return Array.isArray(body.capabilities) && body.capabilities.includes("thinking");
+    })();
+    thinking.set(model, answer);
+    answer.catch(() => thinking.delete(model));
+  }
+  // Not knowing is treated as "does not think": the request then goes out without the switch.
+  return answer.catch(() => false);
+}
+
+function chatRequest(model: string, messages: ChatMessage[], skipThinking: boolean, extra: object): RequestInit {
+  return {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model }),
-  });
-  if (!response.ok) return false;
-  const body = (await response.json()) as { capabilities?: unknown };
-  return Array.isArray(body.capabilities) && body.capabilities.includes("thinking");
+    body: JSON.stringify({ model, messages, ...(skipThinking ? { think: false } : {}), ...extra }),
+  };
 }
 
 /**
@@ -40,23 +101,14 @@ export async function chat({
   messages: ChatMessage[];
   signal: AbortSignal;
   onText: (piece: string) => void;
-  /**
-   * Answer right away instead of reasoning first. For models that think, this cut the wait for
-   * the first words of a translation from about 20 seconds to under 1, with no visible loss.
-   * Only send it to models that think; others may not accept it.
-   */
+  /** Answer right away instead of reasoning first. See `canThink`. */
   skipThinking: boolean;
 }): Promise<string> {
   const response = await fetch(`${OLLAMA_URL}/api/chat`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model, messages, stream: true, ...(skipThinking ? { think: false } : {}) }),
+    ...chatRequest(model, messages, skipThinking, { stream: true }),
     signal,
   });
-  if (!response.ok || !response.body) {
-    const detail = await response.text().catch(() => "");
-    throw new Error(`Ollama answered ${response.status}${detail ? `: ${detail}` : ""}`);
-  }
+  if (!response.ok || !response.body) throw await failed(response);
 
   // The answer arrives as one JSON object per line, each with the next piece of text.
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -71,7 +123,7 @@ export async function chat({
     for (const line of lines) {
       if (line.trim() === "") continue;
       const chunk = JSON.parse(line) as { message?: { content?: string }; error?: string };
-      if (chunk.error) throw new Error(chunk.error);
+      if (chunk.error) throw new OllamaError("status", chunk.error);
       const piece = chunk.message?.content ?? "";
       if (piece) {
         answer += piece;
@@ -81,6 +133,57 @@ export async function chat({
   }
   return answer;
 }
+
+/**
+ * Sends one question and resolves with the whole answer, without the model's reasoning.
+ * `format` is a JSON schema the answer must follow (Ollama's structured output).
+ */
+export async function chatOnce({
+  model,
+  system,
+  content,
+  skipThinking,
+  signal,
+  temperature,
+  format,
+}: {
+  model: string;
+  system: string;
+  content: string;
+  skipThinking: boolean;
+  signal: AbortSignal;
+  temperature: number;
+  format?: object;
+}): Promise<string> {
+  const messages: ChatMessage[] = [
+    { role: "system", content: system },
+    { role: "user", content },
+  ];
+  const response = await fetch(`${OLLAMA_URL}/api/chat`, {
+    ...chatRequest(model, messages, skipThinking, {
+      stream: false,
+      ...(format ? { format } : {}),
+      // Ollama reads only the first 4096 tokens by default, which would silently cut a full page.
+      options: { num_ctx: CONTEXT_TOKENS, temperature },
+    }),
+    signal,
+  });
+  if (!response.ok) throw await failed(response);
+  const body = (await response.json()) as { message?: { content?: string } };
+  return withoutThinking(body.message?.content ?? "").trim();
+}
+
+/** Like `chatOnce` with a `format`, parsed. */
+export async function chatJson(request: Parameters<typeof chatOnce>[0] & { format: object }): Promise<unknown> {
+  const answer = await chatOnce(request);
+  try {
+    return JSON.parse(answer);
+  } catch {
+    throw new OllamaError("badAnswer", `the model did not answer with JSON: ${answer.slice(0, 200)}`);
+  }
+}
+
+const CONTEXT_TOKENS = 8192;
 
 /**
  * Some models write their reasoning between <think> tags before the answer. Readers only need

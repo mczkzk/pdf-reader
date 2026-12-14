@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { addBookmark, listBookmarks, removeBookmark, type Bookmark } from "@/lib/api/bookmarks";
+import { readerMessage } from "@/lib/errors";
 
 /** `documentId` is `null` while no document is open. */
 export function useBookmarks(documentId: number | null) {
@@ -13,7 +14,7 @@ export function useBookmarks(documentId: number | null) {
     let cancelled = false;
     listBookmarks(documentId).then(
       (list) => !cancelled && setBookmarks(list),
-      (e: unknown) => !cancelled && setError(`ブックマークを読み込めませんでした: ${String(e)}`),
+      (e: unknown) => !cancelled && setError(`ブックマークを読み込めませんでした: ${readerMessage(e)}`),
     );
     return () => {
       cancelled = true;
@@ -27,7 +28,7 @@ export function useBookmarks(documentId: number | null) {
       await removeBookmark(bookmark.id);
       setBookmarks((list) => list.filter((b) => b.id !== bookmark.id));
     } catch (e) {
-      setError(`ブックマークを外せませんでした: ${String(e)}`);
+      setError(`ブックマークを外せませんでした: ${readerMessage(e)}`);
     }
   }, []);
 
@@ -44,7 +45,7 @@ export function useBookmarks(documentId: number | null) {
         const added = await addBookmark(documentId, pageNumber);
         setBookmarks((list) => [...list.filter((b) => b.id !== added.id), added].sort((a, b) => a.pageNumber - b.pageNumber));
       } catch (e) {
-        setError(`ブックマークを付けられませんでした: ${String(e)}`);
+        setError(`ブックマークを付けられませんでした: ${readerMessage(e)}`);
       }
     },
     [documentId, bookmarks, remove],
@@ -52,5 +53,3 @@ export function useBookmarks(documentId: number | null) {
 
   return { bookmarks, pages, toggle, remove, error, dismissError: () => setError(null) };
 }
-
-export type BookmarksState = ReturnType<typeof useBookmarks>;

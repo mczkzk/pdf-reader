@@ -7,11 +7,13 @@ import { isMarkingTool, TOOL_COLORS, type MarkingTool, type Tool } from "@/featu
 import type { AnnotationsState } from "@/features/annotations/useAnnotations";
 import type { Annotation } from "@/lib/api/annotations";
 import { getReadingProgress, type ReadingPosition, type ReadingProgress } from "@/lib/api/readingProgress";
+import { readerMessage } from "@/lib/errors";
 import { loadOutline, type OutlineItem } from "@/lib/pdf/outline";
 import { loadPdf, readAuthor, type PDFDocumentProxy } from "@/lib/pdf/pdfjs";
+import { clamp } from "@/lib/utils";
 
 import { ContinuousPages } from "./ContinuousPages";
-import { PAGE_PADDING_PX, pageBoxSize, pageIndexAt, pageTops } from "./layout";
+import { PAGE_PADDING_PX, pageBoxSize, pageIndexAt, pageTops, READING_LINE } from "./layout";
 import { pageSearch, type ViewerSearch } from "./pageSearch";
 import { PdfPageCanvas, type TranslationLink } from "./PdfPageCanvas";
 import { useAutoSavePosition } from "./useAutoSavePosition";
@@ -53,10 +55,6 @@ type LoadState =
   | { status: "loading" }
   | { status: "ready"; pdf: PDFDocumentProxy; saved: ReadingPosition | null }
   | { status: "error"; message: string };
-
-// How far down the screen (as a fraction of its height) a page must reach to count as the current
-// page while scrolling. Near the top, so jumping to a page, which puts its top there, makes it current.
-const READING_LINE = 0.1;
 
 const NO_ANNOTATIONS: Annotation[] = [];
 
@@ -119,7 +117,7 @@ export function PdfViewer({
           if (!cancelled) onMetadataSaved(updated);
         }
       } catch (e) {
-        if (!cancelled) setState({ status: "error", message: String(e) });
+        if (!cancelled) setState({ status: "error", message: readerMessage(e) });
       }
     })();
 
@@ -204,7 +202,7 @@ function ReadyViewer({
   ref,
 }: ReadyViewerProps) {
   const pageCount = pdf.numPages;
-  const [currentPage, setCurrentPage] = useState(() => Math.min(Math.max(saved?.currentPage ?? 1, 1), pageCount));
+  const [currentPage, setCurrentPage] = useState(() => clamp(saved?.currentPage ?? 1, 1, pageCount));
   const [mode, setMode] = useState<ViewMode>(saved?.displayMode ?? "single");
   const [zoom, setZoom] = useState<Zoom>(() => (saved ? zoomFromSaved(saved) : { kind: "fit-width" }));
   // State, not a ref, so the effects below run again once the scroll area exists.
@@ -266,7 +264,7 @@ function ReadyViewer({
     const readingLine = lastScrollRef.current.top + scrollEl.clientHeight * READING_LINE;
     return {
       currentPage,
-      scrollPosition: Math.min(Math.max((readingLine - tops[index]) / height, 0), 1),
+      scrollPosition: clamp((readingLine - tops[index]) / height, 0, 1),
       ...zoomToSaved(zoom, percent),
       displayMode: mode,
       progress: currentPage / pageCount,
@@ -325,7 +323,7 @@ function ReadyViewer({
     const index = pageIndexAt(previous.tops, top);
     const oldHeight = pageBoxSize(previous.laidOut[index], previous.scale).height;
     const newHeight = pageBoxSize(laidOut[index], scale).height;
-    const fraction = Math.min(Math.max((top - previous.tops[index]) / oldHeight, 0), 1);
+    const fraction = clamp((top - previous.tops[index]) / oldHeight, 0, 1);
     const centerX = left + scrollEl.clientWidth / 2;
     scrollTo(
       tops[index] + fraction * newHeight,
@@ -337,7 +335,7 @@ function ReadyViewer({
 
   const goToPage = useCallback(
     (pageNumber: number) => {
-      const target = Math.min(Math.max(pageNumber, 1), pageCount);
+      const target = clamp(pageNumber, 1, pageCount);
       setCurrentPage(target);
       if (mode === "continuous" && tops) scrollTo(tops[target - 1] - PAGE_PADDING_PX, lastScrollRef.current.left);
       // A new page in single mode starts at its top, like turning a page in a book.

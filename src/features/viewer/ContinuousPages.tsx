@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 
 import type { PageAnnotations } from "@/features/annotations/AnnotationLayer";
 import type { PDFDocumentProxy } from "@/lib/pdf/pdfjs";
@@ -8,6 +8,7 @@ import type { TranslationLink } from "./PdfPageCanvas";
 import { PAGE_GAP_PX, pageBoxSize } from "./layout";
 import { PdfPageCanvas } from "./PdfPageCanvas";
 import { pageSearch, type ViewerSearch } from "./pageSearch";
+import { useNearPages } from "./useNearPages";
 import type { PageSize } from "./usePageSizes";
 
 type Props = {
@@ -38,30 +39,7 @@ export function ContinuousPages({
   translationLink,
 }: Props) {
   const pageRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const [nearPages, setNearPages] = useState<Set<number>>(() => new Set());
-
-  useEffect(() => {
-    // Draw pages within one screen height above and below what is visible, so they are ready
-    // before they scroll into view.
-    const observer = new IntersectionObserver(
-      (entries) => {
-        setNearPages((prev) => {
-          const next = new Set(prev);
-          for (const entry of entries) {
-            const n = Number((entry.target as HTMLElement).dataset.page);
-            if (entry.isIntersecting) next.add(n);
-            else next.delete(n);
-          }
-          return next;
-        });
-      },
-      { root: scrollRoot, rootMargin: "100% 0px" },
-    );
-    for (const el of pageRefs.current) {
-      if (el) observer.observe(el);
-    }
-    return () => observer.disconnect();
-  }, [scrollRoot, sizes]);
+  const nearPages = useNearPages(scrollRoot, pageRefs, sizes);
 
   return (
     <div className="mx-auto flex w-fit flex-col items-center" style={{ gap: PAGE_GAP_PX }}>

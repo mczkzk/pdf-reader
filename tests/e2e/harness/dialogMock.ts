@@ -7,8 +7,10 @@ const testWindow = window as unknown as {
   lastConfirm?: unknown;
 };
 
-export async function open(): Promise<string | null> {
-  return testWindow.nextPick ?? null;
+/** Like the real dialog: a list of paths when several files may be picked, else one path. */
+export async function open(options?: { multiple?: boolean }): Promise<string | string[] | null> {
+  const pick = testWindow.nextPick ?? null;
+  return pick !== null && options?.multiple ? [pick] : pick;
 }
 
 export async function save(): Promise<string | null> {
