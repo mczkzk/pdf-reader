@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { ListCollapse, Loader2, RefreshCw, Send, Square, Trash2 } from "lucide-react";
+import { RefreshCw, Send, Square, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { OLLAMA_URL } from "@/lib/ai/ollama";
-import type { Chapter } from "@/lib/pdf/outline";
 import { cn } from "@/lib/utils";
 
 import type { AiAssistant, Turn } from "./useAiAssistant";
@@ -11,27 +10,22 @@ import type { PageSelection } from "./useTextSelection";
 
 type Props = {
   assistant: AiAssistant;
-  documentId: number;
   selection: PageSelection | null;
   currentPage: number;
   /** The part that hands a passage to an outside AI, shown first: it needs no local AI. */
   ask: React.ReactNode;
-  /** The chapter the page on screen belongs to, from the table of contents. */
-  chapter: Chapter | null;
   /** The text of a page, read when a request needs it. */
   readPage: (pageNumber: number) => Promise<string>;
 };
 
-// Studying a passage in depth goes to an outside AI (the `ask` part). The AI on this Mac does
-// what it can do unattended and for free:
-// - この章を要約: the gist of the chapter being read, written ahead in the background and saved.
-//   Always about the chapter, whatever is selected: pages are an accident of printing.
-// - the question box: a quick question about the selected words ("what does this refer to?") or
-//   the page, without leaving the app. Small questions like these are not worth a trip outside,
-//   and the answer starts within a second.
+// Studying a passage in depth goes to an outside AI (the `ask` part). The AI on this Mac answers
+// quick questions about the selected words ("what does this refer to?") or the page, without
+// leaving the app: small questions like these are not worth a trip outside, and the answer
+// starts within a second. (Chapter summaries, which it writes in the background, are shown with
+// the table of contents.)
 const QUICK_QUESTIONS = ["何を指してる？", "どういう意味？", "なぜそう言える？"];
 
-export function AiPanel({ assistant, documentId, selection, currentPage, chapter, readPage, ask: askOutside }: Props) {
+export function AiPanel({ assistant, selection, currentPage, readPage, ask: askOutside }: Props) {
   const { connection, model, turns, writing } = assistant;
   const [question, setQuestion] = useState("");
   const [preparing, setPreparing] = useState(false);
@@ -41,11 +35,7 @@ export function AiPanel({ assistant, documentId, selection, currentPage, chapter
   const last = turns[turns.length - 1];
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
-  }, [turns.length, last?.answer, last?.progress?.done]);
-
-  function summarize() {
-    if (chapter) void assistant.summarizeChapter({ documentId, chapter, readPage, fresh: false });
-  }
+  }, [turns.length, last?.answer]);
 
   async function ask(typed: string) {
     const q = typed.trim();
@@ -64,10 +54,6 @@ export function AiPanel({ assistant, documentId, selection, currentPage, chapter
 
   const ready = connection.status === "ready" && model !== null;
   const busy = writing || preparing;
-  const summarizeTitle = chapter
-    ? `「${chapter.title}」(p.${chapter.firstPage}–${chapter.lastPage}) の要点をまとめる`
-    : "この PDF には目次がないので、章が分かりません";
-
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {askOutside}
@@ -93,7 +79,7 @@ export function AiPanel({ assistant, documentId, selection, currentPage, chapter
           variant="ghost"
           size="icon-xs"
           aria-label="会話を消す"
-          title="会話を消す (保存した要約は残ります)"
+          title="会話を消す"
           disabled={turns.length === 0}
           onClick={assistant.clear}
         >
@@ -111,40 +97,16 @@ export function AiPanel({ assistant, documentId, selection, currentPage, chapter
         <>
           <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
             {turns.length === 0 ? (
-              <div className="text-muted-foreground flex flex-col gap-2 text-xs leading-relaxed">
-                <p>
-                  <span className="text-foreground font-medium">この章を要約</span>:
-                  今読んでいる章の要点をまとめます (読む前の下見や、読んだ後のおさらいに)。本を開いている間に裏で作って保存しているので、できていればすぐ出ます。
-                </p>
-                <p>下の欄では、選んだ文 (なければ今のページ) について自由に質問できます。すべてこの Mac の中で {model} が動きます。</p>
-              </div>
+              <p className="text-muted-foreground text-xs leading-relaxed">
+                下の欄では、選んだ文 (なければ今のページ) について質問できます。すべてこの Mac の中で {model} が動きます。章の要約は、左の「目次」にあります。
+              </p>
             ) : (
-              turns.map((turn) => (
-                <TurnView
-                  key={turn.id}
-                  turn={turn}
-                  canRegenerate={!busy}
-                  onRegenerate={(c) => void assistant.summarizeChapter({ documentId, chapter: c, readPage, fresh: true })}
-                />
-              ))
+              turns.map((turn) => <TurnView key={turn.id} turn={turn} />)
             )}
             <div ref={endRef} />
           </div>
 
           <div className="flex flex-col gap-2 border-t p-2">
-            <div className="flex gap-1">
-              <Button
-                variant="outline"
-                size="xs"
-                className="flex-1"
-                disabled={busy || !chapter}
-                title={summarizeTitle}
-                onClick={summarize}
-              >
-                <ListCollapse />
-                この章を要約
-              </Button>
-            </div>
             {selection && (
               <div className="flex flex-col gap-1 text-xs">
                 <span className="text-muted-foreground truncate" title={selection.text}>
@@ -200,50 +162,20 @@ export function AiPanel({ assistant, documentId, selection, currentPage, chapter
   );
 }
 
-function TurnView({
-  turn,
-  canRegenerate,
-  onRegenerate,
-}: {
-  turn: Turn;
-  canRegenerate: boolean;
-  onRegenerate: (chapter: Chapter) => void;
-}) {
-  const { chapter, progress } = turn;
+function TurnView({ turn }: { turn: Turn }) {
   return (
     <div className="mb-4">
       <div className="bg-background mb-1.5 rounded-md border px-2 py-1.5 text-xs">
         <p className="font-medium">{turn.request}</p>
-        {turn.excerpt && <p className="text-muted-foreground mt-0.5 line-clamp-2">{chapter ? turn.excerpt : `“${turn.excerpt}”`}</p>}
+        {turn.excerpt && <p className="text-muted-foreground mt-0.5 line-clamp-2">“{turn.excerpt}”</p>}
       </div>
-      {progress && turn.status === "writing" && (
-        <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
-          <Loader2 className="size-3 animate-spin" />
-          章を読んでいます… {progress.done}/{progress.total}
-        </p>
-      )}
       <div
         className={cn("text-sm leading-relaxed break-words whitespace-pre-wrap", turn.status === "error" && "text-destructive")}
         aria-live={turn.status === "writing" ? "polite" : undefined}
       >
-        {turn.status === "error" ? turn.error : turn.answer || (turn.status === "writing" && !progress ? "…" : "")}
+        {turn.status === "error" ? turn.error : turn.answer || (turn.status === "writing" ? "…" : "")}
       </div>
       {turn.status === "stopped" && <p className="text-muted-foreground mt-1 text-xs">止めました。</p>}
-      {chapter?.saved && turn.status === "done" && (
-        <div className="text-muted-foreground mt-1 flex items-center gap-2 text-xs">
-          <span>保存済み{chapter.model ? ` (${chapter.model})` : ""}</span>
-          <Button
-            variant="ghost"
-            size="xs"
-            disabled={!canRegenerate}
-            title="この章の要約を作り直して、保存し直す"
-            onClick={() => onRegenerate(chapter)}
-          >
-            <RefreshCw />
-            作り直す
-          </Button>
-        </div>
-      )}
     </div>
   );
 }

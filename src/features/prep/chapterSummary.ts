@@ -16,9 +16,9 @@ type Request = {
 
 type Result = { text: string; model: string };
 
-// Summaries being written right now. The AI column and the background preparation can ask for
-// the same chapter at the same moment; the second one waits for the first instead of writing
-// (and saving) its own.
+// Summaries being written right now. The background preparation and the reader (from the table
+// of contents) can ask for the same chapter at the same moment; the second one waits for the
+// first instead of writing (and saving) its own.
 const writing = new Map<string, Promise<Result>>();
 
 /** The saved summary of a chapter, or a newly written one, which is then saved. */

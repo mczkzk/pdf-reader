@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { chapterSummary } from "@/features/prep/chapterSummary";
 import { canThink, chat, listModels, pickModel, saveModel, savedModel, withoutThinking, type ChatMessage } from "@/lib/ai/ollama";
 import { readerMessage } from "@/lib/errors";
-import type { Chapter } from "@/lib/pdf/outline";
 
 import { buildMessages, describeAction, type AiAction } from "./prompts";
 
@@ -15,10 +13,6 @@ export type Turn = {
   answer: string;
   status: "writing" | "done" | "stopped" | "error";
   error?: string;
-  /** Set for a chapter summary, which is saved and can be written again. */
-  chapter?: Chapter & { saved: boolean; model?: string };
-  /** Steps done while a chapter summary is being written. */
-  progress?: { done: number; total: number };
 };
 
 type Connection = { status: "checking" } | { status: "offline" } | { status: "ready"; models: string[] };
@@ -67,7 +61,7 @@ export function useAiAssistant() {
    * failures shown in the turn. `work` resolves with what the finished turn should show.
    */
   const startTurn = useCallback(
-    async (turn: Pick<Turn, "request" | "excerpt" | "chapter">, work: TurnWork) => {
+    async (turn: Pick<Turn, "request" | "excerpt">, work: TurnWork) => {
       if (!model || abortRef.current) return;
       const id = nextId.current++;
       const update = (change: Partial<Turn>) =>
@@ -78,10 +72,10 @@ export function useAiAssistant() {
       abortRef.current = controller;
       try {
         const skipThinking = await canThink(model);
-        update({ ...(await work({ model, skipThinking, signal: controller.signal, update })), status: "done", progress: undefined });
+        update({ ...(await work({ model, skipThinking, signal: controller.signal, update })), status: "done" });
       } catch (e) {
-        if (controller.signal.aborted) update({ status: "stopped", progress: undefined });
-        else update({ status: "error", error: readerMessage(e), progress: undefined });
+        if (controller.signal.aborted) update({ status: "stopped" });
+        else update({ status: "error", error: readerMessage(e) });
       } finally {
         abortRef.current = null;
       }
@@ -118,49 +112,6 @@ export function useAiAssistant() {
     [startTurn],
   );
 
-  /**
-   * Shows the saved summary of a chapter, or writes one (and saves it). `fresh` writes it again.
-   * The summary also joins the conversation, so follow-up questions can refer to it.
-   */
-  const summarizeChapter = useCallback(
-    ({
-      documentId,
-      chapter,
-      readPage,
-      fresh,
-    }: {
-      documentId: number;
-      chapter: Chapter;
-      readPage: (pageNumber: number) => Promise<string>;
-      fresh: boolean;
-    }) =>
-      startTurn(
-        {
-          request: `この章を要約: ${chapter.title}`,
-          excerpt: `p.${chapter.firstPage}–${chapter.lastPage}`,
-          chapter: { ...chapter, saved: false },
-        },
-        async ({ model, skipThinking, signal, update }) => {
-          const summary = await chapterSummary({
-            documentId,
-            chapter,
-            readPage,
-            model,
-            skipThinking,
-            signal,
-            fresh,
-            onProgress: (done, total) => update({ progress: { done, total } }),
-          });
-          history.current.push(
-            { role: "user", content: `Summarize the chapter "${chapter.title}" (pages ${chapter.firstPage}-${chapter.lastPage}).` },
-            { role: "assistant", content: summary.text },
-          );
-          return { answer: summary.text, chapter: { ...chapter, saved: true, model: summary.model } };
-        },
-      ),
-    [startTurn],
-  );
-
   const stop = useCallback(() => abortRef.current?.abort(), []);
 
   const clear = useCallback(() => {
@@ -171,7 +122,7 @@ export function useAiAssistant() {
 
   const writing = turns.some((t) => t.status === "writing");
 
-  return { connection, connect, model, setModel, turns, writing, run, summarizeChapter, stop, clear };
+  return { connection, connect, model, setModel, turns, writing, run, stop, clear };
 }
 
 export type AiAssistant = ReturnType<typeof useAiAssistant>;

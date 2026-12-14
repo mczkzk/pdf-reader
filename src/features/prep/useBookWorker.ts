@@ -18,6 +18,8 @@ import { segmentPage } from "@/lib/pdf/pageSegments";
 import type { PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 import { getPageText } from "@/lib/pdf/textSearch";
 
+import type { SummaryWork } from "@/features/outline/ChapterSummary";
+
 import { chapterSummary } from "./chapterSummary";
 
 export type PageTranslationState =
@@ -40,12 +42,12 @@ export type WorkerProgress = {
 type Task =
   | { kind: "translate"; page: number; fresh: boolean }
   | { kind: "notes"; page: number }
-  | { kind: "summary"; chapter: Chapter };
+  | { kind: "summary"; chapter: Chapter; fresh?: boolean };
 
 const PAUSED_KEY = "background-ai-paused";
 // A "chapter" longer than this is usually a whole book whose table of contents has one entry.
 // Summarizing it would keep the AI busy for hours before any page is translated, so the
-// background leaves it alone; the reader can still ask for it in the AI column.
+// background leaves it alone; the reader can still ask for it in the table of contents.
 const MAX_BACKGROUND_CHAPTER_PAGES = 100;
 const OFFLINE_RETRY_MS = 15000;
 const BUSY_CHECK_MS = 500;
@@ -85,6 +87,11 @@ export function useBookWorker({
     working: null,
     offline: false,
   });
+
+  // For the summary shown with the table of contents: which chapter is being written, or why
+  // it could not be, and a count that goes up with every summary saved.
+  const [summaryWork, setSummaryWork] = useState<SummaryWork | null>(null);
+  const [summariesSaved, setSummariesSaved] = useState(0);
 
   const translated = useRef(new Set<number>());
   const summarized = useRef(new Set<string>());
@@ -145,6 +152,7 @@ export function useBookWorker({
     summarized.current = new Set();
     failed.current = new Set();
     urgent.current = [];
+    setSummaryWork(null);
 
     const translatePage = async (page: number, fresh: boolean, ai: Ai, job: AbortSignal) => {
       if (!fresh) {
@@ -198,9 +206,12 @@ export function useBookWorker({
       setPage(page, { status: "done", data, model: saved.model, writingNotes: false });
     };
 
-    const writeSummary = async (chapter: Chapter, ai: Ai) => {
-      await chapterSummary({ documentId, chapter, readPage: (n) => getPageText(pdf, n), ...ai, signal });
+    const writeSummary = async (chapter: Chapter, ai: Ai, fresh: boolean) => {
+      setSummaryWork({ chapter: chapterKey(chapter), status: "writing" });
+      await chapterSummary({ documentId, chapter, readPage: (n) => getPageText(pdf, n), ...ai, signal, fresh });
       summarized.current.add(chapterKey(chapter));
+      setSummaryWork(null);
+      setSummariesSaved((n) => n + 1);
     };
 
     const nextBackgroundTask = (): Task | null => {
@@ -278,13 +289,14 @@ export function useBookWorker({
         try {
           if (task.kind === "translate") await translatePage(task.page, task.fresh, ai, job.signal);
           else if (task.kind === "notes") await writeNotes(task.page, ai);
-          else await writeSummary(task.chapter, ai);
+          else await writeSummary(task.chapter, ai, task.fresh ?? false);
         } catch (e) {
           if (signal.aborted) break;
           // Dropped for the reader's page, not failed: it is tried again when its turn comes.
           if (job.signal.aborted) continue;
           failed.current.add(taskKey(task));
           if (task.kind === "translate") setPage(task.page, { status: "error", message: readerMessage(e) });
+          if (task.kind === "summary") setSummaryWork({ chapter: chapterKey(task.chapter), status: "error", message: readerMessage(e) });
           if (task.kind === "notes") {
             const state = pagesRef.current.get(task.page);
             if (state?.status === "done") setPage(task.page, { ...state, writingNotes: false });
@@ -353,7 +365,24 @@ export function useBookWorker({
     [schedule],
   );
 
-  return { pages, retranslate, retry, progress: { ...progress, paused } as WorkerProgress, setPaused };
+  /** Writes a chapter's summary now, ahead of the background work, replacing a saved one. */
+  const writeChapterSummary = useCallback((chapter: Chapter) => {
+    failed.current.delete(`summary:${chapterKey(chapter)}`);
+    // Added to what the reader is already waiting for, not in place of it.
+    urgent.current = [...urgent.current, { kind: "summary", chapter, fresh: true }];
+    wake.current?.();
+  }, []);
+
+  return {
+    pages,
+    retranslate,
+    retry,
+    progress: { ...progress, paused } as WorkerProgress,
+    setPaused,
+    summaryWork,
+    summariesSaved,
+    writeChapterSummary,
+  };
 }
 
 type Ai = { model: string; skipThinking: boolean };

@@ -108,8 +108,9 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
 - [x] Bookmarks (toolbar button and Cmd+D, listed in the Notes tab, marked on thumbnails)
 - [x] Library order updates as soon as a book is read
 - [x] Four-column layout (see "UI rules"): Cmd+\ left pane, Cmd+T translation, Cmd+J AI
-- [x] AI column, through a local Ollama, answers in Japanese: explain a selected passage, summarize the
-      current chapter (from the table of contents, saved in `summaries`) or a selection, and ask
+- [x] AI column, through a local Ollama, answers in Japanese: quick questions about selected words
+      or the page. The summary of the chapter being read (saved in `summaries`, written in the
+      background) is shown at the top of the table of contents, not in the AI column
 - [x] Translation pane (Cmd+T, separate from the AI chat): the page on screen, sentence by sentence;
       pointing at a sentence on either side marks the other. Saved per page (`page_translations`),
       next page translated ahead. Sentences come from `src/lib/pdf/pageSegments.ts`

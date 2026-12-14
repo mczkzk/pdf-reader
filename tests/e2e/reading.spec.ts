@@ -31,6 +31,33 @@ test("the table of contents and links inside the PDF lead to their pages", async
   await expect(pageNumber(page)).toHaveValue("5");
 });
 
+test("the summary of the chapter being read sits with the table of contents, written once and kept", async ({ page }) => {
+  await openBook(page, "Book with contents");
+  await page.getByRole("tab", { name: "目次" }).click();
+  await page.getByRole("button", { name: "1 ページずつ" }).click();
+  await pageNumber(page).fill("2");
+  await pageNumber(page).press("Enter");
+  const summary = page.getByRole("region", { name: "この章の要約" });
+  // The background work is paused in tests, so nothing is there yet.
+  await expect(summary).toContainText("Chapter 1");
+  await expect(summary).toContainText("まだありません");
+  await summary.getByRole("button", { name: "今作る" }).click();
+  await expect(summary).toContainText("章の要約です。");
+  await expect(summary.getByRole("button", { name: "作り直す" })).toBeVisible();
+  const saves = () => page.evaluate(() => (window as unknown as { calls: string[] }).calls.filter((c) => c === "save_summary").length);
+  expect(await saves()).toBe(1);
+
+  // Another chapter has its own; coming back shows the saved one without writing it again.
+  await pageNumber(page).fill("12");
+  await pageNumber(page).press("Enter");
+  await expect(summary).toContainText("Chapter 2");
+  await expect(summary).toContainText("まだありません");
+  await pageNumber(page).fill("2");
+  await pageNumber(page).press("Enter");
+  await expect(summary).toContainText("章の要約です。");
+  expect(await saves()).toBe(1);
+});
+
 test("a web address that is only printed in the text opens in the browser", async ({ page }) => {
   await openBook(page, "Book with contents");
   await page.getByRole("button", { name: "1 ページずつ" }).click();

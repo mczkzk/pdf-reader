@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { flushSync } from "react-dom";
 import { Languages, MessageCircle } from "lucide-react";
 
@@ -14,6 +14,7 @@ import { useBookmarks } from "@/features/bookmarks/useBookmarks";
 import { LibraryPanel } from "@/features/library/LibraryPanel";
 import { useBackup } from "@/features/library/useBackup";
 import { useLibrary } from "@/features/library/useLibrary";
+import { ChapterSummary } from "@/features/outline/ChapterSummary";
 import { OutlineTree } from "@/features/outline/OutlineTree";
 import { SearchPanel } from "@/features/search/SearchPanel";
 import { useSearch } from "@/features/search/useSearch";
@@ -77,6 +78,11 @@ function App() {
     translationOpen,
     isChatBusy: () => assistantWritingRef.current,
   });
+  // The chapter being read, for its summary beside the table of contents.
+  const chapter = useMemo(
+    () => (outline && pdf ? chapterAt(outline, currentPage, pdf.numPages) : null),
+    [outline, pdf, currentPage],
+  );
   const [hovered, setHovered] = useState<HoveredSentence | null>(null);
   const jumpKey = useRef(0);
   // Read through a ref, so the pages keep one listener while translations arrive.
@@ -276,13 +282,24 @@ function App() {
                 ) : outline.length === 0 ? (
                   <p className="text-muted-foreground px-3 text-sm">この PDF には目次がありません。</p>
                 ) : (
-                  // Keyed by document so open and closed entries are not carried over to another book.
-                  <OutlineTree
+                  <>
+                    {selected && chapter && (
+                      <ChapterSummary
+                        documentId={selected.id}
+                        chapter={chapter}
+                        work={translation.summaryWork}
+                        savedCount={translation.summariesSaved}
+                        onWrite={translation.writeChapterSummary}
+                      />
+                    )}
+                    {/* Keyed by document so open and closed entries are not carried over to another book. */}
+                    <OutlineTree
                     key={selectedId}
                     items={outline}
                     currentPage={currentPage}
                     onSelectPage={goToPage}
-                  />
+                    />
+                  </>
                 )}
               </div>
             ),
@@ -364,7 +381,6 @@ function App() {
         >
           <AiPanel
             assistant={assistant}
-            documentId={selected.id}
             selection={textSelection.selection}
             currentPage={currentPage}
             ask={
@@ -379,7 +395,6 @@ function App() {
                 chapterTitleAt={sectionTitle}
               />
             }
-            chapter={outline ? chapterAt(outline, currentPage, pdf.numPages) : null}
             readPage={(n) => getPageText(pdf, n)}
           />
         </PanelColumn>
