@@ -55,14 +55,16 @@ pub fn save_page_picture(app: AppHandle, request: Request<'_>) -> AppResult<()> 
 }
 
 /// Copies the saved pictures, in page order. Returns how many there were.
+/// With `text`, that goes on the clipboard too, for a chat that cannot be opened with the
+/// question already typed in: one paste then brings both.
 #[tauri::command]
-pub fn copy_page_pictures(app: AppHandle) -> AppResult<usize> {
+pub fn copy_page_pictures(app: AppHandle, text: Option<String>) -> AppResult<usize> {
     let mut files: Vec<PathBuf> = std::fs::read_dir(folder(&app)?)?
         .filter_map(|entry| entry.ok().map(|e| e.path()))
         .filter(|path| path.extension().is_some_and(|e| e == "png"))
         .collect();
     files.sort();
-    copy_files(&files)?;
+    copy_files(&files, text.as_deref())?;
     Ok(files.len())
 }
 
@@ -72,22 +74,25 @@ fn file_name(page: u32) -> String {
 }
 
 #[cfg(target_os = "macos")]
-fn copy_files(files: &[PathBuf]) -> AppResult<()> {
+fn copy_files(files: &[PathBuf], text: Option<&str>) -> AppResult<()> {
     use objc2::rc::Retained;
     use objc2::runtime::ProtocolObject;
     use objc2_app_kit::{NSPasteboard, NSPasteboardWriting};
     use objc2_foundation::{NSArray, NSString, NSURL};
 
-    let urls: Vec<Retained<ProtocolObject<dyn NSPasteboardWriting>>> = files
-        .iter()
-        .map(|path| {
-            let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
-            ProtocolObject::from_retained(url)
-        })
-        .collect();
+    // The text goes first: a file also offers its path as text, and what pastes as text is
+    // taken from the first thing on the clipboard.
+    let mut items: Vec<Retained<ProtocolObject<dyn NSPasteboardWriting>>> = Vec::new();
+    if let Some(text) = text {
+        items.push(ProtocolObject::from_retained(NSString::from_str(text)));
+    }
+    for path in files {
+        let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+        items.push(ProtocolObject::from_retained(url));
+    }
     let pasteboard = NSPasteboard::generalPasteboard();
     pasteboard.clearContents();
-    if pasteboard.writeObjects(&NSArray::from_retained_slice(&urls)) {
+    if pasteboard.writeObjects(&NSArray::from_retained_slice(&items)) {
         Ok(())
     } else {
         Err(AppError::Clipboard)
@@ -95,7 +100,7 @@ fn copy_files(files: &[PathBuf]) -> AppResult<()> {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn copy_files(_files: &[PathBuf]) -> AppResult<()> {
+fn copy_files(_files: &[PathBuf], _text: Option<&str>) -> AppResult<()> {
     Err(AppError::Clipboard)
 }
 

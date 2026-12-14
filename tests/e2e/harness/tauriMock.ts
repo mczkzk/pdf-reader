@@ -24,7 +24,7 @@ export type Store = {
   nextId: number;
 };
 
-const testWindow = window as unknown as { calls: string[]; copiedPictures: number[] };
+const testWindow = window as unknown as { calls: string[]; copiedPictures: number[]; copiedWithText: string | null };
 // The sizes in bytes of the page pictures saved for copying.
 const pictures: number[] = [];
 testWindow.calls = [];
@@ -201,8 +201,9 @@ const handlers: Handlers = {
     pictures.push(png.length);
     return null;
   },
-  copy_page_pictures() {
+  copy_page_pictures(_s, { text }) {
     testWindow.copiedPictures = [...pictures];
+    testWindow.copiedWithText = text;
     return pictures.length;
   },
 

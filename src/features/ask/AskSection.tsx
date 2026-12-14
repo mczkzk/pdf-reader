@@ -2,14 +2,13 @@ import { useState } from "react";
 import { Copy, ScanSearch, Send, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { copyPagePictures } from "@/lib/api/pagePictures";
 import { readerMessage } from "@/lib/errors";
 import { useRememberedToggle } from "@/lib/useRememberedToggle";
 import { clamp, cn } from "@/lib/utils";
 
-import { captureWholePage } from "./capture";
+import { captureAsPng, captureWholePage } from "./capture";
 import { QUIZ_FOLLOW_UP, studyPrompt, type Passage } from "./prompts";
-import { copyCapture, copyPrompt, saveService, savedService, SERVICES, type AskOutcome, type Attachment, type Capture } from "./services";
+import { copyPrompt, saveService, savedService, SERVICES, type AskOutcome, type Attachment, type Capture } from "./services";
 
 type Props = {
   currentPage: number;
@@ -66,17 +65,22 @@ export function AskSection({
     try {
       let passage: Passage;
       let attachment: Attachment;
+      const single = (picture: Capture): Attachment => ({
+        capture: picture,
+        pictures: async () => [{ pageNumber: picture.pageNumber, png: await captureAsPng(picture) }],
+      });
       if (capture) {
         passage = { pageNumber: capture.pageNumber };
-        attachment = { copy: () => copyCapture(capture) };
+        attachment = single(capture);
       } else if (several) {
         passage = { firstPage, lastPage };
         const numbers = Array.from({ length: lastPage - firstPage + 1 }, (_, i) => firstPage + i);
         attachment = {
-          async copy() {
+          capture: null,
+          async pictures() {
             const pictures = [];
             for (const pageNumber of numbers) pictures.push({ pageNumber, png: await pagePicture(pageNumber) });
-            await copyPagePictures(pictures);
+            return pictures;
           },
         };
       } else {
@@ -84,7 +88,7 @@ export function AskSection({
         const page = canvas && captureWholePage(canvas, currentPage);
         if (!page) throw new Error("このページはまだ表示されていません");
         passage = { pageNumber: currentPage };
-        attachment = { copy: () => copyCapture(page) };
+        attachment = single(page);
       }
       const context = { bookTitle, chapterTitle: chapterTitleAt("pageNumber" in passage ? passage.pageNumber : firstPage) };
       setOutcome(await service.ask(studyPrompt(context, passage, withVisual), attachment));

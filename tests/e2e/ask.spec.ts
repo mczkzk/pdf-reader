@@ -90,13 +90,21 @@ test("several pages go as one picture each, figures included, from the page on s
   expect(await question(page)).toContain("貼り付けた画像 (この本の 2〜4 ページ、順番どおり)");
 });
 
-test("Gemini cannot take a question in the link, so the question is offered to copy", async ({ page }) => {
+test("Gemini cannot take a question in the link, so the question is copied along with the picture", async ({ page }) => {
   await page.keyboard.press("Meta+j");
   await ask(page).getByRole("combobox", { name: "聞く相手" }).selectOption("gemini");
   await explain(page).click();
   expect(await opened(page)).toEqual(["https://gemini.google.com/app"]);
+  // One picture file and the question, in one copy.
+  const sent = await page.evaluate(() => {
+    const w = window as unknown as { copiedPictures: number[]; copiedWithText: string | null };
+    return { pictures: w.copiedPictures.length, text: w.copiedWithText };
+  });
+  expect(sent.pictures).toBe(1);
+  expect(sent.text).toContain("丁寧に解説");
+  await expect(ask(page).getByRole("status")).toContainText("⌘V で画像と質問文を貼って");
+  // And by itself, in case only the picture arrived.
   await ask(page).getByRole("button", { name: "質問文をコピー", exact: true }).click();
   const all = await copied(page);
-  expect(all[0].image).toBeTruthy();
-  expect(all[1].text).toContain("丁寧に解説");
+  expect(all[all.length - 1].text).toContain("丁寧に解説");
 });

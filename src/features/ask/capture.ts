@@ -31,3 +31,14 @@ export function captureWholePage(canvas: HTMLCanvasElement, pageNumber: number):
   const { width, height } = canvas;
   return { pageNumber, width, height, rgba: context.getImageData(0, 0, width, height).data, previewUrl: "" };
 }
+
+/** A captured picture as PNG bytes, for copying it as a file. */
+export async function captureAsPng(capture: Capture): Promise<Uint8Array> {
+  const canvas = document.createElement("canvas");
+  canvas.width = capture.width;
+  canvas.height = capture.height;
+  canvas.getContext("2d")?.putImageData(new ImageData(new Uint8ClampedArray(capture.rgba), capture.width, capture.height), 0, 0);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new Error("画像にできませんでした");
+  return new Uint8Array(await blob.arrayBuffer());
+}
