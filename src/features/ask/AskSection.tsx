@@ -7,7 +7,7 @@ import { useRememberedToggle } from "@/lib/useRememberedToggle";
 import { clamp, cn } from "@/lib/utils";
 
 import { captureAsPng, captureWholePage } from "./capture";
-import { QUIZ_FOLLOW_UP, studyPrompt, type Passage } from "./prompts";
+import { studyPrompt, type Passage } from "./prompts";
 import { copyPrompt, saveService, savedService, SERVICES, type AskOutcome, type Attachment, type Capture } from "./services";
 
 type Props = {
@@ -204,15 +204,6 @@ export function AskSection({
               >
                 <Copy />
                 質問文をコピー
-              </Button>
-              <Button
-                variant="outline"
-                size="xs"
-                title="解説を読んだあと、同じチャットに貼ると理解度の問題を出してもらえます"
-                onClick={() => void copyPrompt(QUIZ_FOLLOW_UP)}
-              >
-                <Copy />
-                クイズを頼む文をコピー
               </Button>
             </div>
           )}

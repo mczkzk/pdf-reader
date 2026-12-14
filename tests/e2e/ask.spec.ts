@@ -34,10 +34,6 @@ test("one press sends the page on screen as a picture to ChatGPT, the default, a
   expect(q).toContain("インタラクティブなビジュアル");
   await expect(ask(page).getByRole("status")).toContainText("質問文は入力済みです。⌘V で画像を貼って送信");
 
-  // The quiz comes after the explanation, in the same chat.
-  await ask(page).getByRole("button", { name: "クイズを頼む文をコピー" }).click();
-  const afterQuiz = await copied(page);
-  expect(afterQuiz[afterQuiz.length - 1].text).toContain("理解度を確かめる問題");
 });
 
 test("the visual can be left out, and the choice is remembered", async ({ page }) => {
