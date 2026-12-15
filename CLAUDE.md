@@ -111,8 +111,10 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
 - [x] Click a mark to change its color, comment on highlights, list of all annotations ("Notes" tab)
 - [x] Back up and restore the library (Library tab footer). Restore works on a copy, upgrades older
       backups, and keeps the previous library as `library.before-restore-<time>.bak.db`
-- [x] Automatic backup into a folder chosen once (Library tab footer; the folder is kept in the
-      web view's storage): at start and every half hour, only if something changed, one file per
+- [x] Automatic backup into a folder chosen once (Library tab footer; the folder is kept in
+      `settings.json` beside the database, `src-tauri/src/settings.rs`: the web view's storage is
+      per address, so the built app and `tauri dev` each have their own, and it only holds what
+      may be lost, like column widths): at start and every half hour, only if something changed, one file per
       day, the newest 7 kept (`Database::auto_backup`)
 - [x] Covers in the library: each book's first page as a small JPEG (`covers` table, migration
       0008), drawn once when the book is opened, or in the background for books not opened yet

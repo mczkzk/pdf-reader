@@ -16,6 +16,7 @@ use crate::db::summaries::{self, Summary};
 use crate::db::translations::{self, PageTranslation};
 use crate::db::{AutoBackup, Database};
 use crate::error::{AppError, AppResult};
+use crate::settings::{AutoBackupChoice, Settings};
 
 /// A library entry plus whether its PDF is still where it was registered.
 #[derive(Serialize)]
@@ -359,6 +360,23 @@ pub fn auto_backup(
         },
         AutoBackup::FolderMissing => AutoBackupResult::Missing,
     })
+}
+
+/// Where the reader chose to keep automatic backups. `None`: never chosen on this Mac.
+#[tauri::command]
+pub fn get_auto_backup_choice(
+    settings: State<'_, Settings>,
+) -> AppResult<Option<AutoBackupChoice>> {
+    settings.auto_backup()
+}
+
+/// Remembers the folder for automatic backups, or with `None` that they are turned off.
+#[tauri::command]
+pub fn set_auto_backup_folder(
+    settings: State<'_, Settings>,
+    folder: Option<String>,
+) -> AppResult<()> {
+    settings.set_auto_backup(folder)
 }
 
 /// Replaces the library with a backup the user picked. Returns where the previous library was

@@ -31,6 +31,10 @@ export type Store = {
 
 // The backups written since the page was loaded (which stands for one run of the app), each with when.
 const backedUp = new Map<string, number>();
+// Stands in for the settings file beside the database. Under a name of its own, so that a test
+// can clear the window's storage of the app (as a new build of the app starts with) and keep it.
+const SETTINGS_FILE = "settings-file";
+const settingsFile = (): { autoBackup?: { folder: string | null } } => JSON.parse(localStorage.getItem(SETTINGS_FILE) ?? "{}");
 const testWindow = window as unknown as { calls: string[]; copiedPictures: number[] };
 // The sizes in bytes of the page pictures saved for copying.
 const pictures: number[] = [];
@@ -271,6 +275,13 @@ const handlers: Handlers = {
   export_backup: () => null,
   import_backup: () => "/data/library.before-restore.bak.db",
   // A folder named as on a disk that is not connected is not there, like in Rust.
+  get_auto_backup_choice() {
+    return settingsFile().autoBackup ?? null;
+  },
+  set_auto_backup_folder(_s, { folder }) {
+    localStorage.setItem(SETTINGS_FILE, JSON.stringify({ ...settingsFile(), autoBackup: { folder } }));
+    return null;
+  },
   auto_backup(_s, { folder, day }) {
     if (folder.startsWith("/Volumes/Unplugged")) return { status: "missing" };
     // Like the Rust side: written once, then "unchanged" for as long as this run of the app

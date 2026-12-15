@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 
-import { autoBackup } from "@/lib/api/backup";
+import { autoBackup, getAutoBackupChoice, setAutoBackupFolder } from "@/lib/api/backup";
 import { readerMessage } from "@/lib/errors";
 
-// A choice about this Mac (where its disks are), not reading data, so it is kept in the web
-// view's storage and never travels with the library.
+// The folder is a choice about this Mac (where its disks are), not reading data: it is kept in
+// a settings file beside the library (`setAutoBackupFolder`), never in the library itself.
+// The copy here in the window's storage only lets the first screen show it without waiting. It
+// used to be the only place, which the built app and the app run while developing do not
+// share: each had its own choice, and a new one started with backups silently off.
 const FOLDER_KEY = "auto-backup-folder";
 const LAST_KEY = "auto-backup-last";
 // Also while the app stays open for days. An unchanged library is not written again.
@@ -42,11 +45,41 @@ export function useAutoBackup() {
     folder === null ? { status: "off" } : { status: "on", folder, lastAt: savedTime(), checkedAt: null },
   );
 
+  // What the settings file says wins over the copy in the window's storage.
+  useEffect(() => {
+    let cancelled = false;
+    void getAutoBackupChoice().then(
+      (choice) => {
+        if (cancelled) return;
+        const here = localStorage.getItem(FOLDER_KEY);
+        if (choice === null) {
+          // Chosen before the settings file existed: carried over once.
+          if (here !== null) void setAutoBackupFolder(here).catch((e) => console.error("Could not save the backup folder", e));
+          return;
+        }
+        if (choice.folder === here) return;
+        if (choice.folder === null) localStorage.removeItem(FOLDER_KEY);
+        else localStorage.setItem(FOLDER_KEY, choice.folder);
+        // The time of the last backup was about another folder.
+        localStorage.removeItem(LAST_KEY);
+        setFolder(choice.folder);
+      },
+      (e) => console.error("Could not read the backup folder", e),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(() => {
     if (folder === null) {
       setState({ status: "off" });
       return;
     }
+    // Shown as on at once, also when the folder only now came from the settings file.
+    setState((current) =>
+      current.status !== "off" && current.folder === folder ? current : { status: "on", folder, lastAt: savedTime(), checkedAt: null },
+    );
     let cancelled = false;
     const run = async () => {
       try {
@@ -83,6 +116,13 @@ export function useAutoBackup() {
   const choose = useCallback(async () => {
     const picked = await open({ directory: true, multiple: false, title: "自動バックアップの保存先" });
     if (typeof picked !== "string") return;
+    // Saved where it lasts before anything is shown as on. If that fails, say so and stay off.
+    try {
+      await setAutoBackupFolder(picked);
+    } catch (e) {
+      setState({ status: "error", folder: picked, message: readerMessage(e) });
+      return;
+    }
     localStorage.setItem(FOLDER_KEY, picked);
     // The time of the last backup was about the folder before.
     localStorage.removeItem(LAST_KEY);
@@ -90,6 +130,7 @@ export function useAutoBackup() {
   }, []);
 
   const stop = useCallback(() => {
+    void setAutoBackupFolder(null).catch((e) => console.error("Could not save that backups are off", e));
     localStorage.removeItem(FOLDER_KEY);
     localStorage.removeItem(LAST_KEY);
     setFolder(null);

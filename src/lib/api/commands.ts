@@ -16,6 +16,10 @@ export type AutoBackupResult =
   | { status: "unchanged"; savedAt: number }
   | { status: "missing" };
 
+// Mirrors `AutoBackupChoice` in src-tauri/src/settings.rs. `folder: null`: turned off by the
+// reader. (No choice at all, `null` in place of this, means never chosen on this Mac.)
+export type AutoBackupChoice = { folder: string | null };
+
 /**
  * Every command of the Rust side (src-tauri/src/commands.rs, registered in lib.rs), with the
  * arguments it takes and what it answers. The wrappers in this folder call through this table,
@@ -73,6 +77,8 @@ export type Commands = {
   export_backup: { args: { path: string }; result: null };
   import_backup: { args: { path: string }; result: string };
   auto_backup: { args: { folder: string; day: string }; result: AutoBackupResult };
+  get_auto_backup_choice: { args: Record<string, never>; result: AutoBackupChoice | null };
+  set_auto_backup_folder: { args: { folder: string | null }; result: null };
 };
 
 /** Like `call`, for a command that takes raw bytes, with what describes them in headers. */

@@ -125,6 +125,46 @@ test("the library is backed up by itself into a folder chosen once, also after a
   await expect(page.getByRole("button", { name: "自動バックアップを始める…" })).toBeVisible();
 });
 
+test("the backup folder is kept beside the library, not in the window's own storage", async ({ page }) => {
+  const bar = page.getByRole("region", { name: "バックアップ" });
+  // Everything the window itself remembers is gone, as when the built app is started after the
+  // app run while developing (or the other way round): each has its own. The settings file
+  // (which the test harness keeps under "settings-file") is shared.
+  const startAsAnotherBuild = async (keep: string[] = []) => {
+    await page.evaluate((kept) => {
+      for (const key of Object.keys(localStorage)) if (!["settings-file", "store", ...kept].includes(key)) localStorage.removeItem(key);
+    }, keep);
+    await page.goto("/");
+  };
+
+  await setDialog(page, { nextPick: "/Volumes/Disk/backups" });
+  await page.getByRole("button", { name: "自動バックアップを始める…" }).click();
+  await expect(bar.getByTitle("/Volumes/Disk/backups")).toBeVisible();
+
+  // Backups were silently off in the other build.
+  await startAsAnotherBuild();
+  await expect(bar.getByTitle("/Volumes/Disk/backups")).toBeVisible();
+  await expect(bar.getByRole("status")).toContainText("自動バックアップ済み (今日");
+
+  // Turned off in one, it is off in the other too, though that one still remembers the folder.
+  const remembered = await page.evaluate(() => localStorage.getItem("auto-backup-folder"));
+  await bar.getByRole("button", { name: "バックアップの操作" }).click();
+  await page.getByRole("menuitem", { name: "自動バックアップをやめる" }).click();
+  await page.evaluate((folder) => localStorage.setItem("auto-backup-folder", folder!), remembered);
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "自動バックアップを始める…" })).toBeVisible();
+});
+
+test("a backup folder chosen before the settings file existed is carried over to it", async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem("auto-backup-folder", "/Volumes/Disk/old-choice"));
+  await page.goto("/");
+  const bar = page.getByRole("region", { name: "バックアップ" });
+  await expect(bar.getByTitle("/Volumes/Disk/old-choice")).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("settings-file") ?? "{}").autoBackup?.folder))
+    .toBe("/Volumes/Disk/old-choice");
+});
+
 test("a backup folder on a disk that is not connected is waited for, not given up", async ({ page }) => {
   await setDialog(page, { nextPick: "/Volumes/Unplugged/backups" });
   await page.getByRole("button", { name: "自動バックアップを始める…" }).click();

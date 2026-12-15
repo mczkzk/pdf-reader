@@ -3,6 +3,7 @@ mod content_hash;
 mod db;
 mod error;
 mod page_pictures;
+mod settings;
 
 use tauri::{Emitter, Manager};
 
@@ -23,6 +24,9 @@ pub fn run() {
                 .map_err(|e| AppError::AppDataDir(e.to_string()))?;
             let database = Database::open(&data_dir.join(DB_FILE_NAME))?;
             app.manage(database);
+            app.manage(settings::Settings::at(
+                data_dir.join(settings::SETTINGS_FILE_NAME),
+            ));
             if let Some(window) = app.get_webview_window("main") {
                 fit_to_screen(&window);
             }
@@ -57,6 +61,8 @@ pub fn run() {
             commands::export_backup,
             commands::import_backup,
             commands::auto_backup,
+            commands::get_auto_backup_choice,
+            commands::set_auto_backup_folder,
             commands::list_annotations,
             commands::create_annotation,
             commands::update_annotation,
