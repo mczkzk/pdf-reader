@@ -56,3 +56,21 @@ test("keyboard shortcuts open and close each column, and the choice is remembere
   await expect(ai(page)).toBeVisible();
   await expect(left(page)).toHaveCount(0);
 });
+
+test("page thumbnails sit side by side, more of them in a wider pane", async ({ page }) => {
+  await openBook(page, "Book with contents");
+  await page.getByRole("tab", { name: "ページ一覧 (サムネイル)" }).click();
+  const thumb = (n: number) => page.getByRole("list", { name: "ページ一覧" }).getByRole("button", { name: `${n} ページ`, exact: true });
+  const box = async (n: number) => (await thumb(n).boundingBox())!;
+  // Two in a row at the pane's usual width.
+  expect((await box(2)).y).toBe((await box(1)).y);
+  expect((await box(3)).y).toBeGreaterThan((await box(1)).y);
+
+  // Dragged wider, the third joins the first row.
+  const handle = (await page.getByRole("separator", { name: "左のパネルの幅を変える" }).boundingBox())!;
+  await page.mouse.move(handle.x + 2, handle.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + 200, handle.y + 200, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await box(3)).y).toBe((await box(1)).y);
+});

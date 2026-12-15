@@ -13,7 +13,8 @@ type Props = {
   onSelectPage: (pageNumber: number) => void;
 };
 
-const THUMBNAIL_WIDTH = 140;
+// Two fit side by side in the left pane at its usual width.
+const THUMBNAIL_WIDTH = 120;
 
 /** Small pictures of every page. Only those near the visible part of the list are drawn. */
 export const ThumbnailPanel = memo(function ThumbnailPanel({ pdf, currentPage, bookmarkedPages, onSelectPage }: Props) {
@@ -33,7 +34,13 @@ export const ThumbnailPanel = memo(function ThumbnailPanel({ pdf, currentPage, b
   }
 
   return (
-    <ul ref={setList} aria-label="ページ一覧" className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
+    // As many side by side as the pane's width takes, so a wider pane shows more pages at once.
+    <ul
+      ref={setList}
+      aria-label="ページ一覧"
+      className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto px-2 py-3"
+      style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${THUMBNAIL_WIDTH + 8}px, 1fr))` }}
+    >
       {sizes.map((size, i) => {
         const pageNumber = i + 1;
         const height = Math.round((size.height / size.width) * THUMBNAIL_WIDTH);
@@ -45,7 +52,7 @@ export const ThumbnailPanel = memo(function ThumbnailPanel({ pdf, currentPage, b
               itemRefs.current[i] = el;
             }}
             data-page={pageNumber}
-            className="mb-3 scroll-my-3"
+            className="scroll-my-3"
           >
             <button
               type="button"
