@@ -208,12 +208,14 @@ function App() {
     setSelectedId(updated.id);
   }
 
-  // The reader's word on a book's language. The background work starts over with it.
-  const setBookLanguage = useCallback(
-    (documentId: number, language: BookLanguage) => {
-      setDocumentLanguage(documentId, language, true).then(replaceDocument, (e) => console.error("Could not save the book's language", e));
+  // The reader's word on the language of the book that is open. The background work starts
+  // over with it.
+  const setSelectedLanguage = useCallback(
+    (language: BookLanguage) => {
+      if (selectedId === null) return;
+      setDocumentLanguage(selectedId, language, true).then(replaceDocument, (e) => console.error("Could not save the book's language", e));
     },
-    [replaceDocument],
+    [selectedId, replaceDocument],
   );
 
   async function handleRemove(doc: DocumentEntry) {
@@ -277,7 +279,6 @@ function App() {
                 onAdd={() => void handleAdd()}
                 onLocate={(doc) => void handleLocate(doc)}
                 onRemove={(doc) => void handleRemove(doc)}
-                onSetLanguage={(doc, language) => setBookLanguage(doc.id, language)}
                 onDismissError={dismissError}
                 footer={
                   <div className="flex flex-col gap-1 border-t px-1.5 py-1.5">
@@ -399,6 +400,8 @@ function App() {
             onRetranslate={translation.retranslate}
             onRetry={translation.retry}
             bookLanguage={selected.language}
+            bookLanguageByReader={selected.languageByReader}
+            onSetBookLanguage={setSelectedLanguage}
           />
         </PanelColumn>
       )}

@@ -21,9 +21,14 @@ type Props = {
   onRetry: (pageNumber: number) => void;
   /** The language the book is in: a Japanese book is not translated at all. */
   bookLanguage: BookLanguage | null;
+  /** Whether the reader chose that language (a guess by the app otherwise). */
+  bookLanguageByReader: boolean;
+  onSetBookLanguage: (language: BookLanguage) => void;
 };
 
-const MENU_ITEM = "data-[highlighted]:bg-accent cursor-default rounded-sm px-2 py-1.5 outline-none select-none";
+const MENU_ITEM =
+  "data-[highlighted]:bg-accent cursor-default rounded-sm px-2 py-1.5 outline-none select-none data-[disabled]:opacity-50";
+const MENU_LABEL = "text-muted-foreground px-2 py-1 text-xs";
 
 /** The translation of the page on screen, sentence by sentence, linked to the original. */
 export const TranslationPane = memo(function TranslationPane({
@@ -35,6 +40,8 @@ export const TranslationPane = memo(function TranslationPane({
   onRetranslate,
   onRetry,
   bookLanguage,
+  bookLanguageByReader,
+  onSetBookLanguage,
 }: Props) {
   const activeRef = useRef<HTMLSpanElement>(null);
   const activeKey = hovered && hovered.pageNumber === pageNumber ? hovered.start : null;
@@ -73,27 +80,55 @@ export const TranslationPane = memo(function TranslationPane({
           <RefreshCw />
           訳し直す
         </Button>
-        {/* For the page the app took for the wrong language. */}
-        {state?.status === "done" && !state.data.alreadyJapanese && (
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild>
-              <Button variant="ghost" size="icon-xs" aria-label="このページの翻訳の操作" title="このページの翻訳の操作">
-                <Ellipsis />
-              </Button>
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content
-                align="end"
-                sideOffset={4}
-                className="bg-popover text-popover-foreground z-50 min-w-52 rounded-md border p-1 text-sm shadow-md"
-              >
-                <DropdownMenu.Item className={MENU_ITEM} onSelect={() => onRetranslate(pageNumber, "japanese")}>
+        {/* Everything that decides what is translated is here, for the page and for the
+            book, so the reader does not have to look for it in two places. */}
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger asChild>
+            <Button variant="ghost" size="icon-xs" aria-label="翻訳の操作" title="翻訳の操作">
+              <Ellipsis />
+            </Button>
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content
+              align="end"
+              sideOffset={4}
+              className="bg-popover text-popover-foreground z-50 min-w-56 rounded-md border p-1 text-sm shadow-md"
+            >
+              <DropdownMenu.Label className={MENU_LABEL}>このページ</DropdownMenu.Label>
+              {state?.status === "done" && state.data.alreadyJapanese ? (
+                <DropdownMenu.Item className={MENU_ITEM} onSelect={() => onRetranslate(pageNumber, "english")}>
+                  このページを翻訳する
+                </DropdownMenu.Item>
+              ) : (
+                <DropdownMenu.Item
+                  className={MENU_ITEM}
+                  disabled={state?.status !== "done"}
+                  onSelect={() => onRetranslate(pageNumber, "japanese")}
+                >
                   日本語のページなので翻訳しない
                 </DropdownMenu.Item>
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
-        )}
+              )}
+              <DropdownMenu.Separator className="bg-border my-1 h-px" />
+              {/* How the language came to be known is said too: a guess is the thing to check
+                  when a book is translated that should not be, or the other way round. */}
+              <DropdownMenu.Label className={MENU_LABEL}>
+                {bookLanguage === null
+                  ? "この本: 言語を判定しています"
+                  : `この本: ${bookLanguage === "japanese" ? "日本語" : "英語"} (${bookLanguageByReader ? "自分で指定" : "自動判定"})`}
+              </DropdownMenu.Label>
+              {bookLanguage === "japanese" && (
+                <DropdownMenu.Item className={MENU_ITEM} onSelect={() => onSetBookLanguage("english")}>
+                  英語の本として全ページ翻訳する
+                </DropdownMenu.Item>
+              )}
+              {bookLanguage === "english" && (
+                <DropdownMenu.Item className={MENU_ITEM} onSelect={() => onSetBookLanguage("japanese")}>
+                  日本語の本として翻訳しない
+                </DropdownMenu.Item>
+              )}
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3" onMouseLeave={() => onHover(null)}>
@@ -109,8 +144,8 @@ export const TranslationPane = memo(function TranslationPane({
         )}
         {state?.status === "done" && state.data.alreadyJapanese && (
           <div className="flex flex-col items-start gap-2 text-sm">
-            {/* Says which of the two reasons it is. Only this page can be changed here; the
-                language of the whole book is set in its menu in the library. */}
+            {/* Says which of the two reasons it is. The button is for this page; the language
+                of the whole book is in the menu above. */}
             <p className="text-muted-foreground">
               {bookLanguage === "japanese" ? "日本語の本なので、翻訳しません。" : "このページは日本語なので、翻訳しません。"}
             </p>

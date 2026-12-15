@@ -112,7 +112,7 @@ test("the reader can overrule the app's guess of a page's language, and that is 
   // Taken for English, marked as Japanese.
   await turnTo(9);
   await expect(pane(page).getByText("訳1。").first()).toBeVisible();
-  await pane(page).getByRole("button", { name: "このページの翻訳の操作" }).click();
+  await pane(page).getByRole("button", { name: "翻訳の操作" }).click();
   await page.getByRole("menuitem", { name: "日本語のページなので翻訳しない" }).click();
   await expect(notTranslated).toBeVisible();
 
@@ -143,12 +143,16 @@ test("a Japanese book is found to be one, said to be one, and not translated, al
   await expect(notTranslated).toBeVisible();
   await expect(pane(page).getByText("訳1。")).toHaveCount(0);
 
-  // What the app took the book for is written in its menu in the library.
+  // What the app took the book for is written in the translation column's menu, with
+  // everything else about translating, and not in the library.
   const menu = async () => {
-    await page.getByRole("button", { name: "「japanese」の操作" }).click();
+    await pane(page).getByRole("button", { name: "翻訳の操作" }).click();
     return page.getByRole("menu");
   };
-  await expect(await menu()).toContainText("言語: 日本語 (自動判定)");
+  await expect(await menu()).toContainText("この本: 日本語 (自動判定)");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "「japanese」の操作" }).click();
+  await expect(page.getByRole("menu")).not.toContainText("翻訳");
   await page.keyboard.press("Escape");
 
   // The reader can still ask for one page,
@@ -158,14 +162,14 @@ test("a Japanese book is found to be one, said to be one, and not translated, al
   await pane(page).getByRole("button", { name: "このページだけ翻訳する" }).click();
   await expect(pane(page).getByText("訳1。").first()).toBeVisible();
 
-  // or say in the library that the app was wrong about the whole book: then every page is
+  // or say that the app was wrong about the whole book: then every page is
   // translated, and stays so.
   await pageNumber(page).fill("5");
   await pageNumber(page).press("Enter");
   await expect(notTranslated).toBeVisible();
-  await (await menu()).getByRole("menuitem", { name: "英語の本として翻訳する" }).click();
+  await (await menu()).getByRole("menuitem", { name: "英語の本として全ページ翻訳する" }).click();
   await expect(pane(page).getByText("訳1。").first()).toBeVisible();
-  await expect(await menu()).toContainText("言語: 英語 (自分で指定)");
+  await expect(await menu()).toContainText("この本: 英語 (自分で指定)");
   await page.keyboard.press("Escape");
   await page.goto("/");
   await expect(pane(page).getByText("訳1。").first()).toBeVisible();

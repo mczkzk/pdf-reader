@@ -2,7 +2,7 @@ import { BookText, Ellipsis, FileWarning, Plus } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
-import type { BookLanguage, DocumentEntry } from "@/lib/api/documents";
+import type { DocumentEntry } from "@/lib/api/documents";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -16,7 +16,6 @@ type Props = {
   onLocate: (doc: DocumentEntry) => void;
   onRemove: (doc: DocumentEntry) => void;
   /** The reader says which language a book is in, which decides whether it is translated. */
-  onSetLanguage: (doc: DocumentEntry, language: BookLanguage) => void;
   /** Back up and restore controls, shown at the bottom. */
   footer: React.ReactNode;
   onDismissError: () => void;
@@ -31,7 +30,6 @@ export function LibraryPanel({
   onAdd,
   onLocate,
   onRemove,
-  onSetLanguage,
   onDismissError,
   footer,
 }: Props) {
@@ -83,7 +81,7 @@ export function LibraryPanel({
                   )}
                 </span>
               </button>
-              <EntryMenu doc={doc} onLocate={onLocate} onRemove={onRemove} onSetLanguage={onSetLanguage} />
+              <EntryMenu doc={doc} onLocate={onLocate} onRemove={onRemove} />
             </li>
           ))}
         </ul>
@@ -120,13 +118,7 @@ function EntryMenu({
   doc,
   onLocate,
   onRemove,
-  onSetLanguage,
-}: Pick<Props, "onLocate" | "onRemove" | "onSetLanguage"> & { doc: DocumentEntry }) {
-  const languageName = doc.language === "japanese" ? "日本語" : "英語";
-  // How the language came to be known is said too: a guess is the thing to check when a book
-  // is translated that should not be, or the other way round.
-  const language =
-    doc.language === null ? "言語: 本を開くと判定します" : `言語: ${languageName} (${doc.languageByReader ? "自分で指定" : "自動判定"})`;
+}: Pick<Props, "onLocate" | "onRemove"> & { doc: DocumentEntry }) {
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
@@ -148,14 +140,6 @@ function EntryMenu({
           className="bg-popover text-popover-foreground z-50 min-w-44 rounded-md border p-1 text-sm shadow-md"
         >
           <MenuItem onSelect={() => onLocate(doc)}>{doc.fileExists ? "ファイルの場所を変える…" : "ファイルの場所を指定…"}</MenuItem>
-          <DropdownMenu.Separator className="bg-border my-1 h-px" />
-          <DropdownMenu.Label className="text-muted-foreground px-2 py-1 text-xs">{language}</DropdownMenu.Label>
-          {doc.language === "japanese" && (
-            <MenuItem onSelect={() => onSetLanguage(doc, "english")}>英語の本として翻訳する</MenuItem>
-          )}
-          {doc.language === "english" && (
-            <MenuItem onSelect={() => onSetLanguage(doc, "japanese")}>日本語の本として翻訳しない</MenuItem>
-          )}
           <DropdownMenu.Separator className="bg-border my-1 h-px" />
           <MenuItem destructive onSelect={() => onRemove(doc)}>
             本棚から削除…
