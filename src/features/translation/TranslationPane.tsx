@@ -1,5 +1,5 @@
-import { memo, useEffect, useRef } from "react";
-import { Ellipsis, Loader2, RefreshCw } from "lucide-react";
+import { memo, useEffect, useRef, type ReactNode } from "react";
+import { Check, Ellipsis, Loader2, RefreshCw } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
@@ -94,38 +94,37 @@ export const TranslationPane = memo(function TranslationPane({
               sideOffset={4}
               className="bg-popover text-popover-foreground z-50 min-w-56 rounded-md border p-1 text-sm shadow-md"
             >
+              {/* Two choices each, with a mark on the one in force: what is so now and what
+                  it can be changed to are read at a glance, with no sentence to work out. */}
               <DropdownMenu.Label className={MENU_LABEL}>このページ</DropdownMenu.Label>
-              {state?.status === "done" && state.data.alreadyJapanese ? (
-                <DropdownMenu.Item className={MENU_ITEM} onSelect={() => onRetranslate(pageNumber, "english")}>
-                  このページを翻訳する
-                </DropdownMenu.Item>
-              ) : (
-                <DropdownMenu.Item
-                  className={MENU_ITEM}
-                  disabled={state?.status !== "done"}
-                  onSelect={() => onRetranslate(pageNumber, "japanese")}
-                >
-                  日本語のページなので翻訳しない
-                </DropdownMenu.Item>
-              )}
+              <DropdownMenu.RadioGroup
+                value={state?.status !== "done" ? "" : state.data.alreadyJapanese ? "japanese" : "english"}
+                onValueChange={(as) => onRetranslate(pageNumber, as as PageLanguage)}
+              >
+                <Choice value="english" disabled={state?.status !== "done"}>
+                  翻訳する
+                </Choice>
+                <Choice value="japanese" disabled={state?.status !== "done"}>
+                  翻訳しない
+                </Choice>
+              </DropdownMenu.RadioGroup>
               <DropdownMenu.Separator className="bg-border my-1 h-px" />
-              {/* How the language came to be known is said too: a guess is the thing to check
-                  when a book is translated that should not be, or the other way round. */}
+              {/* Whether the app guessed is said too: a guess is the thing to check when a book
+                  is translated that should not be, or the other way round. */}
               <DropdownMenu.Label className={MENU_LABEL}>
-                {bookLanguage === null
-                  ? "この本: 言語を判定しています"
-                  : `この本: ${bookLanguage === "japanese" ? "日本語" : "英語"} (${bookLanguageByReader ? "自分で指定" : "自動判定"})`}
+                この本{bookLanguage === null ? " (言語を判定中)" : bookLanguageByReader ? " (自分で指定)" : " (自動判定)"}
               </DropdownMenu.Label>
-              {bookLanguage === "japanese" && (
-                <DropdownMenu.Item className={MENU_ITEM} onSelect={() => onSetBookLanguage("english")}>
-                  英語の本として全ページ翻訳する
-                </DropdownMenu.Item>
-              )}
-              {bookLanguage === "english" && (
-                <DropdownMenu.Item className={MENU_ITEM} onSelect={() => onSetBookLanguage("japanese")}>
-                  日本語の本として翻訳しない
-                </DropdownMenu.Item>
-              )}
+              <DropdownMenu.RadioGroup
+                value={bookLanguage ?? ""}
+                onValueChange={(language) => onSetBookLanguage(language as BookLanguage)}
+              >
+                <Choice value="english" disabled={bookLanguage === null}>
+                  英語の本: 全ページを翻訳する
+                </Choice>
+                <Choice value="japanese" disabled={bookLanguage === null}>
+                  日本語の本: 翻訳しない
+                </Choice>
+              </DropdownMenu.RadioGroup>
             </DropdownMenu.Content>
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
@@ -220,6 +219,18 @@ export const TranslationPane = memo(function TranslationPane({
     </div>
   );
 });
+
+/** One of two choices in the menu; the one in force has a check mark. */
+function Choice({ value, disabled, children }: { value: string; disabled: boolean; children: ReactNode }) {
+  return (
+    <DropdownMenu.RadioItem value={value} disabled={disabled} className={cn(MENU_ITEM, "relative pl-7")}>
+      <DropdownMenu.ItemIndicator className="absolute top-0 left-2 inline-flex h-full items-center">
+        <Check className="size-3.5" />
+      </DropdownMenu.ItemIndicator>
+      {children}
+    </DropdownMenu.RadioItem>
+  );
+}
 
 /**
  * English expressions worth learning, explained in Japanese, under the paragraph they are in.
