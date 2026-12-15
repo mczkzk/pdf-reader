@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 import type { Annotation, AnnotationInput } from "./annotations";
 import type { Bookmark } from "./bookmarks";
-import type { DocumentEntry } from "./documents";
+import type { DocumentEntry, FileMatch } from "./documents";
 import type { ReadingPosition, ReadingProgress } from "./readingProgress";
 import type { Summary } from "./summaries";
 import type { PageTranslation, TranslationData } from "./translations";
@@ -18,6 +18,7 @@ export type Commands = {
   add_document: { args: { path: string }; result: DocumentEntry };
   update_document_metadata: { args: { id: number; author: string | null; pageCount: number }; result: DocumentEntry };
   read_document_file: { args: { id: number }; result: ArrayBuffer };
+  compare_document_file: { args: { id: number; path: string }; result: FileMatch };
   relink_document: { args: { id: number; path: string }; result: DocumentEntry };
   remove_document: { args: { id: number }; result: null };
 

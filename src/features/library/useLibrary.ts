@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   addDocument,
   listDocuments,
+  compareDocumentFile,
   relinkDocument,
   removeDocument,
   sortLikeLibrary,
@@ -62,6 +63,15 @@ export function useLibrary() {
     });
     if (path === null) return null;
     try {
+      // Everything saved about the book is tied to its pages. A different PDF would get this
+      // book's notes and translations on the wrong pages, so that is asked about first.
+      if ((await compareDocumentFile(doc.id, path)) === "different") {
+        const ok = await confirm(
+          "選んだファイルは、この本を登録したときの PDF と中身が違います。別の本や別の版だと、マーカー・付箋・翻訳などがずれたページに付きます。",
+          { title: `「${doc.title}」をこのファイルに付け替えますか？`, kind: "warning", okLabel: "付け替える" },
+        );
+        if (!ok) return null;
+      }
       const updated = await relinkDocument(doc.id, path);
       replaceDocument(updated);
       return updated;

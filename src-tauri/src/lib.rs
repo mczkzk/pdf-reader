@@ -1,4 +1,5 @@
 mod commands;
+mod content_hash;
 mod db;
 mod error;
 mod page_pictures;
@@ -31,6 +32,7 @@ pub fn run() {
             commands::add_document,
             commands::update_document_metadata,
             commands::read_document_file,
+            commands::compare_document_file,
             commands::relink_document,
             commands::remove_document,
             commands::get_reading_progress,

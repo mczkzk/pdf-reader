@@ -5,6 +5,7 @@ use serde::Serialize;
 use tauri::State;
 use tauri::ipc::Response;
 
+use crate::content_hash;
 use crate::db::Database;
 use crate::db::annotations::{self, Annotation, AnnotationInput};
 use crate::db::bookmarks::{self, Bookmark};
@@ -55,7 +56,11 @@ pub fn add_document(db: State<'_, Database>, path: String) -> AppResult<Document
         .unwrap_or_else(|| path.clone());
 
     let conn = db.conn()?;
-    Ok(documents::insert_or_get(&conn, &path, &title)?.into())
+    let document = documents::insert_or_get(&conn, &path, &title)?;
+    if documents::content_hash(&conn, document.id)?.is_none() {
+        documents::set_content_hash(&conn, document.id, &content_hash::of_file(file_path)?)?;
+    }
+    Ok(document.into())
 }
 
 #[tauri::command]
@@ -81,15 +86,58 @@ pub async fn read_document_file(db: State<'_, Database>, id: i64) -> AppResult<R
         return Err(AppError::FileMissing(file_path));
     }
     let bytes = std::fs::read(&file_path)?;
+    // Books added before fingerprints were kept get theirs the first time they are opened.
+    {
+        let conn = db.conn()?;
+        if documents::content_hash(&conn, id)?.is_none() {
+            documents::set_content_hash(&conn, id, &content_hash::of_bytes(&bytes))?;
+        }
+    }
     Ok(Response::new(bytes))
 }
 
-/// For a file that was moved or renamed outside the app.
+/// Whether a file is the one a book was made from, by its bytes.
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum FileMatch {
+    Same,
+    Different,
+    /// The book's own file has not been read since fingerprints were kept, so nothing to compare.
+    Unknown,
+}
+
+/// Asked before pointing a book at another file: everything saved about the book (notes,
+/// translations) would end up on the wrong pages if the file is a different PDF.
+#[tauri::command]
+pub fn compare_document_file(
+    db: State<'_, Database>,
+    id: i64,
+    path: String,
+) -> AppResult<FileMatch> {
+    ensure_pdf(Path::new(&path))?;
+    let known = {
+        let conn = db.conn()?;
+        // Refused here already, so the reader is not asked about a file that cannot be used.
+        documents::ensure_not_another_book(&conn, id, &path)?;
+        documents::content_hash(&conn, id)?
+    };
+    Ok(match known {
+        None => FileMatch::Unknown,
+        Some(hash) if hash == content_hash::of_file(Path::new(&path))? => FileMatch::Same,
+        Some(_) => FileMatch::Different,
+    })
+}
+
+/// For a file that was moved or renamed outside the app. The book takes on the fingerprint of
+/// the file it now points at.
 #[tauri::command]
 pub fn relink_document(db: State<'_, Database>, id: i64, path: String) -> AppResult<DocumentEntry> {
     ensure_pdf(Path::new(&path))?;
+    let hash = content_hash::of_file(Path::new(&path))?;
     let conn = db.conn()?;
-    Ok(documents::relink(&conn, id, &path)?.into())
+    let document = documents::relink(&conn, id, &path)?;
+    documents::set_content_hash(&conn, id, &hash)?;
+    Ok(document.into())
 }
 
 /// Removes the entry only. The PDF file stays where it is.

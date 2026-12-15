@@ -92,17 +92,7 @@ pub fn update_metadata(
 /// Points an entry at a file that was moved or renamed. Title and reading position are kept.
 /// The page count is cleared so the viewer reads it again, in case the file is a different edition.
 pub fn relink(conn: &Connection, id: i64, file_path: &str) -> AppResult<Document> {
-    let taken_by: Option<i64> = conn
-        .query_row(
-            "SELECT id FROM documents WHERE file_path = ?1",
-            [file_path],
-            |row| row.get(0),
-        )
-        .optional()?;
-    match taken_by {
-        Some(other) if other != id => return Err(AppError::AlreadyInLibrary(file_path.to_owned())),
-        _ => {}
-    }
+    ensure_not_another_book(conn, id, file_path)?;
 
     let changed = conn.execute(
         "UPDATE documents
@@ -114,6 +104,41 @@ pub fn relink(conn: &Connection, id: i64, file_path: &str) -> AppResult<Document
         return Err(AppError::DocumentNotFound(id));
     }
     get(conn, id)
+}
+
+/// Refuses a file that another entry of the library already points at: two entries for one file
+/// would each keep their own notes about it.
+pub fn ensure_not_another_book(conn: &Connection, id: i64, file_path: &str) -> AppResult<()> {
+    let taken_by: Option<i64> = conn
+        .query_row(
+            "SELECT id FROM documents WHERE file_path = ?1",
+            [file_path],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match taken_by {
+        Some(other) if other != id => Err(AppError::AlreadyInLibrary(file_path.to_owned())),
+        _ => Ok(()),
+    }
+}
+
+/// The fingerprint of the file's bytes, if the file has been read since fingerprints were kept.
+pub fn content_hash(conn: &Connection, id: i64) -> AppResult<Option<String>> {
+    conn.query_row(
+        "SELECT content_hash FROM documents WHERE id = ?1",
+        [id],
+        |row| row.get(0),
+    )
+    .optional()?
+    .ok_or(AppError::DocumentNotFound(id))
+}
+
+pub fn set_content_hash(conn: &Connection, id: i64, hash: &str) -> AppResult<()> {
+    conn.execute(
+        "UPDATE documents SET content_hash = ?2 WHERE id = ?1",
+        params![id, hash],
+    )?;
+    Ok(())
 }
 
 /// Removes the entry and everything saved about it (reading position, annotations, bookmarks,
@@ -165,6 +190,20 @@ mod tests {
         ));
         assert!(matches!(
             update_metadata(&conn, 42, None, 1),
+            Err(AppError::DocumentNotFound(42))
+        ));
+    }
+
+    #[test]
+    fn the_fingerprint_is_empty_until_set() {
+        let conn = test_connection();
+        let doc = insert_or_get(&conn, "/books/a.pdf", "a").unwrap();
+
+        assert_eq!(content_hash(&conn, doc.id).unwrap(), None);
+        set_content_hash(&conn, doc.id, "abc").unwrap();
+        assert_eq!(content_hash(&conn, doc.id).unwrap().as_deref(), Some("abc"));
+        assert!(matches!(
+            content_hash(&conn, 42),
             Err(AppError::DocumentNotFound(42))
         ));
     }

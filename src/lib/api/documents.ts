@@ -30,6 +30,15 @@ export function updateDocumentMetadata(
 }
 
 /** Points the entry at a file that was moved or renamed. Title and reading position are kept. */
+// Mirrors `FileMatch` in src-tauri/src/commands.rs. "unknown": the book's own file has not been
+// read since the app started keeping fingerprints, so there is nothing to compare with.
+export type FileMatch = "same" | "different" | "unknown";
+
+/** Whether the file at `path` is, byte for byte, the PDF the book was made from. */
+export function compareDocumentFile(id: number, path: string): Promise<FileMatch> {
+  return call("compare_document_file", { id, path });
+}
+
 export function relinkDocument(id: number, path: string): Promise<DocumentEntry> {
   return call("relink_document", { id, path });
 }

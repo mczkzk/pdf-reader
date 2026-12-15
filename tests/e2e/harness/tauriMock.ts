@@ -13,7 +13,8 @@ import type { PageTranslation } from "@/lib/api/translations";
 
 import { makePdf } from "./makePdf";
 
-type Doc = Omit<DocumentEntry, "lastReadAt" | "fileExists">;
+// `contentHash` stands in for the fingerprint of the file's bytes (null: not read yet).
+type Doc = Omit<DocumentEntry, "lastReadAt" | "fileExists"> & { contentHash: string | null };
 export type Store = {
   docs: Doc[];
   progress: Record<number, ReadingProgress>;
@@ -38,6 +39,7 @@ function initialStore(): Store {
     title,
     author: null,
     pageCount: 40,
+    contentHash: contentOf(filePath),
     createdAt: `2026-01-0${id}T00:00:00.000Z`,
     updatedAt: `2026-01-0${id}T00:00:00.000Z`,
   });
@@ -56,10 +58,14 @@ const load = (): Store => JSON.parse(localStorage.getItem("store") ?? "null") ??
 const save = (s: Store) => localStorage.setItem("store", JSON.stringify(s));
 // The harness has no real files: anything under /old/ is "gone", and only .pdf names are PDFs.
 const fileExists = (path: string) => !path.startsWith("/old/");
+// A file's content is taken to be its name: moved to another folder it is the same file, under
+// another name it is a different one.
+const contentOf = (path: string) => path.split("/").pop()!;
 const now = () => new Date().toISOString();
 
 function entry(d: Doc, s: Store): DocumentEntry {
-  return { ...d, lastReadAt: s.progress[d.id]?.lastReadAt ?? null, fileExists: fileExists(d.filePath) };
+  const { contentHash: _, ...shown } = d;
+  return { ...shown, lastReadAt: s.progress[d.id]?.lastReadAt ?? null, fileExists: fileExists(d.filePath) };
 }
 
 /** The document, or the error the Rust side gives for an id that is not in the library. */
@@ -74,6 +80,10 @@ function ensurePdf(path: string) {
   if (!/\.pdf$/i.test(path)) throw `${path} は PDF ファイルではありません`;
 }
 
+function ensureNotAnotherBook(s: Store, id: number, path: string) {
+  if (s.docs.some((o) => o.id !== id && o.filePath === path)) throw `${path} は、すでに別の本としてライブラリにあります`;
+}
+
 type Handlers = { [K in keyof Commands]: (s: Store, args: Commands[K]["args"]) => Commands[K]["result"] };
 
 const handlers: Handlers = {
@@ -84,7 +94,7 @@ const handlers: Handlers = {
     let d = s.docs.find((x) => x.filePath === path);
     if (!d) {
       const title = path.split("/").pop()!.replace(/\.pdf$/i, "");
-      d = { id: s.nextId++, filePath: path, title, author: null, pageCount: 0, createdAt: now(), updatedAt: now() };
+      d = { id: s.nextId++, filePath: path, title, author: null, pageCount: 0, contentHash: contentOf(path), createdAt: now(), updatedAt: now() };
       s.docs.push(d);
     }
     return entry(d, s);
@@ -98,11 +108,17 @@ const handlers: Handlers = {
     if (!fileExists(d.filePath)) throw `ファイルが ${d.filePath} に見つかりません。移動または削除された可能性があります`;
     return makePdf(40, d.filePath === "/books/contents.pdf").buffer as ArrayBuffer;
   },
+  compare_document_file(s, { id, path }) {
+    ensurePdf(path);
+    ensureNotAnotherBook(s, id, path);
+    const known = doc(s, id).contentHash;
+    return known === null ? "unknown" : known === contentOf(path) ? "same" : "different";
+  },
   relink_document(s, { id, path }) {
     ensurePdf(path);
-    if (s.docs.some((o) => o.id !== id && o.filePath === path)) throw `${path} は、すでに別の本としてライブラリにあります`;
+    ensureNotAnotherBook(s, id, path);
     // The page count is cleared so the viewer reads it again from the new file.
-    Object.assign(doc(s, id), { filePath: path, pageCount: 0, updatedAt: now() });
+    Object.assign(doc(s, id), { filePath: path, pageCount: 0, contentHash: contentOf(path), updatedAt: now() });
     return entry(doc(s, id), s);
   },
   remove_document(s, { id }) {
