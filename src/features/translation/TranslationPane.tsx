@@ -3,6 +3,7 @@ import { Ellipsis, Loader2, RefreshCw } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
+import type { BookLanguage } from "@/lib/api/documents";
 import type { ExpressionNote } from "@/lib/api/translations";
 import { cn } from "@/lib/utils";
 
@@ -18,10 +19,23 @@ type Props = {
   /** Translates the page again; with a language, as the reader says the page is in it. */
   onRetranslate: (pageNumber: number, as?: PageLanguage) => void;
   onRetry: (pageNumber: number) => void;
+  /** The language the book is in: a Japanese book is not translated at all. */
+  bookLanguage: BookLanguage | null;
 };
 
+const MENU_ITEM = "data-[highlighted]:bg-accent cursor-default rounded-sm px-2 py-1.5 outline-none select-none";
+
 /** The translation of the page on screen, sentence by sentence, linked to the original. */
-export const TranslationPane = memo(function TranslationPane({ pageNumber, state, hovered, onHover, onJump, onRetranslate, onRetry }: Props) {
+export const TranslationPane = memo(function TranslationPane({
+  pageNumber,
+  state,
+  hovered,
+  onHover,
+  onJump,
+  onRetranslate,
+  onRetry,
+  bookLanguage,
+}: Props) {
   const activeRef = useRef<HTMLSpanElement>(null);
   const activeKey = hovered && hovered.pageNumber === pageNumber ? hovered.start : null;
 
@@ -73,10 +87,7 @@ export const TranslationPane = memo(function TranslationPane({ pageNumber, state
                 sideOffset={4}
                 className="bg-popover text-popover-foreground z-50 min-w-52 rounded-md border p-1 text-sm shadow-md"
               >
-                <DropdownMenu.Item
-                  className="data-[highlighted]:bg-accent cursor-default rounded-sm px-2 py-1.5 outline-none select-none"
-                  onSelect={() => onRetranslate(pageNumber, "japanese")}
-                >
+                <DropdownMenu.Item className={MENU_ITEM} onSelect={() => onRetranslate(pageNumber, "japanese")}>
                   日本語のページなので翻訳しない
                 </DropdownMenu.Item>
               </DropdownMenu.Content>
@@ -98,9 +109,13 @@ export const TranslationPane = memo(function TranslationPane({ pageNumber, state
         )}
         {state?.status === "done" && state.data.alreadyJapanese && (
           <div className="flex flex-col items-start gap-2 text-sm">
-            <p className="text-muted-foreground">このページは日本語なので、翻訳しません。</p>
+            {/* Says which of the two reasons it is. Only this page can be changed here; the
+                language of the whole book is set in its menu in the library. */}
+            <p className="text-muted-foreground">
+              {bookLanguage === "japanese" ? "日本語の本なので、翻訳しません。" : "このページは日本語なので、翻訳しません。"}
+            </p>
             <Button size="xs" variant="outline" onClick={() => onRetranslate(pageNumber, "english")}>
-              それでも翻訳する
+              {bookLanguage === "japanese" ? "このページだけ翻訳する" : "それでも翻訳する"}
             </Button>
           </div>
         )}

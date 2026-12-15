@@ -126,14 +126,14 @@ test("the reader can overrule the app's guess of a page's language, and that is 
   await expect(notTranslated).toHaveCount(0);
 });
 
-test("in a Japanese book no page is translated, also not one that is all code", async ({ page }) => {
+test("a Japanese book is found to be one, said to be one, and not translated, also not a page of code", async ({ page }) => {
   await page.evaluate(() => Object.assign(window, { nextPick: "/books/japanese.pdf" }));
   await page.getByRole("tab", { name: "本棚 (登録した本)" }).click();
   await page.getByRole("button", { name: "PDF を追加…" }).click();
   await expect(pageNumber(page)).toHaveValue("1");
   await page.getByRole("button", { name: "1 ページずつ" }).click();
   await page.keyboard.press("Meta+t");
-  const notTranslated = pane(page).getByText("このページは日本語なので、翻訳しません。");
+  const notTranslated = pane(page).getByText("日本語の本なので、翻訳しません。");
   await expect(notTranslated).toBeVisible();
 
   // Page 3 has only a command and a line of code: Latin letters, but nothing to translate.
@@ -143,10 +143,30 @@ test("in a Japanese book no page is translated, also not one that is all code", 
   await expect(notTranslated).toBeVisible();
   await expect(pane(page).getByText("訳1。")).toHaveCount(0);
 
-  // The reader can still ask for a page.
+  // What the app took the book for is written in its menu in the library.
+  const menu = async () => {
+    await page.getByRole("button", { name: "「japanese」の操作" }).click();
+    return page.getByRole("menu");
+  };
+  await expect(await menu()).toContainText("言語: 日本語 (自動判定)");
+  await page.keyboard.press("Escape");
+
+  // The reader can still ask for one page,
   await pageNumber(page).fill("4");
   await pageNumber(page).press("Enter");
   await expect(pane(page).getByText("4 ページ")).toBeVisible();
-  await pane(page).getByRole("button", { name: "それでも翻訳する" }).click();
+  await pane(page).getByRole("button", { name: "このページだけ翻訳する" }).click();
+  await expect(pane(page).getByText("訳1。").first()).toBeVisible();
+
+  // or say in the library that the app was wrong about the whole book: then every page is
+  // translated, and stays so.
+  await pageNumber(page).fill("5");
+  await pageNumber(page).press("Enter");
+  await expect(notTranslated).toBeVisible();
+  await (await menu()).getByRole("menuitem", { name: "英語の本として翻訳する" }).click();
+  await expect(pane(page).getByText("訳1。").first()).toBeVisible();
+  await expect(await menu()).toContainText("言語: 英語 (自分で指定)");
+  await page.keyboard.press("Escape");
+  await page.goto("/");
   await expect(pane(page).getByText("訳1。").first()).toBeVisible();
 });

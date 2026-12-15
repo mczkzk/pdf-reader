@@ -14,10 +14,15 @@ pub struct Document {
     pub created_at: String,
     pub updated_at: String,
     pub last_read_at: Option<String>,
+    /// "japanese" or "english"; `None` until the book has been opened and looked at.
+    pub language: Option<String>,
+    /// The reader chose the language; the app's guess does not replace it.
+    pub language_by_reader: bool,
 }
 
 const SELECT_DOCUMENT: &str = "
-    SELECT d.id, d.file_path, d.title, d.author, d.page_count, d.created_at, d.updated_at, p.last_read_at
+    SELECT d.id, d.file_path, d.title, d.author, d.page_count, d.created_at, d.updated_at, p.last_read_at,
+           d.language, d.language_by_reader
     FROM documents d
     LEFT JOIN reading_progress p ON p.document_id = d.id";
 
@@ -31,6 +36,8 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<Document> {
         created_at: row.get(5)?,
         updated_at: row.get(6)?,
         last_read_at: row.get(7)?,
+        language: row.get(8)?,
+        language_by_reader: row.get(9)?,
     })
 }
 
@@ -99,7 +106,10 @@ pub fn relink(conn: &Connection, id: i64, file_path: &str) -> AppResult<Document
 
     let changed = conn.execute(
         "UPDATE documents
-         SET file_path = ?2, page_count = 0, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         SET file_path = ?2, page_count = 0,
+             -- Another file may be in another language: looked at again, unless the reader chose.
+             language = CASE WHEN language_by_reader THEN language ELSE NULL END,
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
          WHERE id = ?1",
         params![id, file_path],
     )?;
@@ -108,6 +118,40 @@ pub fn relink(conn: &Connection, id: i64, file_path: &str) -> AppResult<Document
     }
     // The picture of the first page was drawn from the old file.
     conn.execute("DELETE FROM covers WHERE document_id = ?1", [id])?;
+    get(conn, id)
+}
+
+/// Records the language a book is written in. The app's guess (`by_reader` false) is dropped
+/// when the reader has already chosen.
+pub fn set_language(
+    conn: &Connection,
+    id: i64,
+    language: &str,
+    by_reader: bool,
+) -> AppResult<Document> {
+    if language != "japanese" && language != "english" {
+        return Err(AppError::BadRequest(format!(
+            "言語 {language} は扱えません"
+        )));
+    }
+    get(conn, id)?;
+    conn.execute(
+        "UPDATE documents
+         SET language = ?2, language_by_reader = ?3, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         WHERE id = ?1 AND (?3 OR language_by_reader = 0)",
+        params![id, language, by_reader],
+    )?;
+    if by_reader && language == "english" {
+        // Pages only marked "in Japanese, not translated" because of the book's language are
+        // open again, so they get translated. Pages the reader marked themselves stay.
+        conn.execute(
+            "DELETE FROM page_translations
+             WHERE document_id = ?1
+               AND json_extract(data, '$.alreadyJapanese')
+               AND NOT COALESCE(json_extract(data, '$.languageByReader'), 0)",
+            [id],
+        )?;
+    }
     get(conn, id)
 }
 
@@ -291,5 +335,70 @@ mod tests {
         let titles: Vec<_> = list(&conn).unwrap().into_iter().map(|d| d.title).collect();
 
         assert_eq!(titles, ["old", "new"]);
+    }
+
+    #[test]
+    fn the_language_guessed_by_the_app_gives_way_to_the_readers_choice() {
+        let conn = test_connection();
+        let doc = insert_or_get(&conn, "/books/a.pdf", "a").unwrap();
+        assert_eq!(doc.language, None);
+
+        let guessed = set_language(&conn, doc.id, "japanese", false).unwrap();
+        assert_eq!(guessed.language.as_deref(), Some("japanese"));
+        assert!(!guessed.language_by_reader);
+
+        let chosen = set_language(&conn, doc.id, "english", true).unwrap();
+        assert_eq!(chosen.language.as_deref(), Some("english"));
+        assert!(chosen.language_by_reader);
+
+        // A later guess does not undo the choice, and neither does another file.
+        let kept = set_language(&conn, doc.id, "japanese", false).unwrap();
+        assert_eq!(kept.language.as_deref(), Some("english"));
+        let moved = relink(&conn, doc.id, "/books/a2.pdf").unwrap();
+        assert_eq!(moved.language.as_deref(), Some("english"));
+
+        assert!(set_language(&conn, doc.id, "klingon", true).is_err());
+    }
+
+    #[test]
+    fn a_guessed_language_is_looked_at_again_for_another_file() {
+        let conn = test_connection();
+        let doc = insert_or_get(&conn, "/books/a.pdf", "a").unwrap();
+        set_language(&conn, doc.id, "japanese", false).unwrap();
+
+        assert_eq!(
+            relink(&conn, doc.id, "/books/a2.pdf").unwrap().language,
+            None
+        );
+    }
+
+    #[test]
+    fn choosing_english_reopens_pages_skipped_only_for_the_books_language() {
+        let conn = test_connection();
+        let doc = insert_or_get(&conn, "/books/a.pdf", "a").unwrap();
+        let save = |page: i64, data: &str| {
+            conn.execute(
+                "INSERT INTO page_translations (document_id, page_number, model, data) VALUES (?1, ?2, 'm', ?3)",
+                params![doc.id, page, data],
+            )
+            .unwrap();
+        };
+        save(1, r#"{"paragraphs":[],"notes":[],"alreadyJapanese":true}"#);
+        save(
+            2,
+            r#"{"paragraphs":[],"notes":[],"alreadyJapanese":true,"languageByReader":true}"#,
+        );
+        save(3, r#"{"paragraphs":[{"sentences":[]}]}"#);
+
+        set_language(&conn, doc.id, "english", true).unwrap();
+
+        let left: Vec<i64> = conn
+            .prepare("SELECT page_number FROM page_translations ORDER BY page_number")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(left, [2, 3]);
     }
 }

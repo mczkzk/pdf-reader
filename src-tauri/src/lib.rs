@@ -34,6 +34,7 @@ pub fn run() {
             commands::read_document_file,
             commands::compare_document_file,
             commands::relink_document,
+            commands::set_document_language,
             commands::remove_document,
             commands::get_reading_progress,
             commands::save_reading_progress,

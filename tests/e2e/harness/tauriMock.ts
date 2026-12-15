@@ -43,6 +43,8 @@ function initialStore(): Store {
     title,
     author: null,
     pageCount: 40,
+    language: null,
+    languageByReader: false,
     contentHash: contentOf(filePath),
     createdAt: `2026-01-0${id}T00:00:00.000Z`,
     updatedAt: `2026-01-0${id}T00:00:00.000Z`,
@@ -99,7 +101,7 @@ const handlers: Handlers = {
     let d = s.docs.find((x) => x.filePath === path);
     if (!d) {
       const title = path.split("/").pop()!.replace(/\.pdf$/i, "");
-      d = { id: s.nextId++, filePath: path, title, author: null, pageCount: 0, contentHash: contentOf(path), createdAt: now(), updatedAt: now() };
+      d = { id: s.nextId++, filePath: path, title, author: null, pageCount: 0, language: null, languageByReader: false, contentHash: contentOf(path), createdAt: now(), updatedAt: now() };
       s.docs.push(d);
     }
     return entry(d, s);
@@ -127,8 +129,20 @@ const handlers: Handlers = {
     // The cover was drawn from the old file.
     s.covers = s.covers.filter((c) => c.documentId !== id);
     // The page count is cleared so the viewer reads it again from the new file.
-    Object.assign(doc(s, id), { filePath: path, pageCount: 0, contentHash: contentOf(path), updatedAt: now() });
+    // The language is looked at again in the new file, unless the reader chose it.
+    const language = doc(s, id).languageByReader ? doc(s, id).language : null;
+    Object.assign(doc(s, id), { filePath: path, pageCount: 0, language, contentHash: contentOf(path), updatedAt: now() });
     return entry(doc(s, id), s);
+  },
+  set_document_language(s, { id, language, byReader }) {
+    const d = doc(s, id);
+    // The app's guess gives way to what the reader chose.
+    if (byReader || !d.languageByReader) Object.assign(d, { language, languageByReader: byReader, updatedAt: now() });
+    if (byReader && language === "english") {
+      // Pages left out only because of the book's language are open again.
+      s.translations = s.translations.filter((t) => !(t.documentId === id && t.data.alreadyJapanese && !t.data.languageByReader));
+    }
+    return entry(d, s);
   },
   remove_document(s, { id }) {
     doc(s, id);

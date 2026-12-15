@@ -11,7 +11,9 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
-import { readDocumentFile, updateDocumentMetadata, type DocumentEntry } from "@/lib/api/documents";
+import { readDocumentFile, setDocumentLanguage, updateDocumentMetadata, type DocumentEntry } from "@/lib/api/documents";
+import { isJapaneseBook, pagesToSample } from "@/lib/pdf/language";
+import { getPageText } from "@/lib/pdf/textSearch";
 import type { PageAnnotations } from "@/features/annotations/AnnotationLayer";
 import { AnnotationTools, TOOL_SHORTCUTS } from "@/features/annotations/AnnotationTools";
 import { isMarkingTool, TOOL_COLORS, type MarkingTool, type Tool } from "@/features/annotations/tools";
@@ -108,7 +110,7 @@ export const PdfViewer = memo(function PdfViewer({
   ...viewer
 }: Props) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
-  const { id, pageCount, title, filePath } = document;
+  const { id, pageCount, title, filePath, language } = document;
 
   useEffect(() => {
     let cancelled = false;
@@ -139,6 +141,23 @@ export const PdfViewer = memo(function PdfViewer({
           // Reading still works without a table of contents, so show it as empty.
           () => !cancelled && onOutlineChange([]),
         );
+
+        // Which language the book is in is not known until its pages have been read once.
+        // Books not looked at yet are not translated, so this comes first.
+        if (language === null) {
+          const japanese = await Promise.all(pagesToSample(loaded.pdf.numPages).map((n) => getPageText(loaded.pdf, n))).then(
+            isJapaneseBook,
+            // Pages that cannot be read cannot be translated either; "english" lets the rest go on.
+            () => false,
+          );
+          try {
+            const updated = await setDocumentLanguage(id, japanese ? "japanese" : "english", false);
+            if (!cancelled) onMetadataSaved(updated);
+          } catch (e) {
+            // Tried again the next time the book is opened.
+            console.error("Could not save the book's language", e);
+          }
+        }
 
         // Page count is unknown until the first open; save it so the library can show progress later.
         // The book is also still named after its file then (or since before the app read titles),

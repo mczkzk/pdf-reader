@@ -14,7 +14,8 @@ import {
 } from "@/lib/api/translations";
 import { readerMessage } from "@/lib/errors";
 import { chapterKey, listChapters, type Chapter, type OutlineItem } from "@/lib/pdf/outline";
-import { isJapanese, isJapaneseBook, pagesToSample } from "@/lib/pdf/language";
+import { isJapanese } from "@/lib/pdf/language";
+import type { BookLanguage } from "@/lib/api/documents";
 import { segmentPage } from "@/lib/pdf/pageSegments";
 import type { PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 import { getPageText } from "@/lib/pdf/textSearch";
@@ -71,6 +72,8 @@ const BUSY_CHECK_MS = 500;
 export function useBookWorker({
   pdf,
   documentId,
+  bookLanguage,
+  translateEveryPage,
   outline,
   currentPage,
   translationOpen,
@@ -78,6 +81,13 @@ export function useBookWorker({
 }: {
   pdf: PDFDocumentProxy | null;
   documentId: number | null;
+  /** The language the book is in (`null`: not looked at yet). A Japanese book is not translated. */
+  bookLanguage: BookLanguage | null;
+  /**
+   * The reader said the book is in English: then no page is left out for looking Japanese,
+   * which is what the app does on its own in a book it took for English itself.
+   */
+  translateEveryPage: boolean;
   outline: OutlineItem[] | null;
   currentPage: number;
   translationOpen: boolean;
@@ -184,7 +194,13 @@ export function useBookWorker({
 
   useEffect(() => {
     setPages(new Map());
-    if (!pdf || documentId === null) return;
+    // At once, not on the next draw: the step below that shows the page on screen runs right
+    // after this one, and must not take what is left of the old pages for the new ones (a page
+    // "not translated" in a book the reader has just said is in English).
+    pagesRef.current = new Map();
+    // Nothing is done before the book's language is known (the viewer looks at it on first
+    // open): translating in the meantime would translate a Japanese book.
+    if (!pdf || documentId === null || bookLanguage === null) return;
     const controller = new AbortController();
     const signal = controller.signal;
     translated.current = new Set();
@@ -192,12 +208,6 @@ export function useBookWorker({
     failed.current = new Set();
     urgent.current = [];
     setSummaryWork(null);
-
-    // Looked up once per visit, when the first page is about to be translated. If the pages
-    // cannot be read, the book is taken for one to translate, as before.
-    let bookLanguage: Promise<boolean> | null = null;
-    const bookIsJapanese = () =>
-      (bookLanguage ??= Promise.all(pagesToSample(pdf.numPages).map((n) => getPageText(pdf, n))).then(isJapaneseBook, () => false));
 
     const translatePage = async (page: number, fresh: boolean, ai: Ai, job: AbortSignal, as?: PageLanguage) => {
       const shown = () => pagesRef.current.has(page) || page === currentPageRef.current;
@@ -212,11 +222,12 @@ export function useBookWorker({
       // book, the pages that are in Japanese themselves.
       const japanese = byReader
         ? byReader === "japanese"
-        : (await bookIsJapanese()) || isJapanese(await getPageText(pdf, page));
+        : bookLanguage === "japanese" || (!translateEveryPage && isJapanese(await getPageText(pdf, page)));
       if (job.aborted) return;
       if (!fresh) {
-        // A "translation" of a Japanese page, from before the app could tell, is replaced.
-        if (saved && (byReader || !japanese || saved.data.alreadyJapanese)) {
+        // What was saved under another idea of the page's language is replaced: a "translation"
+        // of a Japanese page, or a page left out of a book since found to be in English.
+        if (saved && (byReader || japanese === (saved.data.alreadyJapanese ?? false))) {
           translated.current.add(page);
           setPage(page, { status: "done", data: saved.data, model: saved.model, writingNotes: false });
           return;
@@ -395,7 +406,7 @@ export function useBookWorker({
     })();
 
     return () => controller.abort();
-  }, [pdf, documentId, setPage, forgetPage, countProgress]);
+  }, [pdf, documentId, bookLanguage, translateEveryPage, setPage, forgetPage, countProgress]);
 
   // The table of contents arrives a moment after the book opens. It only adds chapters to
   // summarize, so the work already under way goes on.
@@ -412,7 +423,7 @@ export function useBookWorker({
   // translated before any notes are written: notes take about three times as long, and the reader
   // should find the next page translated when they turn to it.
   useEffect(() => {
-    if (!translationOpen || !pdf || documentId === null) return;
+    if (!translationOpen || !pdf || documentId === null || bookLanguage === null) return;
     let cancelled = false;
     const pages = [...new Set([currentPage, Math.min(currentPage + 1, pdf.numPages)])];
     (async () => {
@@ -424,7 +435,16 @@ export function useBookWorker({
         if (!state) {
           const saved = await getPageTranslation(documentId, page).catch(() => null);
           if (cancelled) return;
-          if (saved) {
+          // A translation of a page that is in Japanese (made before the app could tell, or
+          // before the book's language was set right) is not shown: the page goes back in line,
+          // where it is marked as not to be translated.
+          const outdated =
+            saved !== null &&
+            !saved.data.languageByReader &&
+            !saved.data.alreadyJapanese &&
+            (bookLanguage === "japanese" || (!translateEveryPage && isJapanese(await getPageText(pdf, page).catch(() => ""))));
+          if (cancelled) return;
+          if (saved && !outdated) {
             state = { status: "done", data: saved.data, model: saved.model, writingNotes: false };
             translated.current.add(page);
             setPage(page, state);
@@ -447,7 +467,7 @@ export function useBookWorker({
     return () => {
       cancelled = true;
     };
-  }, [translationOpen, currentPage, pdf, documentId, schedule, setPage]);
+  }, [translationOpen, currentPage, pdf, documentId, bookLanguage, translateEveryPage, schedule, setPage]);
 
   /** Translates a page again. With `as`, the reader corrects the language the app took it for. */
   const retranslate = useCallback(

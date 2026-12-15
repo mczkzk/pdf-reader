@@ -89,6 +89,18 @@ pub fn update_document_metadata(
     )
 }
 
+/// `by_reader`: the reader chose the language; otherwise it is the app's guess from the pages.
+#[tauri::command]
+pub fn set_document_language(
+    db: State<'_, Database>,
+    id: i64,
+    language: String,
+    by_reader: bool,
+) -> AppResult<DocumentEntry> {
+    let conn = db.conn()?;
+    Ok(documents::set_language(&conn, id, &language, by_reader)?.into())
+}
+
 /// Sends the PDF as raw bytes. Only files registered in the library can be read,
 /// so the UI cannot be used to read any other file on the disk.
 #[tauri::command]

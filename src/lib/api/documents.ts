@@ -11,8 +11,15 @@ export type DocumentEntry = {
   createdAt: string;
   updatedAt: string;
   lastReadAt: string | null;
+  // The language the book is written in, which decides whether its pages are translated.
+  // `null` until the book has been opened and looked at.
+  language: BookLanguage | null;
+  // The reader chose the language; the app's guess does not replace it.
+  languageByReader: boolean;
   fileExists: boolean;
 };
+
+export type BookLanguage = "japanese" | "english";
 
 export function listDocuments(): Promise<DocumentEntry[]> {
   return call("list_documents", {});
@@ -37,6 +44,14 @@ export type FileMatch = "same" | "different" | "unknown";
 /** Whether the file at `path` is, byte for byte, the PDF the book was made from. */
 export function compareDocumentFile(id: number, path: string): Promise<FileMatch> {
   return call("compare_document_file", { id, path });
+}
+
+/**
+ * Records the language a book is written in: the app's guess from its pages, or (`byReader`)
+ * what the reader says, which stands from then on.
+ */
+export function setDocumentLanguage(id: number, language: BookLanguage, byReader: boolean): Promise<DocumentEntry> {
+  return call("set_document_language", { id, language, byReader });
 }
 
 /** Points the entry at a file that was moved or renamed. Title and reading position are kept. */

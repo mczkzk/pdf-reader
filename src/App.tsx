@@ -30,7 +30,7 @@ import { useBookWorker } from "@/features/prep/useBookWorker";
 import { WorkerStatus } from "@/features/prep/WorkerStatus";
 import { PdfViewer, type PdfViewerHandle } from "@/features/viewer/PdfViewer";
 import type { Bookmark } from "@/lib/api/bookmarks";
-import type { DocumentEntry } from "@/lib/api/documents";
+import { setDocumentLanguage, type BookLanguage, type DocumentEntry } from "@/lib/api/documents";
 import type { ReadingProgress } from "@/lib/api/readingProgress";
 import { useRememberedToggle } from "@/lib/useRememberedToggle";
 import { chapterAt, sectionTitleAt, type OutlineItem } from "@/lib/pdf/outline";
@@ -83,6 +83,8 @@ function App() {
   const translation = useBookWorker({
     pdf,
     documentId: selected?.fileExists ? selected.id : null,
+    bookLanguage: selected?.language ?? null,
+    translateEveryPage: selected?.language === "english" && selected.languageByReader,
     outline,
     currentPage,
     translationOpen,
@@ -206,6 +208,14 @@ function App() {
     setSelectedId(updated.id);
   }
 
+  // The reader's word on a book's language. The background work starts over with it.
+  const setBookLanguage = useCallback(
+    (documentId: number, language: BookLanguage) => {
+      setDocumentLanguage(documentId, language, true).then(replaceDocument, (e) => console.error("Could not save the book's language", e));
+    },
+    [replaceDocument],
+  );
+
   async function handleRemove(doc: DocumentEntry) {
     // Close the book first, so its last reading position is saved before the entry is deleted
     // rather than after, which would fail.
@@ -267,6 +277,7 @@ function App() {
                 onAdd={() => void handleAdd()}
                 onLocate={(doc) => void handleLocate(doc)}
                 onRemove={(doc) => void handleRemove(doc)}
+                onSetLanguage={(doc, language) => setBookLanguage(doc.id, language)}
                 onDismissError={dismissError}
                 footer={
                   <div className="flex flex-col gap-1 border-t px-1.5 py-1.5">
@@ -387,6 +398,7 @@ function App() {
             onJump={jumpToSentence}
             onRetranslate={translation.retranslate}
             onRetry={translation.retry}
+            bookLanguage={selected.language}
           />
         </PanelColumn>
       )}

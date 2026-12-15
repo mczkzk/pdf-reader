@@ -124,10 +124,12 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
       background) is shown at the top of the table of contents, not in the AI column
 - [x] Translation pane (Cmd+T, separate from the AI chat): the page on screen, sentence by sentence;
       pointing at a sentence on either side marks the other. Saved per page (`page_translations`),
-      next page translated ahead. Nothing is translated in a Japanese book
-      (`isJapaneseBook`, from a sample of pages: a page of code alone looks English), nor a
-      Japanese page of another book (`isJapanese`); the reader can overrule the guess per page
-      either way, and that is kept (`languageByReader`). Sentences come from `src/lib/pdf/pageSegments.ts`
+      next page translated ahead. Each book has a language (`documents.language`,
+      migration 0009), guessed on first open from a sample of pages (`isJapaneseBook`: a page of
+      code alone looks English) and shown and changed in the book's menu in the library. A
+      Japanese book is not translated; in a book the app took for English, a Japanese page is
+      left out (`isJapanese`). The reader can overrule either per page in the translation column,
+      and what the reader chose is never replaced by a guess (`languageByReader`). Sentences come from `src/lib/pdf/pageSegments.ts`
 - [x] Background preparation per book (`src/features/prep/useBookWorker.ts`): one AI job at a time,
       the page on screen first, then every chapter summary, then every page's translation from the
       reader's position on. Pauses for AI chat, can be paused, resumes on the next visit
