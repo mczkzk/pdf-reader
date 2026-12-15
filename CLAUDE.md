@@ -19,7 +19,8 @@ cd src-tauri && cargo clippy --all-targets
 cd src-tauri && cargo fmt
 ```
 
-Dev database: `~/Library/Application Support/io.github.mczkzk.local-pdf-reader/library.db`.
+Dev database: `~/Library/Application Support/io.github.mczkzk.pdf-reader/library.db`
+(brought along at start from the folder of the app's former name, `src-tauri/src/data_dir.rs`).
 The `sqlite3` CLI does not enable foreign keys by default, so `ON DELETE CASCADE` does not fire there.
 
 ## Architecture

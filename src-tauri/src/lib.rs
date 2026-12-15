@@ -1,5 +1,6 @@
 mod commands;
 mod content_hash;
+mod data_dir;
 mod db;
 mod error;
 mod page_pictures;
@@ -22,6 +23,11 @@ pub fn run() {
                 .path()
                 .app_data_dir()
                 .map_err(|e| AppError::AppDataDir(e.to_string()))?;
+            // Before anything opens the library: it may still be where the app kept it under
+            // its former name.
+            if let Some(parent) = data_dir.parent() {
+                data_dir::bring_along(&parent.join(data_dir::FORMER_DATA_DIR_NAME), &data_dir)?;
+            }
             let database = Database::open(&data_dir.join(DB_FILE_NAME))?;
             app.manage(database);
             app.manage(settings::Settings::at(
