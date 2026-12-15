@@ -208,7 +208,9 @@ export function AnnotationControls({
             const [x, y] = toPagePoint(e);
             if (tool === "note") {
               // A click beside an open note only closes it, rather than also adding another.
-              if (openNoteId !== null) return;
+              // (Only a note that is still there counts: one that was removed while open must
+              // not keep new notes from being placed.)
+              if (annotations.some((a) => a.id === openNoteId)) return;
               const size = NOTE_SIZE_PT;
               void actions
                 .create({ kind: "note", pageNumber, color, data: { x: x - size / 2, y: y - size / 2 }, text: "" })
@@ -414,7 +416,19 @@ function MarkEditor({
 function useSaveWhenRemoved(save: () => void) {
   const latest = useRef(save);
   latest.current = save;
-  useEffect(() => () => void latest.current(), []);
+  const onScreen = useRef(false);
+  useEffect(() => {
+    onScreen.current = true;
+    return () => {
+      onScreen.current = false;
+      // Only when it is really gone. While developing, React takes every new component off
+      // and puts it straight back to find mistakes: a note that appeared already open was
+      // "saved" at that moment, found empty, and deleted as soon as it was placed.
+      queueMicrotask(() => {
+        if (!onScreen.current) latest.current();
+      });
+    };
+  }, []);
 }
 
 function NoteMarker({

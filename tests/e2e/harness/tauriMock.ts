@@ -279,6 +279,11 @@ const handlers: Handlers = {
 /** Takes the place of Tauri's `invoke`. A refused command rejects with its text, like Tauri. */
 export async function invoke<K extends keyof Commands>(command: K, args: Commands[K]["args"]): Promise<Commands[K]["result"]> {
   testWindow.calls.push(command);
+  // The answer comes in a later turn of the event loop, as it does from Rust, never within the
+  // click or key press that asked. React treats the two differently: what is set while a click
+  // is being handled is drawn at once, what is set later is drawn together. A sticky note that
+  // could not be placed in the app passed its test here for as long as answers came at once.
+  await new Promise((resolve) => setTimeout(resolve, 0));
   const store = load();
   const result = handlers[command](store, args);
   save(store);

@@ -39,6 +39,21 @@ test("switching tools does not move the toolbar", async ({ page }) => {
   }
 });
 
+test("a sticky note stays where it is placed, opens to write in, and another can be placed after it", async ({ page }) => {
+  await page.getByRole("button", { name: "付箋 (ページをクリックして貼る)" }).click();
+  const box = await settledBox(page, page.locator("main canvas").first());
+  await page.mouse.click(box.x + 120, box.y + 160);
+  await page.getByRole("textbox", { name: "付箋" }).pressSequentially("一つ目");
+  await page.getByRole("button", { name: "完了" }).click();
+  await expect(page.getByRole("button", { name: "付箋: 一つ目" })).toBeVisible();
+
+  await page.mouse.click(box.x + 300, box.y + 300);
+  await page.getByRole("textbox", { name: "付箋" }).pressSequentially("二つ目");
+  await page.getByRole("button", { name: "完了" }).click();
+  await expect(page.getByRole("button", { name: "付箋: 二つ目" })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
 test("a note being written is kept when its page is scrolled out of sight", async ({ page }) => {
   await page.getByRole("button", { name: "縦に続けて" }).click();
   await page.getByRole("button", { name: "付箋 (ページをクリックして貼る)" }).click();
