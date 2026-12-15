@@ -1,1 +1,1 @@
-# local-pdf-reader
+# pdf-reader

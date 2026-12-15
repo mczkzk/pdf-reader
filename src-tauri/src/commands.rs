@@ -474,7 +474,7 @@ mod tests {
     use super::*;
 
     fn write_temp(name: &str, contents: &[u8]) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("local-pdf-reader-cmd-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("pdf-reader-cmd-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join(name);
         std::fs::write(&path, contents).unwrap();
@@ -501,7 +501,7 @@ mod tests {
 
     #[test]
     fn reports_missing_file() {
-        let path = std::env::temp_dir().join("local-pdf-reader-does-not-exist.pdf");
+        let path = std::env::temp_dir().join("pdf-reader-does-not-exist.pdf");
         assert!(matches!(ensure_pdf(&path), Err(AppError::FileMissing(_))));
     }
 }

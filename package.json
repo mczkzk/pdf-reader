@@ -1,5 +1,5 @@
 {
-  "name": "local-pdf-reader",
+  "name": "pdf-reader",
   "private": true,
   "version": "0.1.0",
   "type": "module",

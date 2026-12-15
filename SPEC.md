@@ -1,4 +1,4 @@
-# SPEC.md — Local PDF Reader for macOS
+# SPEC.md — PDF Reader for macOS
 
 > ざっくり仕様書。確定条件ではなく方向性を示すもの。
 

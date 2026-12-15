@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Local PDF Reader",
+  "productName": "PDF Reader",
   "version": "0.1.0",
   "identifier": "io.github.mczkzk.local-pdf-reader",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Local PDF Reader",
+        "title": "PDF Reader",
         "width": 1440,
         "height": 900,
         "minWidth": 800,

@@ -89,7 +89,7 @@ mod tests {
 
     fn settings(name: &str) -> Settings {
         let path = std::env::temp_dir().join(format!(
-            "local-pdf-reader-settings-{name}-{}.json",
+            "pdf-reader-settings-{name}-{}.json",
             std::process::id()
         ));
         let _ = fs::remove_file(&path);
