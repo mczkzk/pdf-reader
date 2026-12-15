@@ -74,6 +74,8 @@ type Props = {
   onCurrentPageChange: (pageNumber: number) => void;
   /** Called with the parsed PDF once it is open, and with `null` while loading or after closing. */
   onPdfChange: (pdf: PDFDocumentProxy | null) => void;
+  /** Called once with the book and its parsed PDF together, when it has been opened. */
+  onOpened: (documentId: number, pdf: PDFDocumentProxy) => void;
   search: ViewerSearch;
   annotations: AnnotationsState;
   bookmarkedPages: Set<number>;
@@ -102,6 +104,7 @@ export const PdfViewer = memo(function PdfViewer({
   onMetadataSaved,
   onOutlineChange,
   onPdfChange,
+  onOpened,
   ...viewer
 }: Props) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
@@ -129,6 +132,7 @@ export const PdfViewer = memo(function PdfViewer({
         }
         setState({ status: "ready", pdf: loaded.pdf, saved });
         onPdfChange(loaded.pdf);
+        onOpened(id, loaded.pdf);
 
         void loadOutline(loaded.pdf).then(
           (outline) => !cancelled && onOutlineChange(outline),
@@ -170,7 +174,7 @@ export const PdfViewer = memo(function PdfViewer({
   return <ReadyViewer {...viewer} documentId={id} pdf={state.pdf} saved={state.saved} title={document.title} />;
 });
 
-type ReadyViewerProps = Omit<Props, "document" | "onMetadataSaved" | "onOutlineChange" | "onPdfChange"> & {
+type ReadyViewerProps = Omit<Props, "document" | "onMetadataSaved" | "onOutlineChange" | "onPdfChange" | "onOpened"> & {
   documentId: number;
   pdf: PDFDocumentProxy;
   /** Where the reader left off, or `null` the first time the document is opened. */

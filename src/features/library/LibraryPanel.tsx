@@ -1,4 +1,4 @@
-import { Ellipsis, FileWarning, Plus } from "lucide-react";
+import { BookText, Ellipsis, FileWarning, Plus } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils";
 type Props = {
   documents: DocumentEntry[];
   selectedId: number | null;
+  /** The picture of each book's first page, where there is one (`null`: not read yet). */
+  covers: Map<number, string> | null;
   error: string | null;
   onSelect: (id: number) => void;
   onAdd: () => void;
@@ -21,6 +23,7 @@ type Props = {
 export function LibraryPanel({
   documents,
   selectedId,
+  covers,
   error,
   onSelect,
   onAdd,
@@ -58,13 +61,16 @@ export function LibraryPanel({
                 onClick={() => onSelect(doc.id)}
                 title={doc.filePath}
                 className={cn(
-                  "hover:bg-sidebar-accent flex w-full items-start gap-2 rounded-md py-1.5 pr-8 pl-2 text-left text-sm",
+                  "hover:bg-sidebar-accent flex w-full items-center gap-2.5 rounded-md py-1.5 pr-8 pl-2 text-left text-sm",
                   doc.id === selectedId && "bg-sidebar-accent font-medium",
                   !doc.fileExists && "text-muted-foreground",
                 )}
               >
-                {!doc.fileExists && <FileWarning className="mt-0.5 size-4 shrink-0" aria-label="ファイルが見つかりません" />}
-                <span className="line-clamp-2">{doc.title}</span>
+                <Cover image={covers?.get(doc.id)} missing={!doc.fileExists} />
+                <span className="min-w-0 flex-1">
+                  <span className="line-clamp-2">{doc.title}</span>
+                  {doc.author && <span className="text-muted-foreground block truncate text-xs font-normal">{doc.author}</span>}
+                </span>
               </button>
               <EntryMenu doc={doc} onLocate={onLocate} onRemove={onRemove} />
             </li>
@@ -73,6 +79,25 @@ export function LibraryPanel({
       )}
       {footer}
     </div>
+  );
+}
+
+/**
+ * The book's first page, small. Every row keeps the same box, so titles line up whether or not
+ * a book has its picture yet.
+ */
+function Cover({ image, missing }: { image: string | undefined; missing: boolean }) {
+  return (
+    <span className="bg-background text-muted-foreground flex h-12 w-9 shrink-0 items-center justify-center overflow-hidden rounded-sm border [&_svg]:size-4">
+      {missing ? (
+        <FileWarning aria-label="ファイルが見つかりません" />
+      ) : image ? (
+        // Decoration: the title next to it says which book this is.
+        <img src={image} alt="" className="h-full w-full object-cover object-top" />
+      ) : (
+        <BookText />
+      )}
+    </span>
   );
 }
 

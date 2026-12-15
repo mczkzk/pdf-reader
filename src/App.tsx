@@ -14,6 +14,7 @@ import { useBookmarks } from "@/features/bookmarks/useBookmarks";
 import { LibraryPanel } from "@/features/library/LibraryPanel";
 import { BackupBar } from "@/features/library/BackupBar";
 import { useAutoBackup } from "@/features/library/useAutoBackup";
+import { useCovers } from "@/features/library/useCovers";
 import { useBackup } from "@/features/library/useBackup";
 import { useLibrary } from "@/features/library/useLibrary";
 import { ChapterSummary } from "@/features/outline/ChapterSummary";
@@ -54,10 +55,14 @@ function App() {
   const viewerRef = useRef<PdfViewerHandle>(null);
   // Counts the times a book was pointed at a file, see the viewer's key.
   const [fileVersion, setFileVersion] = useState(0);
+  const covers = useCovers(documents);
   const backup = useBackup({
     // Closed right away, so the viewer's final save goes out before the restore does.
     beforeRestore: () => flushSync(() => setSelectedId(null)),
-    afterRestore: () => void refresh(),
+    afterRestore: () => {
+      void refresh();
+      void covers.reload();
+    },
   });
   const autoBackup = useAutoBackup();
   const [outline, setOutline] = useState<OutlineItem[] | null>(null);
@@ -197,6 +202,7 @@ function App() {
     const updated = await relinkFromDialog(doc);
     if (!updated) return;
     setFileVersion((version) => version + 1);
+    covers.forget(updated.id);
     setSelectedId(updated.id);
   }
 
@@ -255,6 +261,7 @@ function App() {
               <LibraryPanel
                 documents={documents}
                 selectedId={selectedId}
+                covers={covers.covers}
                 error={error}
                 onSelect={setSelectedId}
                 onAdd={() => void handleAdd()}
@@ -344,6 +351,7 @@ function App() {
             onOutlineChange={setOutline}
             onCurrentPageChange={setCurrentPage}
             onPdfChange={setPdf}
+            onOpened={covers.ensure}
             search={search.onPages}
             annotations={annotations}
             bookmarkedPages={bookmarks.pages}

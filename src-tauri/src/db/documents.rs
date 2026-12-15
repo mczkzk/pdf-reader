@@ -103,6 +103,8 @@ pub fn relink(conn: &Connection, id: i64, file_path: &str) -> AppResult<Document
     if changed == 0 {
         return Err(AppError::DocumentNotFound(id));
     }
+    // The picture of the first page was drawn from the old file.
+    conn.execute("DELETE FROM covers WHERE document_id = ?1", [id])?;
     get(conn, id)
 }
 

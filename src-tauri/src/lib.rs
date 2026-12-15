@@ -46,6 +46,8 @@ pub fn run() {
             commands::get_summary,
             commands::save_summary,
             commands::list_summaries,
+            commands::list_covers,
+            commands::save_cover,
             page_pictures::clear_page_pictures,
             page_pictures::save_page_picture,
             page_pictures::copy_page_pictures,

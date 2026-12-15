@@ -8,6 +8,7 @@ use tauri::ipc::Response;
 use crate::content_hash;
 use crate::db::annotations::{self, Annotation, AnnotationInput};
 use crate::db::bookmarks::{self, Bookmark};
+use crate::db::covers::{self, Cover};
 use crate::db::documents::{self, Document};
 use crate::db::reading_progress::{self, ReadingPosition, ReadingProgress};
 use crate::db::summaries::{self, Summary};
@@ -246,6 +247,18 @@ pub fn list_summaries(db: State<'_, Database>, id: i64) -> AppResult<Vec<Summary
 pub fn save_summary(db: State<'_, Database>, id: i64, summary: Summary) -> AppResult<Summary> {
     let conn = db.conn()?;
     summaries::save(&conn, id, &summary)
+}
+
+#[tauri::command]
+pub fn list_covers(db: State<'_, Database>) -> AppResult<Vec<Cover>> {
+    let conn = db.conn()?;
+    covers::list(&conn)
+}
+
+#[tauri::command]
+pub fn save_cover(db: State<'_, Database>, id: i64, image: String) -> AppResult<()> {
+    let conn = db.conn()?;
+    covers::save(&conn, id, &image)
 }
 
 /// Writes a copy of the library (not the PDF files) to a file the user picked.

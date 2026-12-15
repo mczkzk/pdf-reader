@@ -121,13 +121,14 @@ fn ensure_library(conn: &Connection, path: &Path) -> AppResult<()> {
 /// hand). Restoring it would leave a library that cannot even be listed, so it is checked on the
 /// staged copy, before the reader's own library is touched.
 fn ensure_complete(conn: &Connection) -> AppResult<()> {
-    const TABLES: [&str; 6] = [
+    const TABLES: [&str; 7] = [
         "documents",
         "reading_progress",
         "annotations",
         "bookmarks",
         "page_translations",
         "summaries",
+        "covers",
     ];
     for table in TABLES {
         let found: bool = conn.query_row(

@@ -111,6 +111,8 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
 - [x] Automatic backup into a folder chosen once (Library tab footer; the folder is kept in the
       web view's storage): at start and every half hour, only if something changed, one file per
       day, the newest 7 kept (`Database::auto_backup`)
+- [x] Covers in the library: each book's first page as a small JPEG (`covers` table, migration
+      0008), drawn once when the book is opened, or in the background for books not opened yet
 - [x] Bookmarks (toolbar button and Cmd+D, listed in the Notes tab, marked on thumbnails)
 - [x] Library order updates as soon as a book is read
 - [x] Four-column layout (see "UI rules"): Cmd+\ left pane, Cmd+T translation, Cmd+J AI

@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 import type { Annotation, AnnotationInput } from "./annotations";
 import type { Bookmark } from "./bookmarks";
+import type { Cover } from "./covers";
 import type { DocumentEntry, FileMatch } from "./documents";
 import type { ReadingPosition, ReadingProgress } from "./readingProgress";
 import type { Summary } from "./summaries";
@@ -49,6 +50,9 @@ export type Commands = {
   get_summary: { args: { id: number; firstPage: number; lastPage: number }; result: Summary | null };
   list_summaries: { args: { id: number }; result: Summary[] };
   save_summary: { args: { id: number; summary: Omit<Summary, "createdAt"> }; result: Summary };
+
+  list_covers: { args: Record<string, never>; result: Cover[] };
+  save_cover: { args: { id: number; image: string }; result: null };
 
   // Pictures of pages to paste into an outside AI (src-tauri/src/page_pictures.rs). The picture
   // itself travels as the raw body of the call, with its page number in a header.

@@ -10,6 +10,7 @@ import type { Bookmark } from "@/lib/api/bookmarks";
 import type { Commands } from "@/lib/api/commands";
 import { sortLikeLibrary, type DocumentEntry } from "@/lib/api/documents";
 import type { ReadingProgress } from "@/lib/api/readingProgress";
+import type { Cover } from "@/lib/api/covers";
 import type { Summary } from "@/lib/api/summaries";
 import type { PageTranslation } from "@/lib/api/translations";
 
@@ -24,6 +25,7 @@ export type Store = {
   bookmarks: Bookmark[];
   translations: (PageTranslation & { documentId: number })[];
   summaries: (Summary & { documentId: number })[];
+  covers: Cover[];
   nextId: number;
 };
 
@@ -52,6 +54,7 @@ function initialStore(): Store {
     bookmarks: [],
     translations: [],
     summaries: [],
+    covers: [],
     nextId: 10,
   };
 }
@@ -119,6 +122,8 @@ const handlers: Handlers = {
   relink_document(s, { id, path }) {
     ensurePdf(path);
     ensureNotAnotherBook(s, id, path);
+    // The cover was drawn from the old file.
+    s.covers = s.covers.filter((c) => c.documentId !== id);
     // The page count is cleared so the viewer reads it again from the new file.
     Object.assign(doc(s, id), { filePath: path, pageCount: 0, contentHash: contentOf(path), updatedAt: now() });
     return entry(doc(s, id), s);
@@ -132,6 +137,7 @@ const handlers: Handlers = {
     s.bookmarks = s.bookmarks.filter((b) => b.documentId !== id);
     s.translations = s.translations.filter((t) => t.documentId !== id);
     s.summaries = s.summaries.filter((x) => x.documentId !== id);
+    s.covers = s.covers.filter((c) => c.documentId !== id);
     return null;
   },
 
@@ -194,6 +200,16 @@ const handlers: Handlers = {
     const saved = { documentId: id, pageNumber, model, data, createdAt: now() };
     s.translations = [...s.translations.filter((t) => !(t.documentId === id && t.pageNumber === pageNumber)), saved];
     return saved;
+  },
+
+  list_covers: (s) => [...s.covers].sort((a, b) => a.documentId - b.documentId),
+  save_cover(s, { id, image }) {
+    if (!image.startsWith("data:image/jpeg;base64,") || image.length > 400_000) {
+      throw "アプリの内部でやりとりが正しくありません (表紙の画像ではありません)";
+    }
+    doc(s, id);
+    s.covers = [...s.covers.filter((c) => c.documentId !== id), { documentId: id, image }];
+    return null;
   },
 
   get_summary: (s, { id, firstPage, lastPage }) =>

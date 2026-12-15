@@ -83,3 +83,18 @@ test("a backup folder on a disk that is not connected is waited for, not given u
   await page.getByRole("button", { name: "自動バックアップを始める…" }).click();
   await expect(page.getByRole("region", { name: "バックアップ" }).getByRole("status")).toContainText("保存先が見つかりません");
 });
+
+test("each book shows its first page as a small cover, also books that were never opened", async ({ page }) => {
+  await page.getByRole("button", { name: "Book with contents", exact: true }).click();
+  const row = (title: string) => page.getByRole("listitem").filter({ hasText: title });
+  // The open book's cover comes from the PDF that is already loaded.
+  await expect(row("Book with contents").locator("img")).toBeVisible();
+  // The others are drawn one by one in the background; a book whose file is gone has none.
+  await expect(row("Plain book").locator("img")).toBeVisible({ timeout: 15_000 });
+  await expect(row("Moved book").locator("img")).toHaveCount(0);
+  await expect(row("Moved book").getByLabel("ファイルが見つかりません")).toBeVisible();
+
+  // Kept: nothing is drawn again after a restart.
+  await page.goto("/");
+  await expect(row("Plain book").locator("img")).toBeVisible();
+});
