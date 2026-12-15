@@ -157,6 +157,10 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
       toolbar, only for books where it differs from counting the PDF's pages: shown, and typed to
       go to the page an index or the contents names. Everywhere else the app counts PDF pages.
       The page keeps the width its toolbar needs with that box (`main` in `App.tsx`)
+- [x] Two pages side by side like an open book (third page arrangement, `spreadOf` in
+      `layout.ts`, migration 0010): the cover alone on the right, then 2-3, 4-5, turned two at a
+      time, not scrolled. The translation and the AI follow one page, the one last turned to or
+      touched. Not done: two pages side by side while scrolling
 - Not planned: the Markdown context of SPEC.md 12.1 (the page text and the reader's notes copied
   as text for an outside AI). Pages go to an outside AI as pictures now, which carry the text
   as well as figures, and the AI does not need the reader's notes to follow the book.

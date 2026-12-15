@@ -9,6 +9,8 @@ use crate::error::{AppError, AppResult};
 pub enum DisplayMode {
     Single,
     Continuous,
+    /// Two pages side by side, like an open book.
+    Spread,
 }
 
 impl DisplayMode {
@@ -16,6 +18,7 @@ impl DisplayMode {
         match self {
             Self::Single => "single",
             Self::Continuous => "continuous",
+            Self::Spread => "spread",
         }
     }
 
@@ -23,6 +26,7 @@ impl DisplayMode {
         match value {
             "single" => Some(Self::Single),
             "continuous" => Some(Self::Continuous),
+            "spread" => Some(Self::Spread),
             _ => None,
         }
     }
@@ -190,6 +194,25 @@ mod tests {
         save(&conn, doc.id, &fixed_zoom).unwrap();
 
         assert_eq!(get(&conn, doc.id).unwrap().unwrap().position, fixed_zoom);
+    }
+
+    #[test]
+    fn every_way_of_laying_pages_out_can_be_saved() {
+        let conn = test_connection();
+        let doc = documents::insert_or_get(&conn, "/books/a.pdf", "a").unwrap();
+
+        // Each must pass the rule the table itself checks, not only the Rust type.
+        for display_mode in [
+            DisplayMode::Single,
+            DisplayMode::Continuous,
+            DisplayMode::Spread,
+        ] {
+            let wanted = ReadingPosition {
+                display_mode,
+                ..position(3)
+            };
+            assert_eq!(save(&conn, doc.id, &wanted).unwrap().position, wanted);
+        }
     }
 
     #[test]

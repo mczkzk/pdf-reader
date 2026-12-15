@@ -10,6 +10,28 @@ export function pageBoxSize(size: PageSize, scale: number): PageSize {
   return { width: Math.floor(size.width * scale), height: Math.floor(size.height * scale) };
 }
 
+/**
+ * The pages shown together as an open book: the cover alone, then 2 and 3, 4 and 5, and so on
+ * (a last page without a partner alone again).
+ */
+export function spreadOf(pageNumber: number, pageCount: number): number[] {
+  if (pageNumber <= 1) return [1];
+  const left = pageNumber % 2 === 0 ? pageNumber : pageNumber - 1;
+  return left < pageCount ? [left, left + 1] : [left];
+}
+
+/**
+ * The room an open book takes at scale 1. Two pages wide also when one page is shown alone, so
+ * that fitting to the window gives the cover the same size as the pages after it.
+ */
+export function spreadSize(sizes: PageSize[], pages: number[]): PageSize {
+  const shown = pages.map((n) => sizes[n - 1]);
+  return {
+    width: shown.length === 2 ? shown[0].width + shown[1].width : shown[0].width * 2,
+    height: Math.max(...shown.map((size) => size.height)),
+  };
+}
+
 /** The distance from the top of the scroll area to the top of each page. */
 export function pageTops(sizes: PageSize[], scale: number): number[] {
   const tops: number[] = [];

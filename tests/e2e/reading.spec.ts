@@ -101,6 +101,55 @@ test("a book numbered like its PDF has no second page number", async ({ page }) 
   await expect(page.getByRole("textbox", { name: "本に印刷されたページ番号" })).toHaveCount(0);
 });
 
+test("two pages side by side like an open book: the cover alone, then pairs, turned two at a time", async ({ page }) => {
+  await openBook(page, "Book with contents");
+  const shown = () => page.locator("main [data-page]").evaluateAll((els) => els.map((el) => Number((el as HTMLElement).dataset.page)));
+  const box = async (n: number) => (await page.locator(`main [data-page="${n}"]`).boundingBox())!;
+  await page.getByRole("button", { name: "見開き (2 ページ並べて)" }).click();
+
+  // The cover alone, on the right half, as large as the pages after it.
+  expect(await shown()).toEqual([1]);
+  await expect(page.getByRole("button", { name: "前のページ" })).toBeDisabled();
+  const cover = await box(1);
+  await page.getByRole("button", { name: "次のページ" }).click();
+  expect(await shown()).toEqual([2, 3]);
+  await expect(pageNumber(page)).toHaveValue("2");
+  const [left, right] = [await box(2), await box(3)];
+  expect(right.x).toBeCloseTo(left.x + left.width, 0);
+  expect(right.y).toBeCloseTo(left.y, 0);
+
+  // Two pages at a time, by button and by key.
+  await page.getByRole("button", { name: "次のページ" }).click();
+  expect(await shown()).toEqual([4, 5]);
+  // (Pages 4 and 5 are upright like the cover; page 3 lies on its side.)
+  expect(cover.width).toBeCloseTo((await box(5)).width, 0);
+  expect(cover.x).toBeCloseTo((await box(5)).x, 0);
+  await page.locator("main").click({ position: { x: 5, y: 300 } });
+  await page.keyboard.press("ArrowLeft");
+  expect(await shown()).toEqual([2, 3]);
+  await expect(pageNumber(page)).toHaveValue("3");
+
+  // A jump to a right-hand page opens the pair it is in. The page the reader touches is the
+  // one the rest of the app follows.
+  await pageNumber(page).fill("31");
+  await pageNumber(page).press("Enter");
+  expect(await shown()).toEqual([30, 31]);
+  await page.locator('main [data-page="30"] .textLayer').click({ position: { x: 5, y: 5 } });
+  await expect(pageNumber(page)).toHaveValue("30");
+
+  // The last page has no partner, and nothing follows it.
+  await pageNumber(page).fill("40");
+  await pageNumber(page).press("Enter");
+  expect(await shown()).toEqual([40]);
+  await expect(page.getByRole("button", { name: "次のページ" })).toBeDisabled();
+
+  // The arrangement is remembered with the book.
+  await page.waitForTimeout(700);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "見開き (2 ページ並べて)" })).toHaveAttribute("aria-pressed", "true");
+  await expect(pageNumber(page)).toHaveValue("40");
+});
+
 test("going back returns to the same spot of a page, not to its top", async ({ page }) => {
   await openBook(page, "Book with contents");
   await pageNumber(page).fill("2");

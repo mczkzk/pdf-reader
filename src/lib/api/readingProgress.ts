@@ -10,7 +10,7 @@ export type ReadingPosition = {
   zoomLevel: number;
   // When set, the page is fitted to the window and zoomLevel is only what that gave last time.
   zoomFit: "width" | "page" | null;
-  displayMode: "single" | "continuous";
+  displayMode: "single" | "continuous" | "spread";
   // How much of the document has been read, from 0 to 1.
   progress: number;
 };

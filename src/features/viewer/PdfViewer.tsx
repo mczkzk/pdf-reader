@@ -30,7 +30,7 @@ import { readerMessage } from "@/lib/errors";
 import { loadOutline, type OutlineItem } from "@/lib/pdf/outline";
 import { usePageLabels } from "@/lib/pdf/pageLabels";
 import { loadPdf, readBookInfo, type PDFDocumentProxy } from "@/lib/pdf/pdfjs";
-import { clamp } from "@/lib/utils";
+import { clamp, cn } from "@/lib/utils";
 
 import { ContinuousPages, pageWindowAt, type PageWindow } from "./ContinuousPages";
 import {
@@ -44,6 +44,8 @@ import {
   readingLineAt,
   scrollTopForPage,
   scrollTopForSpot,
+  spreadOf,
+  spreadSize,
   type PageLayout,
 } from "./layout";
 import { PdfPageCanvas } from "./PdfPageCanvas";
@@ -288,10 +290,27 @@ function ReadyViewer({
     };
   }, [byPage, tool, color, annotationActions, capture]);
 
-  // The pages currently laid out: every page when scrolling, only the open one in single mode.
+  // The pages on screen together when pages are turned rather than scrolled: the open one, or
+  // the two of an open book.
+  const shownPages = useMemo(
+    () => (mode === "spread" ? spreadOf(currentPage, pageCount) : [currentPage]),
+    [mode, currentPage, pageCount],
+  );
+  const firstShown = shownPages[0];
+  const lastShown = shownPages[shownPages.length - 1];
+  const turnsTo = useMemo(
+    () => ({ previous: firstShown > 1 ? firstShown - 1 : null, next: lastShown < pageCount ? lastShown + 1 : null }),
+    [firstShown, lastShown, pageCount],
+  );
+  // What is laid out: every page when scrolling, otherwise one box (a page, or an open book).
   const laidOut = useMemo(
-    () => (sizes === null ? null : mode === "continuous" ? sizes : [sizes[currentPage - 1]]),
-    [sizes, mode, currentPage],
+    () =>
+      sizes === null
+        ? null
+        : mode === "continuous"
+          ? sizes
+          : [mode === "spread" ? spreadSize(sizes, spreadOf(firstShown, pageCount)) : sizes[firstShown - 1]],
+    [sizes, mode, firstShown, pageCount],
   );
   // In continuous mode, "fit" uses the largest page so the scale does not change while scrolling
   // through pages of different sizes.
@@ -426,7 +445,7 @@ function ReadyViewer({
       // In single-page mode another page has to be swapped in before its layout is known. (Only
       // then: a forced render is not allowed while React is already rendering, which is when
       // pages ask to show a spot of their own.)
-      if (latest.current.mode === "single" && target !== latest.current.currentPage) {
+      if (latest.current.mode !== "continuous" && target !== latest.current.currentPage) {
         flushSync(() => setCurrentPage(target));
       } else {
         setCurrentPage(target);
@@ -550,22 +569,24 @@ function ReadyViewer({
         return;
       }
 
-      const keyToPage: Record<string, number> = {
-        ArrowLeft: currentPage - 1,
-        ArrowRight: currentPage + 1,
+      const keyToPage: Record<string, number | null> = {
+        ArrowLeft: turnsTo.previous,
+        ArrowRight: turnsTo.next,
       };
       // In continuous mode these keys keep their normal job of scrolling.
-      if (mode === "single") {
-        Object.assign(keyToPage, { PageUp: currentPage - 1, PageDown: currentPage + 1, Home: 1, End: pageCount });
+      if (mode !== "continuous") {
+        Object.assign(keyToPage, { PageUp: turnsTo.previous, PageDown: turnsTo.next, Home: 1, End: pageCount });
       }
       const target = keyToPage[e.key];
       if (target === undefined) return;
+      // At either end of the book the key does nothing, and does not scroll instead.
+      if (target === null) return e.preventDefault();
       e.preventDefault();
       turnToPage(target);
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [currentPage, mode, pageCount, percent, turnToPage, retrace, annotations, onToggleBookmark]);
+  }, [currentPage, mode, pageCount, percent, turnToPage, turnsTo, retrace, annotations, onToggleBookmark]);
 
   if (sizes === null) return <CenteredMessage>ページを並べています…</CenteredMessage>;
 
@@ -581,6 +602,7 @@ function ReadyViewer({
         percent={percent}
         onGoToPage={goToPage}
         onTurnToPage={turnToPage}
+        turnsTo={turnsTo}
         onModeChange={setMode}
         onZoomChange={setZoom}
         readAloud={readAloud}
@@ -630,23 +652,36 @@ function ReadyViewer({
         {scale !== null &&
           laidOut !== null &&
           layout !== null &&
-          (mode === "single" ? (
+          (mode !== "continuous" ? (
+            // One page, or an open book: a cover alone sits on the right as on a real book, a
+            // last page alone on the left.
             <div
-              data-page={currentPage}
-              className="relative mx-auto w-fit bg-white shadow-md"
+              className={cn("mx-auto flex items-start", firstShown === 1 ? "justify-end" : "justify-start")}
               style={pageBoxSize(laidOut[0], scale)}
             >
-              <PdfPageCanvas
-                pdf={pdf}
-                pageNumber={currentPage}
-                scale={scale}
-                search={search}
-                onGoToPage={goToPage}
-                onReveal={reveal}
-                annotations={annotationsFor(currentPage)}
-                hovered={hovered?.pageNumber === currentPage ? hovered : null}
-                onTextHover={onTextHover}
-              />
+              {shownPages.map((n) => (
+                <div
+                  key={n}
+                  data-page={n}
+                  className="relative shrink-0 bg-white shadow-md"
+                  style={pageBoxSize(sizes[n - 1], scale)}
+                  // The translation and the AI follow one page. In an open book that is the
+                  // one the reader last touched.
+                  onPointerDownCapture={() => n !== currentPage && setCurrentPage(n)}
+                >
+                  <PdfPageCanvas
+                    pdf={pdf}
+                    pageNumber={n}
+                    scale={scale}
+                    search={search}
+                    onGoToPage={goToPage}
+                    onReveal={reveal}
+                    annotations={annotationsFor(n)}
+                    hovered={hovered?.pageNumber === n ? hovered : null}
+                    onTextHover={onTextHover}
+                  />
+                </div>
+              ))}
             </div>
           ) : (
             <ContinuousPages

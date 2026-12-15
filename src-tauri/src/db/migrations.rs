@@ -17,6 +17,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../../migrations/0007_content_hash.sql"),
     include_str!("../../migrations/0008_covers.sql"),
     include_str!("../../migrations/0009_document_language.sql"),
+    include_str!("../../migrations/0010_spread_display_mode.sql"),
 ];
 
 pub fn latest_version() -> i64 {

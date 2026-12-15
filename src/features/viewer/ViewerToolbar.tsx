@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  BookOpen,
   Bookmark,
   ChevronLeft,
   ChevronRight,
@@ -15,7 +16,7 @@ import { cn } from "@/lib/utils";
 
 import { MAX_PERCENT, MIN_PERCENT, PRESET_PERCENTS, stepZoom, type Zoom } from "./zoom";
 
-export type ViewMode = "single" | "continuous";
+export type ViewMode = "single" | "continuous" | "spread";
 
 type Props = {
   title: string;
@@ -31,6 +32,8 @@ type Props = {
   onGoToPage: (pageNumber: number) => void;
   /** To the next or previous page, as reading does. */
   onTurnToPage: (pageNumber: number) => void;
+  /** Where turning back and forward lead (two pages on in an open book). Null at either end. */
+  turnsTo: { previous: number | null; next: number | null };
   onModeChange: (mode: ViewMode) => void;
   onZoomChange: (zoom: Zoom) => void;
   /** The annotation tools. */
@@ -52,6 +55,7 @@ export function ViewerToolbar({
   percent,
   onGoToPage,
   onTurnToPage,
+  turnsTo,
   onModeChange,
   onZoomChange,
   tools,
@@ -62,7 +66,7 @@ export function ViewerToolbar({
   return (
     // The title gives way first when the window is narrow. If even that is not enough, whole
     // groups move to a second row, never single buttons.
-    <div className="@container flex flex-wrap items-center justify-end gap-x-3 gap-y-1 border-b px-2 py-1.5">
+    <div className="@container flex flex-wrap items-center justify-end gap-x-2 gap-y-1 border-b px-2 py-1.5">
       {/* Gone altogether in a narrow toolbar: left empty it would still take a gap's width,
           which was just enough to push the last group to a second row. */}
       <span className="text-muted-foreground hidden min-w-0 flex-1 truncate text-xs @min-[60rem]:block">{title}</span>
@@ -85,8 +89,8 @@ export function ViewerToolbar({
           size="icon-sm"
           aria-label="前のページ"
           title="前のページ (←)"
-          disabled={currentPage <= 1}
-          onClick={() => onTurnToPage(currentPage - 1)}
+          disabled={turnsTo.previous === null}
+          onClick={() => turnsTo.previous !== null && onTurnToPage(turnsTo.previous)}
         >
           <ChevronLeft />
         </Button>
@@ -100,8 +104,8 @@ export function ViewerToolbar({
           size="icon-sm"
           aria-label="次のページ"
           title="次のページ (→)"
-          disabled={currentPage >= pageCount}
-          onClick={() => onTurnToPage(currentPage + 1)}
+          disabled={turnsTo.next === null}
+          onClick={() => turnsTo.next !== null && onTurnToPage(turnsTo.next)}
         >
           <ChevronRight />
         </Button>
@@ -133,12 +137,15 @@ export function ViewerToolbar({
 
       {/* One group, so that in a narrow toolbar these go to the second row together, and not
           the page arrangement alone. */}
-      <div className="flex shrink-0 items-center gap-3">
+      <div className="flex shrink-0 items-center gap-2">
         {readAloud}
         <div className="flex rounded-lg border p-0.5" role="group" aria-label="ページの並べ方">
           <ModeButton label="1 ページずつ" active={mode === "single"} onClick={() => onModeChange("single")}>
             {/* Not the sheet with a folded corner: that is the sticky note two groups to the left. */}
             <RectangleVertical />
+          </ModeButton>
+          <ModeButton label="見開き (2 ページ並べて)" active={mode === "spread"} onClick={() => onModeChange("spread")}>
+            <BookOpen />
           </ModeButton>
           <ModeButton label="縦に続けて" active={mode === "continuous"} onClick={() => onModeChange("continuous")}>
             <Rows3 />
@@ -217,7 +224,7 @@ function PrintedNumberInput({
   return (
     // Set apart by a line: without it "/ 40" and this box's label read as one phrase.
     <label
-      className="relative ml-1 flex shrink-0 items-center gap-1 border-l pl-2 text-xs whitespace-nowrap tabular-nums"
+      className="relative flex shrink-0 items-center gap-1 border-l pl-2 text-xs whitespace-nowrap tabular-nums"
       title="本に印刷されているページ番号 (目次や索引に書かれている番号)"
     >
       <span className="text-muted-foreground">p.</span>
