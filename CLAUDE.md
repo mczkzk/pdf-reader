@@ -162,6 +162,10 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
       time, not scrolled. The translation column shows both pages, the left above the right; the AI
       follows one page, the one last turned to or touched. Not done: two pages side by side
       while scrolling
+- [ ] Later, no need for it yet: scanned books (pages that are pictures, with no text in them).
+      Search, translation, reading aloud and the marker all work on text and do nothing there,
+      and nothing says why. At least say so when such a book is opened; reading the text out of
+      the pictures (OCR) would be the real fix
 - Not planned: the Markdown context of SPEC.md 12.1 (the page text and the reader's notes copied
   as text for an outside AI). Pages go to an outside AI as pictures now, which carry the text
   as well as figures, and the AI does not need the reader's notes to follow the book.
