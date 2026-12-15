@@ -29,6 +29,8 @@ type Props = {
   onZoomChange: (zoom: Zoom) => void;
   /** The annotation tools. */
   tools: React.ReactNode;
+  /** The buttons for reading the page aloud. */
+  readAloud: React.ReactNode;
   bookmarked: boolean;
   onToggleBookmark: () => void;
 };
@@ -45,6 +47,7 @@ export function ViewerToolbar({
   onModeChange,
   onZoomChange,
   tools,
+  readAloud,
   bookmarked,
   onToggleBookmark,
 }: Props) {
@@ -116,6 +119,8 @@ export function ViewerToolbar({
           <Plus />
         </Button>
       </div>
+
+      <div className="flex shrink-0 items-center">{readAloud}</div>
 
       <div className="flex rounded-lg border p-0.5" role="group" aria-label="ページの並べ方">
         <ModeButton label="1 ページずつ" active={mode === "single"} onClick={() => onModeChange("single")}>

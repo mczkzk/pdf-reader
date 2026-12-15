@@ -28,6 +28,8 @@ import { PanelColumn } from "@/components/layout/PanelColumn";
 import { TranslationPane } from "@/features/translation/TranslationPane";
 import { useBookWorker } from "@/features/prep/useBookWorker";
 import { WorkerStatus } from "@/features/prep/WorkerStatus";
+import { ReadAloudControls } from "@/features/speech/ReadAloudControls";
+import { useReadAloud } from "@/features/speech/useReadAloud";
 import { PdfViewer, type PdfViewerHandle } from "@/features/viewer/PdfViewer";
 import type { Bookmark } from "@/lib/api/bookmarks";
 import { setDocumentLanguage, type BookLanguage, type DocumentEntry } from "@/lib/api/documents";
@@ -123,6 +125,26 @@ function App() {
     [],
   );
   const goToPage = useCallback((pageNumber: number) => viewerRef.current?.goToPage(pageNumber), []);
+  const readAloud = useReadAloud({ pdf, currentPage, goToPage });
+  // The sentence being read aloud is marked like one pointed at, and comes first: it is what
+  // the reader is following.
+  const marked = readAloud.spoken ?? hovered;
+  // Made again only when the buttons change, not with every sentence read: the viewer it is
+  // handed to is costly to draw.
+  const { status: readStatus, rate: readRate, volume: readVolume, error: readError, start, pause, resume, stop, skip, jumpTo, setRate, setVolume } = readAloud;
+  const readAloudControls = useMemo(
+    () => <ReadAloudControls readAloud={{ status: readStatus, rate: readRate, volume: readVolume, error: readError, spoken: null, start, pause, resume, stop, skip, jumpTo, setRate, setVolume }} />,
+    [readStatus, readRate, readVolume, readError, start, pause, resume, stop, skip, jumpTo, setRate, setVolume],
+  );
+  // A click on a translated sentence shows it on the page, and while reading aloud also goes
+  // on from it.
+  const jumpOrRead = useCallback(
+    (sentence: HoveredSentence) => {
+      jumpToSentence(sentence);
+      if (readStatus !== "idle") jumpTo(sentence.pageNumber, sentence.start);
+    },
+    [jumpToSentence, readStatus, jumpTo],
+  );
   const goToPosition = useCallback((pageNumber: number, y: number) => viewerRef.current?.goToPosition(pageNumber, y), []);
   const { toggle: toggleBookmark, remove: removeBookmark } = bookmarks;
   const onToggleBookmark = useCallback((pageNumber: number) => void toggleBookmark(pageNumber), [toggleBookmark]);
@@ -376,7 +398,8 @@ function App() {
             onToggleBookmark={onToggleBookmark}
             onProgressSaved={onProgressSaved}
             onCapture={onCapture}
-            hovered={translationOpen ? hovered : null}
+            hovered={readAloud.spoken ?? (translationOpen ? hovered : null)}
+            readAloud={readAloudControls}
             onTextHover={translationOpen ? onTextHover : undefined}
           />
         ) : (
@@ -400,9 +423,9 @@ function App() {
           <TranslationPane
             pageNumber={currentPage}
             state={translation.pages.get(currentPage)}
-            hovered={hovered}
+            hovered={marked}
             onHover={setHovered}
-            onJump={jumpToSentence}
+            onJump={jumpOrRead}
             onRetranslate={translation.retranslate}
             onRetry={translation.retry}
             bookLanguage={selected.language}

@@ -86,8 +86,10 @@ type Props = {
   onProgressSaved: (progress: ReadingProgress) => void;
   /** Called with the part of a page framed with the capture tool. */
   onCapture: (capture: Capture) => void;
-  /** The sentence pointed at in the translation, to mark on its page. */
+  /** The sentence pointed at in the translation, or being read aloud, to mark on its page. */
   hovered: HoveredSentence | null;
+  /** The buttons for reading aloud, shown in the toolbar. */
+  readAloud: React.ReactNode;
   /** Given while the translation is open: reports the text position under the pointer. */
   onTextHover?: (pageNumber: number, offset: number | null) => void;
   ref?: Ref<PdfViewerHandle>;
@@ -218,6 +220,7 @@ function ReadyViewer({
   onProgressSaved,
   onCapture,
   hovered,
+  readAloud,
   onTextHover,
   onCurrentPageChange,
   ref,
@@ -516,6 +519,7 @@ function ReadyViewer({
         onGoToPage={goToPage}
         onModeChange={setMode}
         onZoomChange={setZoom}
+        readAloud={readAloud}
         bookmarked={bookmarkedPages.has(currentPage)}
         onToggleBookmark={() => onToggleBookmark(currentPage)}
         tools={
