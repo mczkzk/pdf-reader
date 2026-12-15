@@ -7,6 +7,9 @@ import { copyPagePictures, type PagePicture } from "@/lib/api/pagePictures";
 /** A picture of part of a page, as raw pixels (red, green, blue, opacity for each). */
 export type Capture = { pageNumber: number; width: number; height: number; rgba: Uint8ClampedArray; previewUrl: string };
 
+// About as many pictures as a chat takes in one message.
+export const MAX_PICTURES = 10;
+
 /** What the reader still has to do after the AI has been opened. */
 export type AskOutcome = {
   hint: string;

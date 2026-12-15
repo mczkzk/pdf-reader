@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, File, Files, ScanSearch, Send, X } from "lucide-react";
+import { Check, Copy, File, Files, Plus, ScanSearch, Send, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { readerMessage } from "@/lib/errors";
@@ -12,15 +12,16 @@ import { cn } from "@/lib/utils";
 
 import { captureAsPng, captureWholePage } from "./capture";
 import { pageList, studyPrompt, type Passage } from "./prompts";
-import { copyPrompt, saveService, savedService, SERVICES, type AskOutcome, type Attachment, type Capture } from "./services";
+import { copyPrompt, MAX_PICTURES, saveService, savedService, SERVICES, type AskOutcome, type Attachment, type Capture } from "./services";
 
 type Props = {
   /** For the small pictures the pages to send are picked from. */
   pdf: PDFDocumentProxy;
   currentPage: number;
-  /** A part of a page framed with the capture tool, which then is what is asked about. */
-  capture: Capture | null;
-  onClearCapture: () => void;
+  /** Parts of pages framed with the capture tool, which then are what is asked about. */
+  captures: Capture[];
+  /** Lets one framed part go, or all of them with `null`. */
+  onRemoveCapture: (capture: Capture | null) => void;
   /** Switches to the tool that frames part of a page. */
   onStartCapture: () => void;
   /** A page as PNG bytes, drawn for the purpose: for pages that are not on screen. */
@@ -30,8 +31,7 @@ type Props = {
   chapterTitleAt: (pageNumber: number) => string | null;
 };
 
-// About as many pictures as a chat takes in one message.
-const MAX_PAGES = 10;
+const MAX_PAGES = MAX_PICTURES;
 
 /**
  * Hands part of the book to an outside AI (ChatGPT, Claude, Gemini) with a ready-made request
@@ -60,8 +60,8 @@ async function drawnCanvas(pageNumber: number): Promise<HTMLCanvasElement | null
 export function AskSection({
   pdf,
   currentPage,
-  capture,
-  onClearCapture,
+  captures,
+  onRemoveCapture,
   onStartCapture,
   pagePicture,
   bookTitle,
@@ -76,7 +76,9 @@ export function AskSection({
   const [target, setTarget] = useState<"page" | "frame" | "several">("page");
   const several = target === "several";
   // A part can also be framed without the button (key C), and that is then what goes.
-  const framing = capture === null && target === "frame";
+  const framed = captures.length > 0;
+  const framing = !framed && target === "frame";
+  const onClearCapture = () => onRemoveCapture(null);
   const service = SERVICES.find((s) => s.id === serviceId) ?? SERVICES[0];
   // Until the reader picks pages themselves, the page on screen and the next one are picked,
   // and follow the reader as they turn pages.
@@ -92,9 +94,18 @@ export function AskSection({
         capture: picture,
         pictures: async () => [{ pageNumber: picture.pageNumber, png: await captureAsPng(picture) }],
       });
-      if (capture) {
-        passage = { pageNumber: capture.pageNumber };
-        attachment = single(capture);
+      if (captures.length === 1) {
+        passage = { pageNumber: captures[0].pageNumber };
+        attachment = single(captures[0]);
+      } else if (framed) {
+        // In page order, and as framed within a page: the order they are read in the book.
+        const parts = captures.map((capture, i) => ({ capture, part: i + 1 })).sort((a, b) => a.capture.pageNumber - b.capture.pageNumber);
+        passage = { partsFrom: parts.map((p) => p.capture.pageNumber) };
+        attachment = {
+          capture: null,
+          pictures: () =>
+            Promise.all(parts.map(async ({ capture, part }) => ({ pageNumber: capture.pageNumber, part, png: await captureAsPng(capture) }))),
+        };
       } else if (several) {
         if (pages.length === 0) throw new Error("渡すページを選んでください");
         passage = { pages };
@@ -114,7 +125,7 @@ export function AskSection({
         passage = { pageNumber: currentPage };
         attachment = single(page);
       }
-      const context = { bookTitle, chapterTitle: chapterTitleAt("pageNumber" in passage ? passage.pageNumber : passage.pages[0]) };
+      const context = { bookTitle, chapterTitle: chapterTitleAt("pageNumber" in passage ? passage.pageNumber : "pages" in passage ? passage.pages[0] : passage.partsFrom[0]) };
       setOutcome(await service.ask(studyPrompt(context, passage, withVisual), attachment));
     } catch (e) {
       setOutcome({ hint: `${service.label} に渡せませんでした。${readerMessage(e)}`, failed: true });
@@ -147,16 +158,16 @@ export function AskSection({
 
       <div className="flex flex-col gap-1.5 text-xs">
         <div className="flex items-center gap-1" role="group" aria-label="聞く対象">
-          <TargetButton active={!capture && !several} title="表示中のページをまるごと渡す" onClick={() => (onClearCapture(), setTarget("page"))}>
+          <TargetButton active={!framed && target === "page"} title="表示中のページをまるごと渡す" onClick={() => (onClearCapture(), setTarget("page"))}>
             <File />
             このページ
           </TargetButton>
-          <TargetButton active={capture !== null || framing} title="ページの一部を囲んで渡す (C)" onClick={() => (setTarget("frame"), onStartCapture())}>
+          <TargetButton active={framed || framing} title="ページの一部を囲んで渡す (C)" onClick={() => (setTarget("frame"), onStartCapture())}>
             <ScanSearch />
             範囲を囲む
           </TargetButton>
           <TargetButton
-            active={!capture && several}
+            active={!framed && several}
             title="何ページかを、1 ページ 1 枚の画像でまとめて渡す"
             onClick={() => (onClearCapture(), setTarget("several"))}
           >
@@ -165,18 +176,41 @@ export function AskSection({
           </TargetButton>
         </div>
 
-        {capture ? (
-          <span className="bg-background flex items-center gap-1.5 rounded-md border p-1">
-            <img src={capture.previewUrl} alt="囲んだ範囲" className="max-h-20 w-0 min-w-0 flex-1 object-contain object-left" />
-            <button
-              type="button"
-              aria-label="囲んだ範囲を外す"
-              className="text-muted-foreground hover:text-foreground shrink-0"
-              onClick={() => (onClearCapture(), setTarget("page"))}
-            >
-              <X className="size-3" />
-            </button>
-          </span>
+        {framed ? (
+          <>
+            <ul aria-label="囲んだ範囲" className="flex flex-wrap gap-1.5">
+              {captures.map((capture, i) => (
+                <li key={`${i}:${capture.previewUrl.length}`} className="bg-background relative rounded-md border p-1">
+                  <img src={capture.previewUrl} alt={`囲んだ範囲 ${i + 1} (${capture.pageNumber} ページ)`} className="h-16 max-w-28 object-contain" />
+                  <button
+                    type="button"
+                    aria-label={`囲んだ範囲 ${i + 1} を外す`}
+                    title="この範囲を外す"
+                    className="bg-background text-muted-foreground hover:text-foreground absolute -top-1.5 -right-1.5 rounded-full border p-0.5 shadow-sm"
+                    onClick={() => (captures.length === 1 && setTarget("page"), onRemoveCapture(capture))}
+                  >
+                    <X className="size-3" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <span className="text-muted-foreground flex items-center gap-1">
+              <span className="flex-1">
+                {captures.length} か所を、{captures.length} 枚の画像で渡します
+                {captures.length >= MAX_PICTURES && ` (最大 ${MAX_PICTURES} か所)`}
+              </span>
+              <Button
+                variant="ghost"
+                size="xs"
+                disabled={captures.length >= MAX_PICTURES}
+                title="ページの別の部分も囲んで、一緒に渡す (C)"
+                onClick={onStartCapture}
+              >
+                <Plus />
+                もう 1 か所囲む
+              </Button>
+            </span>
+          </>
         ) : framing ? (
           <span className="text-muted-foreground">ページの上で、渡したい部分をドラッグして囲んでください</span>
         ) : several ? (

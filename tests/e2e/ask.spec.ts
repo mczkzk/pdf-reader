@@ -57,7 +57,7 @@ test("a framed part of the page is sent instead, until it is cleared", async ({ 
   await page.keyboard.press("c");
   const box = await settledBox(page, page.locator("main canvas").first());
   await drag(page, { x: box.x + 80, y: box.y + 150 }, { x: box.x + 480, y: box.y + 350 });
-  await expect(ask(page).getByRole("img", { name: "囲んだ範囲" })).toBeVisible();
+  await expect(ask(page).getByRole("img", { name: "囲んだ範囲 1 (1 ページ)" })).toBeVisible();
   await expect(ask(page).getByRole("button", { name: "範囲を囲む" })).toHaveAttribute("aria-pressed", "true");
   await ask(page).getByRole("combobox", { name: "聞く相手" }).selectOption("claude");
   await explain(page).click();
@@ -69,7 +69,7 @@ test("a framed part of the page is sent instead, until it is cleared", async ({ 
   // Framing is a one-off: the reader is back to selecting text.
   await expect(page.getByRole("button", { name: "選択 (文字を選んでコピー)" })).toHaveAttribute("aria-pressed", "true");
 
-  await ask(page).getByRole("button", { name: "囲んだ範囲を外す" }).click();
+  await ask(page).getByRole("button", { name: "囲んだ範囲 1 を外す" }).click();
   await expect(ask(page).getByRole("button", { name: "このページ" })).toHaveAttribute("aria-pressed", "true");
 });
 
@@ -85,8 +85,33 @@ test("the button to frame a part shows it was pressed and says what to do next, 
 
   const box = await settledBox(page, page.locator("main canvas").first());
   await drag(page, { x: box.x + 80, y: box.y + 150 }, { x: box.x + 480, y: box.y + 350 });
-  await expect(ask(page).getByRole("img", { name: "囲んだ範囲" })).toBeVisible();
+  await expect(ask(page).getByRole("img", { name: "囲んだ範囲 1 (1 ページ)" })).toBeVisible();
   await expect(explain(page)).toBeEnabled();
+});
+
+test("several framed parts, also of one page, go together as one picture each", async ({ page }) => {
+  const box = await settledBox(page, page.locator("main canvas").first());
+  await page.keyboard.press("c");
+  await drag(page, { x: box.x + 80, y: box.y + 150 }, { x: box.x + 480, y: box.y + 250 });
+  const parts = ask(page).getByRole("list", { name: "囲んだ範囲" }).getByRole("img");
+  await expect(parts).toHaveCount(1);
+  // The next one is added to the first, not put in its place: with the button here, or key C.
+  await ask(page).getByRole("button", { name: "もう 1 か所囲む" }).click();
+  await drag(page, { x: box.x + 80, y: box.y + 300 }, { x: box.x + 480, y: box.y + 400 });
+  await expect(parts).toHaveCount(2);
+  await page.keyboard.press("c");
+  await drag(page, { x: box.x + 80, y: box.y + 420 }, { x: box.x + 300, y: box.y + 470 });
+  await expect(parts).toHaveCount(3);
+  await expect(ask(page).getByText("3 か所を、3 枚の画像で渡します")).toBeVisible();
+
+  // One can be let go on its own.
+  await ask(page).getByRole("button", { name: "囲んだ範囲 2 を外す" }).click();
+  await expect(parts).toHaveCount(2);
+  await explain(page).click();
+  await expect(ask(page).getByRole("status")).toContainText("⌘V で画像を貼って送信");
+  const pictures = await page.evaluate(() => (window as unknown as { copiedPictures: number[] }).copiedPictures);
+  expect(pictures).toHaveLength(2);
+  expect(await question(page)).toContain("貼り付けた 2 枚の画像 (この本の 1 ページの一部、順番どおり)");
 });
 
 test("several pages are picked by clicking their small pictures, and go as one picture each", async ({ page }) => {

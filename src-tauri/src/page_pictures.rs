@@ -50,7 +50,13 @@ pub fn save_page_picture(app: AppHandle, request: Request<'_>) -> AppResult<()> 
     if !bytes.starts_with(b"\x89PNG") {
         return Err(AppError::BadRequest("png".into()));
     }
-    std::fs::write(folder(&app)?.join(file_name(page)), bytes)?;
+    // Set when the picture is a part of the page: several parts of one page are told apart by it.
+    let part: Option<u32> = request
+        .headers()
+        .get("x-part")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse().ok());
+    std::fs::write(folder(&app)?.join(file_name(page, part)), bytes)?;
     Ok(())
 }
 
@@ -69,8 +75,12 @@ pub fn copy_page_pictures(app: AppHandle) -> AppResult<usize> {
 }
 
 /// Zero-padded, so sorting by name is sorting by page.
-fn file_name(page: u32) -> String {
-    format!("page-{page:05}.png")
+fn file_name(page: u32, part: Option<u32>) -> String {
+    match part {
+        // Zero-padded too, and after the page, so parts follow in page order, then their own.
+        Some(part) => format!("page-{page:05}-part-{part:02}.png"),
+        None => format!("page-{page:05}.png"),
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -107,8 +117,37 @@ mod tests {
 
     #[test]
     fn file_names_sort_in_page_order() {
-        let mut names = vec![file_name(120), file_name(9), file_name(34)];
+        let mut names = vec![
+            file_name(120, None),
+            file_name(9, None),
+            file_name(34, None),
+        ];
         names.sort();
-        assert_eq!(names, [file_name(9), file_name(34), file_name(120)]);
+        assert_eq!(
+            names,
+            [
+                file_name(9, None),
+                file_name(34, None),
+                file_name(120, None)
+            ]
+        );
+    }
+
+    #[test]
+    fn parts_of_one_page_each_get_a_file_and_sort_by_page_then_part() {
+        let mut names = vec![
+            file_name(12, Some(3)),
+            file_name(5, Some(10)),
+            file_name(5, Some(2)),
+        ];
+        names.sort();
+        assert_eq!(
+            names,
+            [
+                file_name(5, Some(2)),
+                file_name(5, Some(10)),
+                file_name(12, Some(3))
+            ]
+        );
     }
 }

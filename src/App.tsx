@@ -8,7 +8,7 @@ import { useAiAssistant } from "@/features/ai/useAiAssistant";
 import { useTextSelection } from "@/features/ai/useTextSelection";
 import { AnnotationListPanel } from "@/features/annotations/AnnotationListPanel";
 import { AskSection } from "@/features/ask/AskSection";
-import type { Capture } from "@/features/ask/services";
+import { MAX_PICTURES, type Capture } from "@/features/ask/services";
 import { useAnnotations } from "@/features/annotations/useAnnotations";
 import { useBookmarks } from "@/features/bookmarks/useBookmarks";
 import { LibraryPanel } from "@/features/library/LibraryPanel";
@@ -133,17 +133,21 @@ function App() {
   );
   // A part of a page framed to ask an outside AI about. Framing one opens the AI column, where
   // the questions are.
-  const [capture, setCapture] = useState<Capture | null>(null);
-  const clearCapture = useCallback(() => setCapture(null), []);
+  const [captures, setCaptures] = useState<Capture[]>([]);
+  const removeCapture = useCallback(
+    (which: Capture | null) => setCaptures((all) => (which ? all.filter((c) => c !== which) : [])),
+    [],
+  );
   const onCapture = useCallback(
     (captured: Capture) => {
-      setCapture(captured);
+      // Each new one is added to those before, up to as many pictures as a chat takes.
+      setCaptures((all) => (all.length < MAX_PICTURES ? [...all, captured] : all));
       if (!aiOpen) toggleAi();
     },
     [aiOpen, toggleAi],
   );
   const startCapture = useCallback(() => viewerRef.current?.startCapture(), []);
-  useEffect(() => setCapture(null), [selectedId]);
+  useEffect(() => setCaptures([]), [selectedId]);
   const sectionTitle = useCallback((page: number) => (outline ? sectionTitleAt(outline, page) : null), [outline]);
   const assistant = useAiAssistant();
   assistantWritingRef.current = assistant.writing;
@@ -426,8 +430,8 @@ function App() {
               <AskSection
                 pdf={pdf}
                 currentPage={currentPage}
-                capture={capture}
-                onClearCapture={clearCapture}
+                captures={captures}
+                onRemoveCapture={removeCapture}
                 onStartCapture={startCapture}
                 pagePicture={(n) => pagePicture(pdf, n)}
                 bookTitle={selected.title}

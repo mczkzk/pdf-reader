@@ -1,6 +1,7 @@
 import { call, callWithBytes } from "./commands";
 
-export type PagePicture = { pageNumber: number; png: Uint8Array };
+/** `part`: set when the picture is a part of the page, counted from 1 among the parts sent together. */
+export type PagePicture = { pageNumber: number; png: Uint8Array; part?: number };
 
 /**
  * Copies pictures of pages at once, as files, the way Finder copies files: pasting them into a
@@ -9,8 +10,8 @@ export type PagePicture = { pageNumber: number; png: Uint8Array };
 export function copyPagePictures(pictures: PagePicture[]): Promise<number> {
   const copied = inLine.then(async () => {
     await call("clear_page_pictures", {});
-    for (const { pageNumber, png } of pictures) {
-      await callWithBytes("save_page_picture", png, { "x-page": String(pageNumber) });
+    for (const { pageNumber, png, part } of pictures) {
+      await callWithBytes("save_page_picture", png, { "x-page": String(pageNumber), ...(part !== undefined && { "x-part": String(part) }) });
     }
     return call("copy_page_pictures", {});
   });
