@@ -140,4 +140,6 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
       one request for an explanation (optionally with an interactive visual), opened in the browser, ChatGPT by default. Everything goes as pictures: the
       page on screen, a framed part, or several pages as PNG files copied together
       (`src-tauri/src/page_pictures.rs`). Not yet tried in the real app: pasting several files
-- [ ] AI next: a Markdown context of the book for questions across pages
+- Not planned: the Markdown context of SPEC.md 12.1 (the page text and the reader's notes copied
+  as text for an outside AI). Pages go to an outside AI as pictures now, which carry the text
+  as well as figures, and the AI does not need the reader's notes to follow the book.
