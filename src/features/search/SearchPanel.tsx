@@ -67,6 +67,7 @@ export function SearchPanel({ search, focusRequest }: Props) {
                 variant="ghost"
                 size="icon-xs"
                 aria-label="前の一致"
+                title="前の一致 (⇧Enter)"
                 disabled={results.length === 0}
                 onClick={search.previous}
               >
@@ -76,6 +77,7 @@ export function SearchPanel({ search, focusRequest }: Props) {
                 variant="ghost"
                 size="icon-xs"
                 aria-label="次の一致"
+                title="次の一致 (Enter)"
                 disabled={results.length === 0}
                 onClick={search.next}
               >

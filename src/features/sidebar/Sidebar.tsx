@@ -1,6 +1,7 @@
 import { ChevronsLeft, LayoutGrid, Library, ListTree, NotebookPen, Search } from "lucide-react";
 
 import { ResizablePane } from "@/components/layout/ResizablePane";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export type SidebarTab = "library" | "pages" | "contents" | "search" | "notes";
@@ -17,7 +18,7 @@ type Props = {
 };
 
 const TABS: { tab: SidebarTab; short: string; label: string; shortcut?: string; icon: React.ReactNode }[] = [
-  { tab: "library", short: "本棚", label: "ライブラリ (登録した本)", icon: <Library /> },
+  { tab: "library", short: "本棚", label: "本棚 (登録した本)", icon: <Library /> },
   { tab: "pages", short: "ページ", label: "ページ一覧 (サムネイル)", icon: <LayoutGrid /> },
   { tab: "contents", short: "目次", label: "目次", icon: <ListTree /> },
   { tab: "search", short: "検索", label: "この本の中を検索", shortcut: "⌘F", icon: <Search /> },
@@ -90,15 +91,10 @@ export function Sidebar({ tab, onTabChange, panels, documentTabsEnabled, open, o
           ))}
         </div>
         {onToggle && (
-          <button
-            type="button"
-            aria-label="左のパネルを閉じる"
-            title="たたむ (⌘\\)"
-            className="text-muted-foreground hover:text-foreground ml-1 rounded-md p-1 [&_svg]:size-4"
-            onClick={onToggle}
-          >
+          // The same button as on the columns right of the page.
+          <Button variant="ghost" size="icon-xs" aria-label="左のパネルを閉じる" title="たたむ (⌘\\)" className="ml-1" onClick={onToggle}>
             <ChevronsLeft />
-          </button>
+          </Button>
         )}
       </div>
       <div role="tabpanel" aria-label={TABS.find((t) => t.tab === shown)?.label} className="flex min-h-0 flex-1 flex-col">

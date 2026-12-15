@@ -6,7 +6,11 @@ type Copied = { text?: string; image?: { width: number; height: number } };
 const opened = (page: Page) => page.evaluate(() => (window as unknown as { opened: string[] }).opened);
 const copied = (page: Page) => page.evaluate(() => (window as unknown as { copied: Copied[] }).copied);
 const ask = (page: Page) => page.getByRole("region", { name: "外部の AI に聞く" });
-const question = async (page: Page) => decodeURIComponent((await opened(page))[0].split("?q=")[1]);
+// Asking waits for the page to be drawn first, so the service opens a moment after the press.
+const question = async (page: Page) => {
+  await expect.poll(async () => (await opened(page)).length).toBeGreaterThan(0);
+  return decodeURIComponent((await opened(page))[0].split("?q=")[1]);
+};
 const explain = (page: Page) => ask(page).getByRole("button", { name: "解説を頼む" });
 
 test.beforeEach(async ({ page }) => {

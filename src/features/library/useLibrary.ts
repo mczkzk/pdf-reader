@@ -90,7 +90,7 @@ export function useLibrary() {
   const removeWithConfirm = useCallback(async (doc: DocumentEntry): Promise<boolean> => {
     const ok = await confirm(
       `PDF ファイル自体はディスクに残りますが、マーカー・付箋・手書き・ブックマーク・翻訳・要約・読書位置は削除されます。`,
-      { title: `「${doc.title}」をライブラリから削除しますか？`, kind: "warning", okLabel: "削除" },
+      { title: `「${doc.title}」を本棚から削除しますか？`, kind: "warning", okLabel: "削除" },
     );
     if (!ok) return false;
     try {

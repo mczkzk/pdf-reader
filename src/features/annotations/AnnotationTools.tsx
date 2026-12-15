@@ -17,12 +17,12 @@ type Props = {
   onRedo: () => void;
 };
 
-const TOOLS: { tool: Tool; label: string; shortcut: string; icon: React.ReactNode }[] = [
-  { tool: "select", label: "選択 (文字を選んでコピー)", shortcut: "V", icon: <MousePointer2 /> },
-  { tool: "highlight", label: "マーカー (文字をなぞって色を付ける)", shortcut: "H", icon: <Highlighter /> },
-  { tool: "pen", label: "ペン (手書き)", shortcut: "P", icon: <PenLine /> },
-  { tool: "note", label: "付箋 (ページをクリックして貼る)", shortcut: "N", icon: <StickyNote /> },
-  { tool: "eraser", label: "消しゴム (印をクリックかなぞって消す)", shortcut: "E", icon: <Eraser /> },
+const TOOLS: { tool: Tool; name: string; hint: string; shortcut: string; icon: React.ReactNode }[] = [
+  { tool: "select", name: "選択", hint: "文字を選んでコピー", shortcut: "V", icon: <MousePointer2 /> },
+  { tool: "highlight", name: "マーカー", hint: "文字をなぞって色を付ける", shortcut: "H", icon: <Highlighter /> },
+  { tool: "pen", name: "ペン", hint: "手書き", shortcut: "P", icon: <PenLine /> },
+  { tool: "note", name: "付箋", hint: "ページをクリックして貼る", shortcut: "N", icon: <StickyNote /> },
+  { tool: "eraser", name: "消しゴム", hint: "印をクリックかなぞって消す", shortcut: "E", icon: <Eraser /> },
 ];
 
 // Framing a part of the page is only for asking an outside AI, so its button is in the AI
@@ -45,14 +45,14 @@ export function AnnotationTools({
   return (
     <div className="flex items-center gap-1">
       <div className="relative flex rounded-lg border p-0.5" role="group" aria-label="道具">
-        {TOOLS.map(({ tool: t, label, shortcut, icon }) => (
+        {TOOLS.map(({ tool: t, name, hint, shortcut, icon }) => (
           <Button
             key={t}
             variant="ghost"
             size="icon-xs"
-            aria-label={label}
+            aria-label={`${name} (${hint})`}
             aria-pressed={tool === t}
-            title={`${label} (${shortcut})`}
+            title={`${name} (${shortcut}): ${hint}`}
             className={cn(tool === t && "bg-muted text-foreground")}
             onClick={() => onToolChange(t)}
           >

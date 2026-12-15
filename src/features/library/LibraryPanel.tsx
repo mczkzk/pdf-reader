@@ -85,6 +85,7 @@ function EntryMenu({ doc, onLocate, onRemove }: Pick<Props, "onLocate" | "onRemo
           variant="ghost"
           size="icon-xs"
           aria-label={`「${doc.title}」の操作`}
+          title="この本の操作"
           className="absolute top-1 right-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
         >
           <Ellipsis />
@@ -98,7 +99,7 @@ function EntryMenu({ doc, onLocate, onRemove }: Pick<Props, "onLocate" | "onRemo
         >
           <MenuItem onSelect={() => onLocate(doc)}>{doc.fileExists ? "ファイルの場所を変える…" : "ファイルの場所を指定…"}</MenuItem>
           <MenuItem destructive onSelect={() => onRemove(doc)}>
-            ライブラリから削除…
+            本棚から削除…
           </MenuItem>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>

@@ -329,7 +329,7 @@ function App() {
                 ファイルの場所を指定…
               </Button>
               <Button size="sm" variant="ghost" onClick={() => void handleRemove(selected)}>
-                ライブラリから削除…
+                本棚から削除…
               </Button>
             </div>
           </div>
@@ -355,7 +355,7 @@ function App() {
           />
         ) : (
           <div className="text-muted-foreground flex h-full items-center justify-center text-sm">
-            左のライブラリから本を選ぶか、「PDF を追加…」で登録してください。
+            左の本棚から本を選ぶか、「PDF を追加…」で登録してください。
           </div>
         )}
       </main>
@@ -363,7 +363,8 @@ function App() {
         <PanelColumn
           title="翻訳"
           icon={<Languages />}
-          hint="このページの対訳と英語の解説 (⌘T)"
+          hint="このページの対訳と英語の解説"
+          shortcut="⌘T"
           storageKey="translation-width"
           defaultWidth={460}
           open={translationOpen}
@@ -385,7 +386,8 @@ function App() {
         <PanelColumn
           title="AI"
           icon={<MessageCircle />}
-          hint="AI に解説や質問を頼む (⌘J)"
+          hint="AI に解説や質問を頼む"
+          shortcut="⌘J"
           storageKey="ai-width"
           defaultWidth={360}
           open={aiOpen}

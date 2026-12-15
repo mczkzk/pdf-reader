@@ -73,7 +73,7 @@ function entry(d: Doc, s: Store): DocumentEntry {
 /** The document, or the error the Rust side gives for an id that is not in the library. */
 function doc(s: Store, id: number): Doc {
   const d = s.docs.find((x) => x.id === id);
-  if (!d) throw `この本はライブラリにありません (id ${id})`;
+  if (!d) throw `この本は本棚にありません (id ${id})`;
   return d;
 }
 
@@ -83,7 +83,7 @@ function ensurePdf(path: string) {
 }
 
 function ensureNotAnotherBook(s: Store, id: number, path: string) {
-  if (s.docs.some((o) => o.id !== id && o.filePath === path)) throw `${path} は、すでに別の本としてライブラリにあります`;
+  if (s.docs.some((o) => o.id !== id && o.filePath === path)) throw `${path} は、すでに別の本として本棚にあります`;
 }
 
 type Handlers = { [K in keyof Commands]: (s: Store, args: Commands[K]["args"]) => Commands[K]["result"] };

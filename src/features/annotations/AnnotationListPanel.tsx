@@ -55,6 +55,7 @@ export const AnnotationListPanel = memo(function AnnotationListPanel({
                   variant="ghost"
                   size="icon-xs"
                   aria-label={`${b.pageNumber} ページのブックマークを外す`}
+                  title="ブックマークを外す"
                   className="absolute top-1 right-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
                   onClick={() => onRemoveBookmark(b)}
                 >

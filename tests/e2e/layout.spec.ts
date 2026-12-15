@@ -92,3 +92,27 @@ test("in a narrow window the columns give way, so the page keeps some room", asy
     })
     .toBeLessThanOrEqual(800);
 });
+
+test("a column dragged wider stops where the page has no more room to give", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openBook(page, "Book with contents");
+  await page.keyboard.press("Meta+t");
+  await page.keyboard.press("Meta+j");
+  await expect(ai(page)).toBeVisible();
+  const width = async (locator: ReturnType<typeof ai>) => (await locator.locator("xpath=ancestor::aside").boundingBox())!.width;
+  // Once the columns have finished sliding open (they take 200 ms).
+  await page.waitForTimeout(400);
+  const translationBefore = await width(translation(page));
+
+  const handle = (await ai(page).boundingBox())!;
+  await page.mouse.move(handle.x + 2, handle.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(handle.x - 900, handle.y + 200, { steps: 5 });
+
+  // Still held: the column's far edge has not left the window, and its neighbor kept its width.
+  const close = (await page.getByRole("button", { name: "AIを閉じる" }).boundingBox())!;
+  expect(close.x + close.width).toBeLessThanOrEqual(1280);
+  expect(await width(translation(page))).toBeCloseTo(translationBefore, 0);
+  expect((await page.locator("main").boundingBox())!.width).toBeGreaterThanOrEqual(280);
+  await page.mouse.up();
+});

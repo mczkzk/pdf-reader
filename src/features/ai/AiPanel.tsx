@@ -106,7 +106,7 @@ export function AiPanel({ assistant, selection, currentPage, readPage, ask: askO
             <div ref={endRef} />
           </div>
 
-          <div className="flex flex-col gap-2 border-t p-2">
+          <div className="flex flex-col gap-2 border-t px-3 py-2">
             {selection && (
               <div className="flex flex-col gap-1 text-xs">
                 <span className="text-muted-foreground truncate" title={selection.text}>

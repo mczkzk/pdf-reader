@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Copy, ScanSearch, Send, X } from "lucide-react";
+import { Copy, File, Files, ScanSearch, Send, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { readerMessage } from "@/lib/errors";
@@ -115,7 +115,7 @@ export function AskSection({
   }
 
   return (
-    <section aria-label="外部の AI に聞く" className="flex flex-col gap-2 border-b p-2">
+    <section aria-label="外部の AI に聞く" className="flex flex-col gap-2 border-b px-3 py-2">
       <div className="flex items-center gap-2">
         <h3 className="flex-1 text-xs font-semibold">外部の AI に聞く</h3>
         <select
@@ -138,7 +138,8 @@ export function AskSection({
 
       <div className="flex flex-col gap-1.5 text-xs">
         <div className="flex items-center gap-1" role="group" aria-label="聞く対象">
-          <TargetButton active={!capture && !several} onClick={() => (onClearCapture(), setSeveral(false))}>
+          <TargetButton active={!capture && !several} title="表示中のページをまるごと渡す" onClick={() => (onClearCapture(), setSeveral(false))}>
+            <File />
             このページ
           </TargetButton>
           <TargetButton active={capture !== null} title="ページの一部を囲んで渡す (C)" onClick={onStartCapture}>
@@ -150,6 +151,7 @@ export function AskSection({
             title="何ページかを、1 ページ 1 枚の画像でまとめて渡す"
             onClick={() => (onClearCapture(), setSeveral(true))}
           >
+            <Files />
             複数ページ
           </TargetButton>
         </div>

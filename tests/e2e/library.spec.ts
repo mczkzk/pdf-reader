@@ -27,7 +27,7 @@ test("a failure is explained in Japanese", async ({ page }) => {
   await expect(page.getByText("「Moved book」のファイルが見つかりません。")).toBeVisible();
   await setDialog(page, { nextPick: "/books/plain.pdf" });
   await page.getByRole("button", { name: "ファイルの場所を指定…" }).click();
-  await expect(page.getByRole("alert")).toContainText("すでに別の本としてライブラリにあります");
+  await expect(page.getByRole("alert")).toContainText("すでに別の本として本棚にあります");
 });
 
 test("a moved file is taken back without asking; a different PDF only after a warning", async ({ page }) => {
@@ -55,7 +55,7 @@ test("removing a book asks first, then takes it off the list", async ({ page }) 
   await setDialog(page, { confirmAnswer: true });
   await page.getByRole("button", { name: "Plain book", exact: true }).hover();
   await page.getByRole("button", { name: "「Plain book」の操作" }).click();
-  await page.getByRole("menuitem", { name: "ライブラリから削除…" }).click();
+  await page.getByRole("menuitem", { name: "本棚から削除…" }).click();
   await expect(page.getByRole("button", { name: "Plain book", exact: true })).toHaveCount(0);
 });
 

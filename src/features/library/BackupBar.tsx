@@ -26,7 +26,7 @@ export function BackupBar({ auto, onChooseFolder, onStopAuto, onBackUp, onRestor
       <Status auto={auto} onChooseFolder={onChooseFolder} />
       <DropdownMenu.Root>
         <DropdownMenu.Trigger asChild>
-          <Button variant="ghost" size="icon-xs" aria-label="バックアップの操作" className="text-muted-foreground shrink-0">
+          <Button variant="ghost" size="icon-xs" aria-label="バックアップの操作" title="バックアップの操作" className="text-muted-foreground shrink-0">
             <Ellipsis />
           </Button>
         </DropdownMenu.Trigger>

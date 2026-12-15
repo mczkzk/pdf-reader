@@ -59,7 +59,7 @@ export const TranslationPane = memo(function TranslationPane({ pageNumber, state
         </Button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3" onMouseLeave={() => onHover(null)}>
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3" onMouseLeave={() => onHover(null)}>
         {!state && <p className="text-muted-foreground text-sm">このページはまだ翻訳していません。すぐ始めます…</p>}
         {state?.status === "error" && (
           <div className="flex flex-col items-start gap-2 text-sm">

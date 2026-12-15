@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChevronRight, Loader2, RefreshCw } from "lucide-react";
+import { ChevronRight, Loader2, Play, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { getSummary, type Summary } from "@/lib/api/summaries";
@@ -76,11 +76,11 @@ export function ChapterSummary({ documentId, chapter, work, savedCount, onWrite 
             <div className="text-muted-foreground flex items-center gap-2 text-xs">
               {saved && (
                 <span className="min-w-0 flex-1 truncate">
-                  p.{firstPage}–{lastPage} ({saved.model})
+                  {firstPage === lastPage ? firstPage : `${firstPage}〜${lastPage}`} ページ ({saved.model})
                 </span>
               )}
               <Button variant="ghost" size="xs" onClick={() => onWrite(chapter)}>
-                <RefreshCw />
+                {saved ? <RefreshCw /> : <Play />}
                 {saved ? "作り直す" : "今作る"}
               </Button>
             </div>

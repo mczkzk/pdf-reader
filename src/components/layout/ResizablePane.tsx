@@ -64,18 +64,29 @@ export function ResizablePane({ side, storageKey, label, minWidth, maxWidth, def
     const handle = e.currentTarget;
     handle.setPointerCapture(e.pointerId);
     const startX = e.clientX;
-    const startWidth = width;
-    let latest = startWidth;
+    // From the width the pane really has: in a narrow window it is narrower than the one it
+    // remembers, and the edge must start under the pointer.
+    const pane = handle.closest("aside");
+    const startWidth = pane?.getBoundingClientRect().width ?? width;
+    // No wider than the page beside it can give. Past that the window has no room, and the
+    // pane's content would slide out of sight at its outer edge while the handle stood still.
+    const pageColumn = pane?.parentElement?.querySelector(":scope > main");
+    const room = pageColumn
+      ? Math.max(0, pageColumn.getBoundingClientRect().width - (parseFloat(getComputedStyle(pageColumn).minWidth) || 0))
+      : Infinity;
+    const widest = Math.max(minWidth, Math.min(maxWidth, startWidth + room));
+    // Stays empty for a press without a move, which must not change the remembered width.
+    let latest: number | null = null;
     setDragging(true);
     const onMove = (move: PointerEvent) => {
       // A right-side pane grows when its left edge is dragged to the left.
       const moved = side === "left" ? move.clientX - startX : startX - move.clientX;
-      latest = fit(startWidth + moved);
+      latest = clamp(startWidth + moved, minWidth, widest);
       setWidth(latest);
     };
     const onEnd = () => {
       handle.removeEventListener("pointermove", onMove);
-      localStorage.setItem(storageKey, String(latest));
+      if (latest !== null) localStorage.setItem(storageKey, String(latest));
       setDragging(false);
     };
     handle.addEventListener("pointermove", onMove);
@@ -112,7 +123,12 @@ export function ResizablePane({ side, storageKey, label, minWidth, maxWidth, def
             aria-valuenow={width}
             aria-valuemin={minWidth}
             aria-valuemax={maxWidth}
-            className={cn("hover:bg-primary/20 absolute inset-y-0 z-20 w-1.5 cursor-col-resize", side === "left" ? "right-0" : "left-0")}
+            className={cn(
+              "hover:bg-primary/20 absolute inset-y-0 z-20 w-1.5 cursor-col-resize",
+              // Stays marked for the whole drag, also when the pointer runs ahead of it.
+              dragging && "bg-primary/20",
+              side === "left" ? "right-0" : "left-0",
+            )}
             onPointerDown={startResize}
             onDoubleClick={() => {
               setWidth(defaultWidth);

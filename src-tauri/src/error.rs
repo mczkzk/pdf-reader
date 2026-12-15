@@ -24,7 +24,7 @@ pub enum AppError {
     #[error("ファイルを読み書きできませんでした: {0}")]
     Io(#[from] std::io::Error),
 
-    #[error("この本はライブラリにありません (id {0})")]
+    #[error("この本は本棚にありません (id {0})")]
     DocumentNotFound(i64),
 
     #[error("ファイルが {0} に見つかりません。移動または削除された可能性があります")]
@@ -36,14 +36,14 @@ pub enum AppError {
     #[error("{0} は、このアプリのバックアップではありません")]
     NotABackup(String),
 
-    #[error("{0} は今使っているライブラリそのものです。バックアップは別の名前で保存してください")]
+    #[error("{0} は今使っているデータそのものです。バックアップは別の名前で保存してください")]
     BackupOverLibrary(String),
 
     #[error("バックアップの中身が足りないか壊れているため、戻せません ({0})")]
     BrokenBackup(String),
 
     #[error(
-        "途中でライブラリがバックアップの内容に置き換わったため、取りやめました。もう一度やり直してください"
+        "途中でデータがバックアップの内容に置き換わったため、取りやめました。もう一度やり直してください"
     )]
     LibraryReplaced,
 
@@ -53,7 +53,7 @@ pub enum AppError {
     #[error("この注釈は見つかりません (id {0})")]
     AnnotationNotFound(i64),
 
-    #[error("{0} は、すでに別の本としてライブラリにあります")]
+    #[error("{0} は、すでに別の本として本棚にあります")]
     AlreadyInLibrary(String),
 
     #[error("画像をクリップボードに入れられませんでした")]
