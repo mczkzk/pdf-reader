@@ -18,6 +18,9 @@ type Props = {
   work: SummaryWork | null;
   /** Goes up whenever a summary is saved, so the one shown is read again. */
   savedCount: number;
+  /** How many of the book's chapters have a summary, and how many chapters there are. */
+  summarized: number;
+  chapterCount: number;
   /** Writes this chapter's summary now (again, if there is one). */
   onWrite: (chapter: Chapter) => void;
 };
@@ -27,7 +30,7 @@ type Props = {
  * before reading, or to go over it afterward. Summaries are written in the background while the
  * book is open, so it is usually there without asking.
  */
-export function ChapterSummary({ documentId, chapter, work, savedCount, onWrite }: Props) {
+export function ChapterSummary({ documentId, chapter, work, savedCount, summarized, chapterCount, onWrite }: Props) {
   const [open, toggleOpen] = useRememberedToggle("chapter-summary-open", true);
   const [saved, setSaved] = useState<Summary | null | undefined>(undefined);
   const key = chapterKey(chapter);
@@ -84,6 +87,13 @@ export function ChapterSummary({ documentId, chapter, work, savedCount, onWrite 
                 {saved ? "作り直す" : "今作る"}
               </Button>
             </div>
+          )}
+          {/* How the whole book is coming along is said here, where summaries are read. */}
+          {summarized < chapterCount && (
+            <p role="status" className="text-muted-foreground flex items-center gap-1.5 border-t pt-1.5 text-xs tabular-nums">
+              {work?.status === "writing" && <Loader2 className="size-3 animate-spin" />}
+              本全体の要約: {summarized} / {chapterCount} 章
+            </p>
           )}
         </div>
       )}

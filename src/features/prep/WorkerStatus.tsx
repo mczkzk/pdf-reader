@@ -5,17 +5,24 @@ import { Button } from "@/components/ui/button";
 
 import type { WorkerProgress } from "./useBookWorker";
 
-/** A small indicator of the book being prepared in the background, with details and pause. */
+/**
+ * How far the translation of the book has come in the background, with details and pause. It
+ * sits in the translation column, so it is about translation alone: how the chapter summaries
+ * are coming along is said where they are read, in the table of contents.
+ */
 export function WorkerStatus({ progress, onPausedChange }: { progress: WorkerProgress; onPausedChange: (paused: boolean) => void }) {
-  const { translatedPages, pageCount, summarizedChapters, chapterCount, working, paused, offline } = progress;
-  if (pageCount === 0) return null;
-  const finished = translatedPages >= pageCount && summarizedChapters >= chapterCount;
+  const { translates, translatedPages, pageCount, summarizedChapters, chapterCount, working, paused, offline } = progress;
+  // Nothing to say for a Japanese book: it is not translated.
+  if (pageCount === 0 || !translates) return null;
+  const finished = translatedPages >= pageCount;
   const percent = Math.floor((translatedPages / pageCount) * 100);
+  // The one worker writes the summaries first, so the translation can stand still meanwhile.
+  const summariesLeft = chapterCount - summarizedChapters;
 
   return (
     <Popover.Root>
       <Popover.Trigger asChild>
-        <Button variant="ghost" size="xs" className="text-muted-foreground tabular-nums" title="AI による本の準備 (翻訳と要約)">
+        <Button variant="ghost" size="xs" className="text-muted-foreground tabular-nums" title="この本の翻訳の進み具合">
           {offline ? (
             <WifiOff />
           ) : finished ? (
@@ -27,7 +34,7 @@ export function WorkerStatus({ progress, onPausedChange }: { progress: WorkerPro
           ) : (
             <Pause />
           )}
-          {finished ? "準備完了" : `${percent}%`}
+          {finished ? "翻訳完了" : `${percent}%`}
         </Button>
       </Popover.Trigger>
       <Popover.Portal>
@@ -36,24 +43,20 @@ export function WorkerStatus({ progress, onPausedChange }: { progress: WorkerPro
           sideOffset={6}
           className="bg-popover text-popover-foreground z-50 flex w-72 flex-col gap-2 rounded-md border p-3 text-xs shadow-lg"
         >
-          <p className="text-sm font-medium">本の準備 (この Mac の AI で)</p>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-            <dt className="text-muted-foreground">章の要約</dt>
-            <dd className="tabular-nums">
-              {chapterCount === 0 ? "目次がないので作れません" : `${summarizedChapters} / ${chapterCount} 章`}
-            </dd>
-            <dt className="text-muted-foreground">翻訳</dt>
-            <dd className="tabular-nums">
-              {translatedPages} / {pageCount} ページ
-            </dd>
-          </dl>
+          <p className="text-sm font-medium">この本の翻訳 (この Mac の AI で)</p>
+          <p className="tabular-nums">
+            {translatedPages} / {pageCount} ページ
+          </p>
+          {!finished && summariesLeft > 0 && (
+            <p className="text-muted-foreground">先に章の要約を作っています (残り {summariesLeft} 章。目次タブで読めます)。</p>
+          )}
           <p className="text-muted-foreground">
             {offline
               ? "Ollama が動いていません。起動すると続きから再開します。"
               : finished
-                ? "すべて終わりました。"
+                ? "全ページを翻訳しました。"
                 : paused
-                  ? "一時停止中。開いているページの翻訳だけは続きます。"
+                  ? "一時停止中 (章の要約も止まります)。開いているページの翻訳だけは続きます。"
                   : (working ?? "待機中")}
           </p>
           <p className="text-muted-foreground leading-relaxed">

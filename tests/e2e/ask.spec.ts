@@ -73,6 +73,22 @@ test("a framed part of the page is sent instead, until it is cleared", async ({ 
   await expect(ask(page).getByRole("button", { name: "このページ" })).toHaveAttribute("aria-pressed", "true");
 });
 
+test("the button to frame a part shows it was pressed and says what to do next, also coming from several pages", async ({ page }) => {
+  await page.keyboard.press("Meta+j");
+  await ask(page).getByRole("button", { name: "複数ページ" }).click();
+  await ask(page).getByRole("button", { name: "範囲を囲む" }).click();
+  await expect(ask(page).getByRole("button", { name: "範囲を囲む" })).toHaveAttribute("aria-pressed", "true");
+  await expect(ask(page).getByRole("button", { name: "複数ページ" })).toHaveAttribute("aria-pressed", "false");
+  await expect(ask(page).getByText("渡したい部分をドラッグして囲んでください")).toBeVisible();
+  // Nothing is framed yet, so there is nothing to ask about.
+  await expect(explain(page)).toBeDisabled();
+
+  const box = await settledBox(page, page.locator("main canvas").first());
+  await drag(page, { x: box.x + 80, y: box.y + 150 }, { x: box.x + 480, y: box.y + 350 });
+  await expect(ask(page).getByRole("img", { name: "囲んだ範囲" })).toBeVisible();
+  await expect(explain(page)).toBeEnabled();
+});
+
 test("several pages are picked by clicking their small pictures, and go as one picture each", async ({ page }) => {
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Meta+j");

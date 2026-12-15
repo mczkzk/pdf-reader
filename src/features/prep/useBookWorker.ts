@@ -30,6 +30,8 @@ export type PageTranslationState =
   | { status: "error"; message: string };
 
 export type WorkerProgress = {
+  /** False for a Japanese book: only chapter summaries are prepared for it. */
+  translates: boolean;
   translatedPages: number;
   pageCount: number;
   summarizedChapters: number;
@@ -95,7 +97,7 @@ export function useBookWorker({
 }) {
   const [pages, setPages] = useState<Map<number, PageTranslationState>>(() => new Map());
   const [paused, setPausedState] = useState(() => localStorage.getItem(PAUSED_KEY) === "true");
-  const [progress, setProgress] = useState<Omit<WorkerProgress, "paused">>({
+  const [progress, setProgress] = useState<Omit<WorkerProgress, "paused" | "translates">>({
     translatedPages: 0,
     pageCount: 0,
     summarizedChapters: 0,
@@ -311,6 +313,9 @@ export function useBookWorker({
         (c) => !summarized.current.has(chapterKey(c)) && !failed.current.has(`summary:${chapterKey(c)}`),
       );
       if (chapter) return { kind: "summary", chapter };
+      // A Japanese book has no pages to translate. (Going over them only to mark each as "not
+      // translated" kept the progress counting up for hours with nothing to show for it.)
+      if (bookLanguage === "japanese") return null;
       // From the reader's position to the end, then the pages before it.
       const start = currentPageRef.current;
       for (let i = 0; i < pdf.numPages; i++) {
@@ -526,7 +531,7 @@ export function useBookWorker({
     pages,
     retranslate,
     retry,
-    progress: { ...progress, paused } as WorkerProgress,
+    progress: { ...progress, paused, translates: bookLanguage !== "japanese" } as WorkerProgress,
     setPaused,
     summaryWork,
     summariesSaved,

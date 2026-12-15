@@ -41,8 +41,11 @@ test("the summary of the chapter being read sits with the table of contents, wri
   // The background work is paused in tests, so nothing is there yet.
   await expect(summary).toContainText("Chapter 1");
   await expect(summary).toContainText("まだありません");
+  // How many of the book's chapters have one is said here, with the summaries themselves.
+  await expect(summary.getByRole("status")).toHaveText("本全体の要約: 0 / 3 章");
   await summary.getByRole("button", { name: "今作る" }).click();
   await expect(summary).toContainText("章の要約です。");
+  await expect(summary.getByRole("status")).toHaveText("本全体の要約: 1 / 3 章");
   await expect(summary.getByRole("button", { name: "作り直す" })).toBeVisible();
   const saves = () => page.evaluate(() => (window as unknown as { calls: string[] }).calls.filter((c) => c === "save_summary").length);
   expect(await saves()).toBe(1);

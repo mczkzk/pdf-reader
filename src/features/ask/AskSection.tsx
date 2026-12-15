@@ -71,7 +71,12 @@ export function AskSection({
   const [outcome, setOutcome] = useState<(Partial<AskOutcome> & { hint: string; failed?: boolean }) | null>(null);
   const [busy, setBusy] = useState(false);
   const [withVisual, toggleVisual] = useRememberedToggle("ask-with-visual", true);
-  const [several, setSeveral] = useState(false);
+  // What the reader chose to hand over. "frame" from the moment its button is pressed, before
+  // anything is framed, so the button shows it was pressed and the reader is told what to do.
+  const [target, setTarget] = useState<"page" | "frame" | "several">("page");
+  const several = target === "several";
+  // A part can also be framed without the button (key C), and that is then what goes.
+  const framing = capture === null && target === "frame";
   const service = SERVICES.find((s) => s.id === serviceId) ?? SERVICES[0];
   // Until the reader picks pages themselves, the page on screen and the next one are picked,
   // and follow the reader as they turn pages.
@@ -142,18 +147,18 @@ export function AskSection({
 
       <div className="flex flex-col gap-1.5 text-xs">
         <div className="flex items-center gap-1" role="group" aria-label="聞く対象">
-          <TargetButton active={!capture && !several} title="表示中のページをまるごと渡す" onClick={() => (onClearCapture(), setSeveral(false))}>
+          <TargetButton active={!capture && !several} title="表示中のページをまるごと渡す" onClick={() => (onClearCapture(), setTarget("page"))}>
             <File />
             このページ
           </TargetButton>
-          <TargetButton active={capture !== null} title="ページの一部を囲んで渡す (C)" onClick={onStartCapture}>
+          <TargetButton active={capture !== null || framing} title="ページの一部を囲んで渡す (C)" onClick={() => (setTarget("frame"), onStartCapture())}>
             <ScanSearch />
             範囲を囲む
           </TargetButton>
           <TargetButton
             active={!capture && several}
             title="何ページかを、1 ページ 1 枚の画像でまとめて渡す"
-            onClick={() => (onClearCapture(), setSeveral(true))}
+            onClick={() => (onClearCapture(), setTarget("several"))}
           >
             <Files />
             複数ページ
@@ -167,11 +172,13 @@ export function AskSection({
               type="button"
               aria-label="囲んだ範囲を外す"
               className="text-muted-foreground hover:text-foreground shrink-0"
-              onClick={onClearCapture}
+              onClick={() => (onClearCapture(), setTarget("page"))}
             >
               <X className="size-3" />
             </button>
           </span>
+        ) : framing ? (
+          <span className="text-muted-foreground">ページの上で、渡したい部分をドラッグして囲んでください</span>
         ) : several ? (
           <>
             <PagePicker pdf={pdf} currentPage={currentPage} picked={pages} onPick={setPicked} />
@@ -195,7 +202,7 @@ export function AskSection({
       </div>
 
       <div className="flex items-center gap-2">
-        <Button size="sm" className="flex-1" disabled={busy} onClick={() => void ask()}>
+        <Button size="sm" className="flex-1" disabled={busy || framing} onClick={() => void ask()}>
           <Send />
           {busy ? "準備しています…" : "解説を頼む"}
         </Button>

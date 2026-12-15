@@ -318,6 +318,8 @@ function App() {
                         chapter={chapter}
                         work={translation.summaryWork}
                         savedCount={translation.summariesSaved}
+                        summarized={translation.progress.summarizedChapters}
+                        chapterCount={translation.progress.chapterCount}
                         onWrite={translation.writeChapterSummary}
                       />
                     )}

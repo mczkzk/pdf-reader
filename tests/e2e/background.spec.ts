@@ -18,7 +18,7 @@ test("paused, nothing is prepared in the background; resumed, the whole book is"
   expect(whilePaused.summaries).toBe(0);
   expect(whilePaused.pages).toBeLessThanOrEqual(2);
 
-  await page.getByTitle("AI による本の準備 (翻訳と要約)").click();
+  await page.getByTitle("この本の翻訳の進み具合").click();
   await page.getByRole("button", { name: "再開する" }).click();
   // Every chapter summary, and the pages.
   await expect.poll(saved, { timeout: 20_000 }).toMatchObject({ summaries: 3 });
