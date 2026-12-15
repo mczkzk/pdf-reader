@@ -88,8 +88,10 @@ type Props = {
   onCapture: (capture: Capture) => void;
   /** The sentence pointed at in the translation, or being read aloud, to mark on its page. */
   hovered: HoveredSentence | null;
-  /** The buttons for reading aloud, shown in the toolbar. */
+  /** The button for reading aloud, shown in the toolbar. */
   readAloud: React.ReactNode;
+  /** What is needed while something is read aloud: floats at the top of the pages. */
+  readAloudPlayer: React.ReactNode;
   /** Given while the translation is open: reports the text position under the pointer. */
   onTextHover?: (pageNumber: number, offset: number | null) => void;
   ref?: Ref<PdfViewerHandle>;
@@ -221,6 +223,7 @@ function ReadyViewer({
   onCapture,
   hovered,
   readAloud,
+  readAloudPlayer,
   onTextHover,
   onCurrentPageChange,
   ref,
@@ -543,6 +546,9 @@ function ReadyViewer({
           </button>
         </div>
       )}
+      {/* Takes no room itself: what is in it floats over the top of the pages, right under the
+          toolbar, wherever the toolbar ends. */}
+      <div className="relative z-40 h-0">{readAloudPlayer}</div>
       <div
         ref={setScrollEl}
         className="min-h-0 flex-1 overflow-auto bg-neutral-200 [scrollbar-gutter:stable] dark:bg-neutral-800"

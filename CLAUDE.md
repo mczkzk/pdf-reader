@@ -143,7 +143,8 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
 - [x] Reading aloud (`src/features/speech/`): the Mac's own voices through the browser's speech
       synthesis, nothing sent anywhere. Sentence by sentence, the one being read marked on the
       page and in the translation; starts at the first sentence in sight, a click on a sentence
-      goes on from there, and the next page follows. Tests replace the voice with a stand-in
+      goes on from there, and the next page follows. The toolbar holds one button; the rest floats
+      at the top of the pages while reading. Tests replace the voice with a stand-in
 - Not planned: the Markdown context of SPEC.md 12.1 (the page text and the reader's notes copied
   as text for an outside AI). Pages go to an outside AI as pictures now, which carry the text
   as well as figures, and the AI does not need the reader's notes to follow the book.

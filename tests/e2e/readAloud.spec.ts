@@ -46,8 +46,11 @@ test("the page is read aloud sentence by sentence, each marked on the page, and 
   expect(first[1]).toMatchObject({ text: "Design questions like this are open-ended.", lang: "en-US", rate: 1 });
   // At the end of the page the book is turned and the reading goes on.
   await expect(pageNumber(page)).toHaveValue("2", { timeout: 15_000 });
+  // The buttons for it float over the page; the toolbar keeps its one button, which now stops.
+  await expect(page.getByRole("group", { name: "読み上げ" })).toBeVisible();
   await page.getByRole("button", { name: "読み上げをやめる" }).click();
   await expect(page.getByRole("button", { name: "読み上げる" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "読み上げ" })).toHaveCount(0);
   const count = (await said(page)).length;
   await page.waitForTimeout(300);
   expect((await said(page)).length).toBe(count);
@@ -57,8 +60,13 @@ test("reading can be paused, moved by a sentence and made slower, and the senten
   await fakeVoice(page, { finishes: false });
   await page.goto("/");
   await openBook(page, "Plain book");
+  // Nothing in the toolbar moves when the reading starts, also in a narrow window.
+  await page.setViewportSize({ width: 1000, height: 800 });
+  const modes = page.getByRole("group", { name: "ページの並べ方" });
+  const before = await modes.boundingBox();
   await page.getByRole("button", { name: "読み上げる" }).click();
   await expect.poll(async () => (await said(page)).length).toBe(1);
+  expect(await modes.boundingBox()).toEqual(before);
   await page.getByRole("button", { name: "次の文" }).click();
   await expect.poll(async () => (await last(page))?.text).toBe("Design questions like this are open-ended.");
   await expect.poll(() => highlighted(page, "translation-hover")).toEqual(["Design questions like this are open-ended."]);

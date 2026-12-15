@@ -120,17 +120,19 @@ export function ViewerToolbar({
         </Button>
       </div>
 
-      <div className="flex shrink-0 items-center">{readAloud}</div>
-
-      <div className="flex rounded-lg border p-0.5" role="group" aria-label="ページの並べ方">
-        <ModeButton label="1 ページずつ" active={mode === "single"} onClick={() => onModeChange("single")}>
-          <File />
-        </ModeButton>
-        <ModeButton label="縦に続けて" active={mode === "continuous"} onClick={() => onModeChange("continuous")}>
-          <Rows3 />
-        </ModeButton>
+      {/* One group, so that in a narrow toolbar these go to the second row together, and not
+          the page arrangement alone. */}
+      <div className="flex shrink-0 items-center gap-3">
+        {readAloud}
+        <div className="flex rounded-lg border p-0.5" role="group" aria-label="ページの並べ方">
+          <ModeButton label="1 ページずつ" active={mode === "single"} onClick={() => onModeChange("single")}>
+            <File />
+          </ModeButton>
+          <ModeButton label="縦に続けて" active={mode === "continuous"} onClick={() => onModeChange("continuous")}>
+            <Rows3 />
+          </ModeButton>
+        </div>
       </div>
-
     </div>
   );
 }

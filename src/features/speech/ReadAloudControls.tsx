@@ -1,33 +1,59 @@
-import { Pause, Play, SkipBack, SkipForward, Speech, Square, Volume2 } from "lucide-react";
+import { Pause, Play, SkipBack, SkipForward, Speech, Volume2, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
 import { RATES, type ReadAloud } from "./useReadAloud";
 
 /**
- * The buttons for reading aloud, in the toolbar. One button while nothing is read; the rest
- * appear only while something is, so the toolbar stays short.
+ * The one button in the toolbar: starts the reading, and stops it. It keeps its size either
+ * way, so nothing else in the toolbar moves when the reading starts.
  */
-export function ReadAloudControls({ readAloud }: { readAloud: ReadAloud }) {
-  const { status, rate, volume, error } = readAloud;
-  if (status === "idle") {
-    return (
-      // A talking head with the word beside it: a loudspeaker alone reads as "sound on or off".
-      <Button
-        variant="ghost"
-        size="sm"
-        aria-label="読み上げる"
-        title={error ?? "画面に見えている所から読み上げる (文字を選んでいれば、その部分だけ)。読み上げ中は、文をクリックするとそこから読みます"}
-        className={error ? "text-destructive" : undefined}
-        onClick={readAloud.start}
-      >
-        <Speech />
-        読み上げ
-      </Button>
-    );
-  }
+export function ReadAloudButton({ readAloud }: { readAloud: Pick<ReadAloud, "status" | "error" | "start" | "stop"> }) {
+  const { status, error } = readAloud;
+  const active = status !== "idle";
   return (
-    <div className="bg-accent/60 flex items-center gap-0.5 rounded-lg px-0.5" role="group" aria-label="読み上げ">
+    // A talking head with the word beside it: a loudspeaker alone reads as "sound on or off".
+    <Button
+      variant={active ? "secondary" : "ghost"}
+      size="sm"
+      aria-label={active ? "読み上げをやめる" : "読み上げる"}
+      aria-pressed={active}
+      title={
+        active
+          ? "読み上げをやめる"
+          : (error ?? "画面に見えている所から読み上げる (文字を選んでいれば、その部分だけ)。読み上げ中は、文をクリックするとそこから読みます")
+      }
+      className={error && !active ? "text-destructive" : undefined}
+      onClick={active ? readAloud.stop : readAloud.start}
+    >
+      <Speech />
+      {/* The word gives way in a narrow toolbar, like the book's title there, before any
+          group of buttons has to move to a second row. */}
+      <span className="hidden @min-[60rem]:inline">読み上げ</span>
+    </Button>
+  );
+}
+
+/**
+ * What is needed while something is read: a bar that floats at the top of the pages, right
+ * under the toolbar, only for as long as the reading lasts. In the toolbar these pushed the
+ * other buttons onto a second row whenever the reading started. At the top and not at the
+ * bottom, because that is where the eyes are: books leave room at the foot of a page, and the
+ * translation beside it starts at the top too.
+ */
+export function ReadAloudPlayer({
+  readAloud,
+}: {
+  readAloud: Pick<ReadAloud, "status" | "rate" | "volume" | "pause" | "resume" | "skip" | "setRate" | "setVolume" | "stop">;
+}) {
+  const { status, rate, volume } = readAloud;
+  if (status === "idle") return null;
+  return (
+    <div
+      role="group"
+      aria-label="読み上げ"
+      className="bg-popover text-popover-foreground absolute top-2 right-5 flex items-center gap-0.5 rounded-full border px-2 py-1 shadow-lg"
+    >
       <Button variant="ghost" size="icon-sm" aria-label="前の文" title="前の文" onClick={() => readAloud.skip(-1)}>
         <SkipBack />
       </Button>
@@ -69,8 +95,8 @@ export function ReadAloudControls({ readAloud }: { readAloud: ReadAloud }) {
           onChange={(e) => readAloud.setVolume(Number(e.target.value))}
         />
       </label>
-      <Button variant="ghost" size="icon-sm" aria-label="読み上げをやめる" title="読み上げをやめる" onClick={readAloud.stop}>
-        <Square />
+      <Button variant="ghost" size="icon-sm" aria-label="読み上げを閉じる" title="読み上げをやめる" onClick={readAloud.stop}>
+        <X />
       </Button>
     </div>
   );

@@ -28,7 +28,7 @@ import { PanelColumn } from "@/components/layout/PanelColumn";
 import { TranslationPane } from "@/features/translation/TranslationPane";
 import { useBookWorker } from "@/features/prep/useBookWorker";
 import { WorkerStatus } from "@/features/prep/WorkerStatus";
-import { ReadAloudControls } from "@/features/speech/ReadAloudControls";
+import { ReadAloudButton, ReadAloudPlayer } from "@/features/speech/ReadAloudControls";
 import { useReadAloud } from "@/features/speech/useReadAloud";
 import { PdfViewer, type PdfViewerHandle } from "@/features/viewer/PdfViewer";
 import type { Bookmark } from "@/lib/api/bookmarks";
@@ -131,10 +131,19 @@ function App() {
   const marked = readAloud.spoken ?? hovered;
   // Made again only when the buttons change, not with every sentence read: the viewer it is
   // handed to is costly to draw.
-  const { status: readStatus, rate: readRate, volume: readVolume, error: readError, start, pause, resume, stop, skip, jumpTo, setRate, setVolume } = readAloud;
-  const readAloudControls = useMemo(
-    () => <ReadAloudControls readAloud={{ status: readStatus, rate: readRate, volume: readVolume, error: readError, spoken: null, start, pause, resume, stop, skip, jumpTo, setRate, setVolume }} />,
-    [readStatus, readRate, readVolume, readError, start, pause, resume, stop, skip, jumpTo, setRate, setVolume],
+  const { status: readStatus, error: readError, start: startReading, stop: stopReading, jumpTo } = readAloud;
+  const { rate: readRate, volume: readVolume, pause, resume, skip, setRate, setVolume } = readAloud;
+  const readAloudPlayer = useMemo(
+    () => (
+      <ReadAloudPlayer
+        readAloud={{ status: readStatus, rate: readRate, volume: readVolume, pause, resume, skip, setRate, setVolume, stop: stopReading }}
+      />
+    ),
+    [readStatus, readRate, readVolume, pause, resume, skip, setRate, setVolume, stopReading],
+  );
+  const readAloudButton = useMemo(
+    () => <ReadAloudButton readAloud={{ status: readStatus, error: readError, start: startReading, stop: stopReading }} />,
+    [readStatus, readError, startReading, stopReading],
   );
   // A click on a translated sentence shows it on the page, and while reading aloud also goes
   // on from it.
@@ -399,7 +408,8 @@ function App() {
             onProgressSaved={onProgressSaved}
             onCapture={onCapture}
             hovered={readAloud.spoken ?? (translationOpen ? hovered : null)}
-            readAloud={readAloudControls}
+            readAloud={readAloudButton}
+            readAloudPlayer={readAloudPlayer}
             onTextHover={translationOpen ? onTextHover : undefined}
           />
         ) : (
