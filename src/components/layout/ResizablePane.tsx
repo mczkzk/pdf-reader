@@ -106,7 +106,10 @@ export function ResizablePane({ side, storageKey, label, minWidth, maxWidth, def
       style={{
         width: open ? width : STRIP_WIDTH_PX,
         minWidth: open ? SQUEEZED_MIN_PX : STRIP_WIDTH_PX,
-        transitionDuration: `${SLIDE_MS}ms`,
+        // None at all while dragging. Leaving the class out is not enough: a duration alone
+        // applies to every property, so the pane trailed behind its own content and a gap
+        // opened beside it.
+        transitionDuration: dragging ? "0ms" : `${SLIDE_MS}ms`,
       }}
     >
       {contentShown ? (
@@ -114,7 +117,7 @@ export function ResizablePane({ side, storageKey, label, minWidth, maxWidth, def
         // instead of being squeezed.
         <div
           className={cn("absolute inset-y-0 flex flex-col", side === "left" ? "right-0" : "left-0")}
-          style={{ width, maxWidth: settled && !dragging ? `max(100%, ${SQUEEZED_MIN_PX}px)` : undefined }}
+          style={{ width, maxWidth: settled ? `max(100%, ${SQUEEZED_MIN_PX}px)` : undefined }}
         >
           <div
             role="separator"

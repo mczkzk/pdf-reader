@@ -93,8 +93,9 @@ test("in a narrow window the columns give way, so the page keeps some room", asy
     .toBeLessThanOrEqual(800);
 });
 
-test("a column dragged wider stops where the page has no more room to give", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 720 });
+// In the narrower window the columns are already squeezed before the drag starts.
+for (const windowWidth of [1600, 1280]) test(`a column dragged wider stops where the page has no more room to give (window ${windowWidth})`, async ({ page }) => {
+  await page.setViewportSize({ width: windowWidth, height: 720 });
   await openBook(page, "Book with contents");
   await page.keyboard.press("Meta+t");
   await page.keyboard.press("Meta+j");
@@ -111,8 +112,34 @@ test("a column dragged wider stops where the page has no more room to give", asy
 
   // Still held: the column's far edge has not left the window, and its neighbor kept its width.
   const close = (await page.getByRole("button", { name: "AIを閉じる" }).boundingBox())!;
-  expect(close.x + close.width).toBeLessThanOrEqual(1280);
-  expect(await width(translation(page))).toBeCloseTo(translationBefore, 0);
+  expect(close.x + close.width).toBeLessThanOrEqual(windowWidth);
+  if (windowWidth === 1600) expect(await width(translation(page))).toBeCloseTo(translationBefore, 0);
   expect((await page.locator("main").boundingBox())!.width).toBeGreaterThanOrEqual(280);
   await page.mouse.up();
+});
+
+test("a column follows the pointer at once while its edge is dragged, with no gap beside its content", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openBook(page, "Book with contents");
+  await page.keyboard.press("Meta+t");
+  await expect(translation(page)).toBeVisible();
+  // Once the column has finished sliding open (it takes 200 ms).
+  await page.waitForTimeout(400);
+  const pane = translation(page).locator("xpath=ancestor::aside");
+  const before = (await pane.boundingBox())!.width;
+
+  const handle = (await translation(page).boundingBox())!;
+  await page.mouse.move(handle.x + 2, handle.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + 152, handle.y + 200);
+  // Read in the same moment: a pane still sliding toward its new width would be in between.
+  const [paneWidth, contentWidth] = await pane.evaluate((aside) => [
+    aside.getBoundingClientRect().width,
+    aside.firstElementChild!.getBoundingClientRect().width,
+  ]);
+  await page.mouse.up();
+  expect(paneWidth).toBeCloseTo(before - 150, 0);
+  // The content fills the pane, all but the line at its edge.
+  expect(paneWidth - contentWidth).toBeLessThanOrEqual(1);
+  expect(paneWidth - contentWidth).toBeGreaterThanOrEqual(0);
 });
