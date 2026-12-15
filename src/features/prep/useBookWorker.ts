@@ -101,8 +101,9 @@ export function useBookWorker({
   const failed = useRef(new Set<string>());
   const urgent = useRef<Task[]>([]);
   const wake = useRef<(() => void) | null>(null);
-  // Set while a page is being translated only to get ahead: calling it drops that job.
-  const dropBackgroundJob = useRef<(() => void) | null>(null);
+  // The job under way when it may be dropped for something the reader needs sooner: a page
+  // translated only to get ahead, or notes for a page (the reader may have turned away from it).
+  const droppable = useRef<{ task: Task; background: boolean; stop: () => void } | null>(null);
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
   const currentPageRef = useRef(currentPage);
@@ -137,9 +138,15 @@ export function useBookWorker({
   // each queueing a translation and notes ahead of everything else.
   const schedule = useCallback((tasks: Task[]) => {
     urgent.current = tasks;
-    // A page translated ahead can take a quarter of a minute. The reader should not wait for it
-    // to finish before their own page starts: it is dropped and picked up again later.
-    if (tasks.some((task) => task.kind === "translate")) dropBackgroundJob.current?.();
+    // A page translated ahead takes a quarter of a minute, and notes on a page most of a
+    // minute. The reader's own page should not wait for either: a page translated ahead is
+    // dropped, and so are notes for a page the reader has left. Both are done again later.
+    const running = droppable.current;
+    if (running && tasks.length > 0) {
+      const stillWanted = tasks.some((task) => taskKey(task) === taskKey(running.task));
+      const pageWaiting = tasks.some((task) => task.kind === "translate");
+      if (running.background ? pageWaiting : !stillWanted) running.stop();
+    }
     wake.current?.();
   }, []);
 
@@ -188,9 +195,9 @@ export function useBookWorker({
       if (shown()) setPage(page, { status: "done", data, model: ai.model, writingNotes: false });
     };
 
-    const writeNotes = async (page: number, ai: Ai) => {
+    const writeNotes = async (page: number, ai: Ai, job: AbortSignal) => {
       const saved = await getPageTranslation(documentId, page);
-      if (!saved || saved.data.notes || signal.aborted) return;
+      if (!saved || saved.data.notes || job.aborted) return;
       setPage(page, { status: "done", data: saved.data, model: saved.model, writingNotes: true });
       const pageText = await getPageText(pdf, page);
       const sentences = saved.data.paragraphs.flatMap((p) => p.sentences);
@@ -198,9 +205,9 @@ export function useBookWorker({
         model: ai.model,
         text: saved.data.paragraphs.map((p) => p.sentences.map((s) => s.source).join(" ")).join("\n\n"),
         skipThinking: ai.skipThinking,
-        signal,
+        signal: job,
       });
-      if (signal.aborted) return;
+      if (job.aborted) return;
       const data: TranslationData = { ...saved.data, notes: notes.map((n) => ({ ...n, ...locate(n, sentences, pageText) })) };
       await savePageTranslation(documentId, page, saved.model, data);
       setPage(page, { status: "done", data, model: saved.model, writingNotes: false });
@@ -285,15 +292,23 @@ export function useBookWorker({
         const job = new AbortController();
         const stopJob = () => job.abort();
         signal.addEventListener("abort", stopJob, { once: true });
-        if (!fromReader && task.kind === "translate") dropBackgroundJob.current = stopJob;
+        if (task.kind === "notes" || (!fromReader && task.kind === "translate")) {
+          droppable.current = { task, background: !fromReader, stop: stopJob };
+        }
         try {
           if (task.kind === "translate") await translatePage(task.page, task.fresh, ai, job.signal);
-          else if (task.kind === "notes") await writeNotes(task.page, ai);
+          else if (task.kind === "notes") await writeNotes(task.page, ai, job.signal);
           else await writeSummary(task.chapter, ai, task.fresh ?? false);
         } catch (e) {
           if (signal.aborted) break;
           // Dropped for the reader's page, not failed: it is tried again when its turn comes.
-          if (job.signal.aborted) continue;
+          if (job.signal.aborted) {
+            if (task.kind === "notes") {
+              const state = pagesRef.current.get(task.page);
+              if (state?.status === "done") setPage(task.page, { ...state, writingNotes: false });
+            }
+            continue;
+          }
           failed.current.add(taskKey(task));
           if (task.kind === "translate") setPage(task.page, { status: "error", message: readerMessage(e) });
           if (task.kind === "summary") setSummaryWork({ chapter: chapterKey(task.chapter), status: "error", message: readerMessage(e) });
@@ -302,7 +317,7 @@ export function useBookWorker({
             if (state?.status === "done") setPage(task.page, { ...state, writingNotes: false });
           }
         } finally {
-          dropBackgroundJob.current = null;
+          droppable.current = null;
           signal.removeEventListener("abort", stopJob);
         }
         countProgress(null);
@@ -327,21 +342,42 @@ export function useBookWorker({
   // translated before any notes are written: notes take about three times as long, and the reader
   // should find the next page translated when they turn to it.
   useEffect(() => {
-    if (!translationOpen || !pdf) return;
+    if (!translationOpen || !pdf || documentId === null) return;
+    let cancelled = false;
     const pages = [...new Set([currentPage, Math.min(currentPage + 1, pdf.numPages)])];
-    const state = (page: number) => pagesRef.current.get(page);
-    schedule([
-      ...pages
-        .filter((page) => !state(page) || state(page)?.status === "error")
-        .map((page): Task => ({ kind: "translate", page, fresh: false })),
-      ...pages
-        .filter((page) => {
-          const s = state(page);
-          return !(s?.status === "done" && s.data.notes);
-        })
-        .map((page): Task => ({ kind: "notes", page })),
-    ]);
-  }, [translationOpen, currentPage, pdf, schedule]);
+    (async () => {
+      // A translation that is already saved is shown straight away. It needs no AI, so it must
+      // not wait in line behind whatever the AI is busy with.
+      const states = new Map<number, PageTranslationState | undefined>();
+      for (const page of pages) {
+        let state = pagesRef.current.get(page);
+        if (!state) {
+          const saved = await getPageTranslation(documentId, page).catch(() => null);
+          if (cancelled) return;
+          if (saved) {
+            state = { status: "done", data: saved.data, model: saved.model, writingNotes: false };
+            translated.current.add(page);
+            setPage(page, state);
+          }
+        }
+        states.set(page, state);
+      }
+      schedule([
+        ...pages
+          .filter((page) => !states.get(page) || states.get(page)?.status === "error")
+          .map((page): Task => ({ kind: "translate", page, fresh: false })),
+        ...pages
+          .filter((page) => {
+            const state = states.get(page);
+            return !(state?.status === "done" && state.data.notes);
+          })
+          .map((page): Task => ({ kind: "notes", page })),
+      ]);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [translationOpen, currentPage, pdf, documentId, schedule, setPage]);
 
   const retranslate = useCallback(
     (page: number) => {
