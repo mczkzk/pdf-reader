@@ -9,10 +9,12 @@ import type { Capture } from "./services";
 export function capturePage(canvas: HTMLCanvasElement, pageNumber: number, rect: Rect, scale: number): Capture | null {
   // The canvas holds more pixels than its size on screen (sharp on Retina displays).
   const pixelsPerPoint = (canvas.width / canvas.clientWidth) * scale;
+  // Only the part of the frame that is on the page, on every side: a frame dragged past an
+  // edge must not slide over to take in a part that was not framed.
   const x = Math.max(0, Math.round(rect.x * pixelsPerPoint));
   const y = Math.max(0, Math.round(rect.y * pixelsPerPoint));
-  const width = Math.min(canvas.width - x, Math.round(rect.width * pixelsPerPoint));
-  const height = Math.min(canvas.height - y, Math.round(rect.height * pixelsPerPoint));
+  const width = Math.min(canvas.width, Math.round((rect.x + rect.width) * pixelsPerPoint)) - x;
+  const height = Math.min(canvas.height, Math.round((rect.y + rect.height) * pixelsPerPoint)) - y;
   if (width < 8 || height < 8) return null;
 
   const cut = document.createElement("canvas");

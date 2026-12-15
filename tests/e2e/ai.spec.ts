@@ -29,3 +29,19 @@ test("a question about a few selected words goes with the text around them", asy
   expect(message).toContain("【Page 1】");
   expect(message).toContain("Question: 何を指してる？");
 });
+
+test("a conversation is not carried over to another book", async ({ page }) => {
+  await page.getByRole("textbox", { name: "質問" }).fill("このページは何について？");
+  await page.getByRole("textbox", { name: "質問" }).press("Enter");
+  await expect(page.getByText("テストの返事です。")).toBeVisible();
+
+  await page.getByRole("button", { name: "Plain book", exact: true }).click();
+  await expect(page.getByText("テストの返事です。")).toBeHidden();
+
+  // The next question goes alone, without the pages of the book read before.
+  await page.getByRole("textbox", { name: "質問" }).pressSequentially("これは？");
+  await page.getByRole("textbox", { name: "質問" }).press("Enter");
+  await expect(page.getByText("テストの返事です。")).toBeVisible();
+  const sent = await (await page.request.get("http://127.0.0.1:11435/last-chat")).json();
+  expect(sent.messages.filter((message: { role: string }) => message.role === "user")).toHaveLength(1);
+});

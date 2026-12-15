@@ -32,6 +32,8 @@ The `sqlite3` CLI does not enable foreign keys by default, so `ON DELETE CASCADE
   The schema version is SQLite `user_version`. Never edit a shipped migration; add a new one.
   Each migration runs in a transaction; an existing database is copied before migrating;
   a database from a newer app version is refused.
+- A fingerprint of each PDF's bytes (`documents.content_hash`, SHA-256) is kept, so pointing a
+  book at a different file is noticed and asked about (`compare_document_file`).
 - **PDF files are referenced, not copied.** `read_document_file` only serves files registered in the
   library, so the UI cannot read arbitrary files. Bytes go over IPC as a raw `ipc::Response`.
 - **PDF.js 6** (`pdfjs-dist`), worker bundled locally (`src/lib/pdf/pdfjs.ts`). Pages render to a
@@ -104,7 +106,7 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
 - [x] Annotations: highlight, pen, sticky notes, eraser, undo/redo (`annotations` table, migration 0003)
 - [x] Click a mark to change its color, comment on highlights, list of all annotations ("Notes" tab)
 - [x] Back up and restore the library (Library tab footer). Restore works on a copy, upgrades older
-      backups, and keeps the previous library as `library.before-restore.bak.db`
+      backups, and keeps the previous library as `library.before-restore-<time>.bak.db`
 - [x] Bookmarks (toolbar button and Cmd+D, listed in the Notes tab, marked on thumbnails)
 - [x] Library order updates as soon as a book is read
 - [x] Four-column layout (see "UI rules"): Cmd+\ left pane, Cmd+T translation, Cmd+J AI

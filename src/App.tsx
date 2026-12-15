@@ -135,6 +135,10 @@ function App() {
   const sectionTitle = useCallback((page: number) => (outline ? sectionTitleAt(outline, page) : null), [outline]);
   const assistant = useAiAssistant();
   assistantWritingRef.current = assistant.writing;
+  // A conversation is about one book: its questions carry pages of that book, which would be
+  // sent along with a question about the next one.
+  const { clear: clearConversation } = assistant;
+  useEffect(() => clearConversation(), [selectedId, clearConversation]);
   const textSelection = useTextSelection();
   const { clear: clearTextSelection } = textSelection;
   useEffect(() => clearTextSelection(), [selectedId, clearTextSelection]);

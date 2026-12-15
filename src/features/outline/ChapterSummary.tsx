@@ -33,9 +33,12 @@ export function ChapterSummary({ documentId, chapter, work, savedCount, onWrite 
   const key = chapterKey(chapter);
   const { firstPage, lastPage } = chapter;
 
+  // Another chapter: what is shown belongs to the old one, so it goes at once.
+  useEffect(() => setSaved(undefined), [documentId, firstPage, lastPage]);
+  // Read again whenever a summary is saved, without clearing: most saves are of other
+  // chapters, and the one being read should not blink each time.
   useEffect(() => {
     let cancelled = false;
-    setSaved(undefined);
     getSummary(documentId, firstPage, lastPage)
       .then((summary) => !cancelled && setSaved(summary))
       .catch(() => !cancelled && setSaved(null));

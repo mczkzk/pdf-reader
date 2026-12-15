@@ -10,8 +10,9 @@ import type { PageTranslation, TranslationData } from "./translations";
 /**
  * Every command of the Rust side (src-tauri/src/commands.rs, registered in lib.rs), with the
  * arguments it takes and what it answers. The wrappers in this folder call through this table,
- * and the stand-in used by the end-to-end tests implements it, so a command that is added,
- * renamed or given other arguments shows up as a type error in both.
+ * and the stand-in used by the end-to-end tests implements it, so a change made in this table
+ * shows up as a type error in both. Nothing checks the table against the Rust code: when a
+ * command changes there, this table is changed by hand.
  */
 export type Commands = {
   list_documents: { args: Record<string, never>; result: DocumentEntry[] };

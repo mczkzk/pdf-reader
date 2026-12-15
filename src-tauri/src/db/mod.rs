@@ -58,7 +58,15 @@ impl Database {
     /// kept, so the user can go back to it.
     pub fn import_backup(&self, source: &Path) -> AppResult<PathBuf> {
         let work_dir = self.path.parent().unwrap_or(Path::new("."));
-        let safety_copy = self.path.with_extension("before-restore.bak.db");
+        // Named by the moment, so restoring twice in a row does not write the second safety copy
+        // over the first, which is the only copy of the library as it was to begin with.
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|since| since.as_secs())
+            .unwrap_or(0);
+        let safety_copy = self
+            .path
+            .with_extension(format!("before-restore-{now}.bak.db"));
         let mut conn = self.conn()?;
         backup::import(&mut conn, source, work_dir, &safety_copy)?;
         Ok(safety_copy)

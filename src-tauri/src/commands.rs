@@ -43,7 +43,9 @@ pub fn list_documents(db: State<'_, Database>) -> AppResult<Vec<DocumentEntry>> 
         .collect())
 }
 
-#[tauri::command]
+// `async` here and on the two commands below it: each reads a whole PDF to fingerprint it,
+// which must not hold up the window.
+#[tauri::command(async)]
 pub fn add_document(db: State<'_, Database>, path: String) -> AppResult<DocumentEntry> {
     let file_path = Path::new(&path);
     ensure_pdf(file_path)?;
@@ -55,10 +57,17 @@ pub fn add_document(db: State<'_, Database>, path: String) -> AppResult<Document
         .map(|stem| stem.to_string_lossy().into_owned())
         .unwrap_or_else(|| path.clone());
 
-    let conn = db.conn()?;
-    let document = documents::insert_or_get(&conn, &path, &title)?;
-    if documents::content_hash(&conn, document.id)?.is_none() {
-        documents::set_content_hash(&conn, document.id, &content_hash::of_file(file_path)?)?;
+    let (document, known) = {
+        let conn = db.conn()?;
+        let document = documents::insert_or_get(&conn, &path, &title)?;
+        let known = documents::content_hash(&conn, document.id)?.is_some();
+        (document, known)
+    };
+    if !known {
+        // Read without holding the database, so saves from the rest of the app are not kept waiting.
+        let hash = content_hash::of_file(file_path)?;
+        let conn = db.conn()?;
+        documents::set_content_hash(&conn, document.id, &hash)?;
     }
     Ok(document.into())
 }
@@ -108,7 +117,7 @@ pub enum FileMatch {
 
 /// Asked before pointing a book at another file: everything saved about the book (notes,
 /// translations) would end up on the wrong pages if the file is a different PDF.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn compare_document_file(
     db: State<'_, Database>,
     id: i64,
@@ -130,7 +139,7 @@ pub fn compare_document_file(
 
 /// For a file that was moved or renamed outside the app. The book takes on the fingerprint of
 /// the file it now points at.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn relink_document(db: State<'_, Database>, id: i64, path: String) -> AppResult<DocumentEntry> {
     ensure_pdf(Path::new(&path))?;
     let hash = content_hash::of_file(Path::new(&path))?;

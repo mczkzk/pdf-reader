@@ -55,11 +55,13 @@ const BUSY_CHECK_MS = 500;
 /**
  * Prepares a book with the local AI while it is open, one job at a time:
  * 1. the page on screen and the next one, translated with notes on hard English, when the
- *    translation is open (these never wait);
+ *    translation is open. Work done only to get ahead is dropped for these (see `schedule`),
+ *    so they wait at most for a job the reader asked for themselves;
  * 2. a summary of every chapter;
  * 3. the translation of every other page, from the reader's position onward.
  * Everything is saved, so each job is done once, and the next visit continues where this one
- * stopped. Background work (2 and 3) waits while the reader is talking to the AI, and can be
+ * stopped. No new background job (2 and 3) starts while the reader is talking to the AI (one
+ * already under way is finished), and background work can be
  * paused.
  */
 export function useBookWorker({
@@ -117,6 +119,16 @@ export function useBookWorker({
     setPages((prev) => new Map(prev).set(page, state));
   }, []);
 
+  /** Back to "nothing known about this page", so it is looked up or translated afresh. */
+  const forgetPage = useCallback((page: number) => {
+    setPages((prev) => {
+      if (!prev.has(page)) return prev;
+      const next = new Map(prev);
+      next.delete(page);
+      return next;
+    });
+  }, []);
+
   const countProgress = useCallback((working: string | null, offline = false) => {
     setProgress((prev) => ({
       ...prev,
@@ -133,19 +145,29 @@ export function useBookWorker({
     if (!value) wake.current?.();
   }, []);
 
-  // What the reader is waiting for now replaces what they were waiting for before: pages only
-  // scrolled past are left to the background (which translates them, without notes), instead of
-  // each queueing a translation and notes ahead of everything else.
+  // The pages the reader is waiting for now replace the pages they were waiting for before:
+  // pages only scrolled past are left to the background (which translates them, without notes),
+  // instead of each queueing a translation and notes ahead of everything else. A chapter summary
+  // the reader asked for is not about a page, so it stays in line.
   const schedule = useCallback((tasks: Task[]) => {
-    urgent.current = tasks;
-    // A page translated ahead takes a quarter of a minute, and notes on a page most of a
-    // minute. The reader's own page should not wait for either: a page translated ahead is
-    // dropped, and so are notes for a page the reader has left. Both are done again later.
+    urgent.current = [...tasks, ...urgent.current.filter((task) => task.kind === "summary")];
+    // A page translated ahead takes a quarter of a minute, notes on a page most of a minute, a
+    // chapter summary several minutes. The reader's own page should not wait for those:
+    // - work done only to get ahead (a page, a summary) is dropped when a page needs
+    //   translating, and done again when its turn comes;
+    // - notes for a page the reader has left are dropped, and written if they come back to it.
+    // A job that is itself one of the things now asked for is left to finish, and so is a
+    // translation of a page the reader is now on: starting it over would only take longer.
     const running = droppable.current;
     if (running && tasks.length > 0) {
-      const stillWanted = tasks.some((task) => taskKey(task) === taskKey(running.task));
+      const job = running.task;
+      const stillWanted = tasks.some(
+        (task) =>
+          taskKey(task) === taskKey(job) ||
+          (job.kind === "translate" && task.kind !== "summary" && task.page === job.page),
+      );
       const pageWaiting = tasks.some((task) => task.kind === "translate");
-      if (running.background ? pageWaiting : !stillWanted) running.stop();
+      if (!stillWanted && (!running.background || pageWaiting)) running.stop();
     }
     wake.current?.();
   }, []);
@@ -213,9 +235,9 @@ export function useBookWorker({
       setPage(page, { status: "done", data, model: saved.model, writingNotes: false });
     };
 
-    const writeSummary = async (chapter: Chapter, ai: Ai, fresh: boolean) => {
+    const writeSummary = async (chapter: Chapter, ai: Ai, fresh: boolean, job: AbortSignal) => {
       setSummaryWork({ chapter: chapterKey(chapter), status: "writing" });
-      await chapterSummary({ documentId, chapter, readPage: (n) => getPageText(pdf, n), ...ai, signal, fresh });
+      await chapterSummary({ documentId, chapter, readPage: (n) => getPageText(pdf, n), ...ai, signal: job, fresh });
       summarized.current.add(chapterKey(chapter));
       setSummaryWork(null);
       setSummariesSaved((n) => n + 1);
@@ -279,6 +301,8 @@ export function useBookWorker({
         try {
           ai = await chooseModel();
         } catch {
+          // The book was closed while waiting: its jobs must not reach the next book's queue.
+          if (signal.aborted) break;
           if (fromReader) urgent.current.unshift(fromReader);
           if (task.kind === "translate" && fromReader) {
             setPage(task.page, { status: "error", message: "Ollama が動いていません。起動すると続きから翻訳します。" });
@@ -288,24 +312,34 @@ export function useBookWorker({
           continue;
         }
 
+        // The book was closed while the model was looked up: nothing of it may run any more.
+        if (signal.aborted) break;
+
         countProgress(describe(task));
         const job = new AbortController();
         const stopJob = () => job.abort();
         signal.addEventListener("abort", stopJob, { once: true });
-        if (task.kind === "notes" || (!fromReader && task.kind === "translate")) {
+        // Notes, and anything done only to get ahead, give way to the reader (see `schedule`).
+        if (task.kind === "notes" || !fromReader) {
           droppable.current = { task, background: !fromReader, stop: stopJob };
         }
         try {
           if (task.kind === "translate") await translatePage(task.page, task.fresh, ai, job.signal);
           else if (task.kind === "notes") await writeNotes(task.page, ai, job.signal);
-          else await writeSummary(task.chapter, ai, task.fresh ?? false);
+          else await writeSummary(task.chapter, ai, task.fresh ?? false, job.signal);
         } catch (e) {
           if (signal.aborted) break;
-          // Dropped for the reader's page, not failed: it is tried again when its turn comes.
+          // Dropped for the reader's page, not failed. What the screen showed of the job is
+          // taken back, so nothing is left looking as if it were still being worked on.
           if (job.signal.aborted) {
             if (task.kind === "notes") {
               const state = pagesRef.current.get(task.page);
               if (state?.status === "done") setPage(task.page, { ...state, writingNotes: false });
+            } else if (task.kind === "translate") {
+              // Half a translation would otherwise stay on the page, counted as under way.
+              if (pagesRef.current.get(task.page)?.status === "translating") forgetPage(task.page);
+            } else {
+              setSummaryWork(null);
             }
             continue;
           }
@@ -325,7 +359,7 @@ export function useBookWorker({
     })();
 
     return () => controller.abort();
-  }, [pdf, documentId, setPage, countProgress]);
+  }, [pdf, documentId, setPage, forgetPage, countProgress]);
 
   // The table of contents arrives a moment after the book opens. It only adds chapters to
   // summarize, so the work already under way goes on.

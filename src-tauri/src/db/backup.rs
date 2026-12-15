@@ -7,8 +7,9 @@ use super::migrations;
 use crate::error::{AppError, AppResult};
 
 /// Writes a copy of the whole library (entries, reading positions, annotations, bookmarks,
-/// translations, summaries) to `dest`. The PDF files themselves are not included. A file already at `dest` is replaced: the
-/// save dialog has asked the user about that.
+/// translations, summaries) to `dest`. The PDF files themselves are not included. A file already at `dest` is replaced.
+/// For a backup the reader saves, the save dialog has asked about that; the app's own copies
+/// (before a restore, before a migration) are given names that are not in use.
 pub fn export(conn: &Connection, dest: &Path) -> AppResult<()> {
     if dest.exists() {
         std::fs::remove_file(dest)?;

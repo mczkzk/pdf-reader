@@ -1,7 +1,9 @@
 // Stands in for the Rust side of the app (src-tauri) in the end-to-end tests: every command in
 // the table of commands, backed by localStorage instead of SQLite, so a page reload acts like an
 // app restart. It follows the Rust code's rules (what is refused, what is deleted together, the
-// order of lists); error texts are copied from src-tauri/src/error.rs.
+// order of lists); error texts are copied from src-tauri/src/error.rs. Not followed: every book
+// here has a fingerprint from the start (Rust fills it in on first reading), and page pictures
+// are only checked and counted, not stored by page.
 // Tests read `window.calls` to check what was called, and in what order.
 import type { Annotation } from "@/lib/api/annotations";
 import type { Bookmark } from "@/lib/api/bookmarks";
@@ -208,12 +210,14 @@ const handlers: Handlers = {
     return saved;
   },
 
-  // Page pictures are only counted: which pages were saved since the last clearing.
+  // Page pictures are not kept: only their sizes in bytes, in the order they were saved.
   clear_page_pictures() {
     pictures.length = 0;
     return null;
   },
   save_page_picture(_s, png) {
+    // Like Rust, only a PNG is taken.
+    if (!(png[0] === 0x89 && png[1] === 0x50 && png[2] === 0x4e && png[3] === 0x47)) throw "アプリの内部でやりとりが正しくありません (png)";
     pictures.push(png.length);
     return null;
   },

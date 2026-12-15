@@ -41,7 +41,15 @@ export function useTextSelection() {
       const pageNumber = Number(element.closest<HTMLElement>("[data-page]")?.dataset.page);
       if (!pageNumber) return;
       const layer = element.closest<HTMLElement>(".textLayer");
-      setSelection({ text, pageNumber, around: layer ? textAround(layer, current.getRangeAt(0)) : null });
+      const range = current.getRangeAt(0);
+      // This runs on almost every pointer move of a drag. The same words on the same page
+      // (the usual case between two moves) keep the old object, so nothing is drawn again and
+      // the page text is not walked through again.
+      setSelection((previous) =>
+        previous && previous.text === text && previous.pageNumber === pageNumber
+          ? previous
+          : { text, pageNumber, around: layer ? textAround(layer, range) : null },
+      );
     };
     document.addEventListener("selectionchange", onChange);
     return () => document.removeEventListener("selectionchange", onChange);
