@@ -1,4 +1,4 @@
-import { CircleCheck, Loader2, Pause, Play, WifiOff } from "lucide-react";
+import { CircleCheck, Hourglass, Loader2, Pause, Play, WifiOff } from "lucide-react";
 import { Popover } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
@@ -32,9 +32,11 @@ export function WorkerStatus({ progress, onPausedChange }: { progress: WorkerPro
           ) : working ? (
             <Loader2 className="animate-spin" />
           ) : (
-            <Pause />
+            // Waiting its turn, not paused.
+            <Hourglass />
           )}
-          {finished ? "翻訳完了" : `${percent}%`}
+          {/* In words when paused: the two bars alone read as a button that would pause. */}
+          {finished ? "翻訳完了" : paused ? `停止中 ${percent}%` : `${percent}%`}
         </Button>
       </Popover.Trigger>
       <Popover.Portal>
@@ -47,7 +49,8 @@ export function WorkerStatus({ progress, onPausedChange }: { progress: WorkerPro
           <p className="tabular-nums">
             {translatedPages} / {pageCount} ページ
           </p>
-          {!finished && summariesLeft > 0 && (
+          {/* Not while paused: "writing summaries" next to "paused" reads as both at once. */}
+          {!finished && !paused && summariesLeft > 0 && (
             <p className="text-muted-foreground">先に章の要約を作っています (残り {summariesLeft} 章。目次タブで読めます)。</p>
           )}
           <p className="text-muted-foreground">

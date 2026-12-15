@@ -44,8 +44,9 @@ export function PanelColumn({ title, icon, hint, shortcut, storageKey, defaultWi
           onClick={onToggle}
         >
           {icon}
-          {/* Upright, so Latin letters ("AI") are not laid on their side. */}
-          <span className="[text-orientation:upright] [writing-mode:vertical-rl]">{title}</span>
+          {/* Top to bottom, except a short name in Latin letters ("AI"): one letter under the
+              other, its "I" read as a stroke. */}
+          {/^[A-Za-z]{1,3}$/.test(title) ? <span>{title}</span> : <span className="[writing-mode:vertical-rl]">{title}</span>}
         </button>
       }
     >

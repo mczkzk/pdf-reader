@@ -76,6 +76,9 @@ export const TranslationPane = memo(function TranslationPane({
               ? `このページを訳し直して、保存した訳を置き換える (今の訳は ${state.model})`
               : "このページを訳し直す"
           }
+          // Not offered on a page that has no translation to do again: there it looked like the
+          // way to get one, next to the button that really is.
+          className={cn(state?.status === "done" && state.data.alreadyJapanese && "invisible")}
           disabled={state?.status !== "done"}
           onClick={() => onRetranslate(pageNumber)}
         >

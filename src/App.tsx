@@ -40,6 +40,10 @@ import type { PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 import { pagePicture } from "@/lib/pdf/pagePicture";
 import { getPageText } from "@/lib/pdf/textSearch";
 
+// What the pages get while the search tab is not the one in use: its marks would be left all
+// over the page with nothing in sight to say where they come from.
+const NO_SEARCH = { query: "", active: null };
+
 function App() {
   const {
     documents,
@@ -178,6 +182,8 @@ function App() {
     [aiOpen, toggleAi],
   );
   const startCapture = useCallback(() => viewerRef.current?.startCapture(), []);
+  const stopCapture = useCallback(() => viewerRef.current?.stopCapture(), []);
+  const [capturing, setCapturing] = useState(false);
   useEffect(() => setCaptures([]), [selectedId]);
   const sectionTitle = useCallback((page: number) => (outline ? sectionTitleAt(outline, page) : null), [outline]);
   const assistant = useAiAssistant();
@@ -213,6 +219,8 @@ function App() {
         setSearchFocusRequest((n) => n + 1);
       } else if (key === "g") {
         e.preventDefault();
+        // The marks on the page belong to the search tab, so stepping through them shows it.
+        setSidebarTab("search");
         if (e.shiftKey) previousMatch();
         else nextMatch();
       }
@@ -371,8 +379,10 @@ function App() {
             ),
           }}
         />
-      {/* Never narrower than this: the panes beside it give way first (see ResizablePane). */}
-      <main className="min-w-[280px] flex-1">
+      {/* The page is what is read, so it keeps the width its toolbar needs on one row: the panes
+          beside it give way first (see ResizablePane). Only when they cannot get narrower does
+          the page, down to its smallest width. */}
+      <main className="min-w-[280px] flex-[1_1_700px]">
         {selected && !selected.fileExists ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
             <p className="text-sm font-medium">「{selected.title}」のファイルが見つかりません。</p>
@@ -401,12 +411,13 @@ function App() {
             onCurrentPageChange={setCurrentPage}
             onPdfChange={setPdf}
             onOpened={covers.ensure}
-            search={search.onPages}
+            search={sidebarTab === "search" ? search.onPages : NO_SEARCH}
             annotations={annotations}
             bookmarkedPages={bookmarks.pages}
             onToggleBookmark={onToggleBookmark}
             onProgressSaved={onProgressSaved}
             onCapture={onCapture}
+            onCapturingChange={setCapturing}
             hovered={readAloud.spoken ?? (translationOpen ? hovered : null)}
             readAloud={readAloudButton}
             readAloudPlayer={readAloudPlayer}
@@ -465,7 +476,9 @@ function App() {
                 currentPage={currentPage}
                 captures={captures}
                 onRemoveCapture={removeCapture}
+                capturing={capturing}
                 onStartCapture={startCapture}
+                onStopCapture={stopCapture}
                 pagePicture={(n) => pagePicture(pdf, n)}
                 bookTitle={selected.title}
                 chapterTitleAt={sectionTitle}

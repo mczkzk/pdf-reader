@@ -93,7 +93,28 @@ test("in a narrow window the columns give way, so the page keeps some room", asy
     .toBeLessThanOrEqual(800);
 });
 
-// In the narrower window the columns are already squeezed before the drag starts.
+test("with every column open the page stays wide enough to read, and its toolbar stays on one row", async ({ page }) => {
+  // The size the app's window opens at.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openBook(page, "Book with contents");
+  const toolbarHeight = async () => (await page.getByRole("group", { name: "ページの並べ方" }).locator("xpath=../..").boundingBox())!.height;
+  const oneRow = await toolbarHeight();
+  await page.keyboard.press("Meta+t");
+  await page.keyboard.press("Meta+j");
+  await expect(ai(page)).toBeVisible();
+  await page.waitForTimeout(400);
+
+  // The side columns were squeezing the page to a quarter of the window, the text on it too
+  // small to read, and its toolbar broke into three rows, so every button changed place.
+  expect((await page.locator("main").boundingBox())!.width).toBeGreaterThanOrEqual(690);
+  expect(await toolbarHeight()).toBe(oneRow);
+  // The columns that gave way are still wide enough to use.
+  for (const column of [translation(page), ai(page)]) {
+    expect((await column.locator("xpath=ancestor::aside").boundingBox())!.width).toBeGreaterThanOrEqual(220);
+  }
+});
+
+// In both windows the page is already down to the width it keeps, more so in the narrower one.
 for (const windowWidth of [1600, 1280]) test(`a column dragged wider stops where the page has no more room to give (window ${windowWidth})`, async ({ page }) => {
   await page.setViewportSize({ width: windowWidth, height: 720 });
   await openBook(page, "Book with contents");
@@ -119,7 +140,8 @@ for (const windowWidth of [1600, 1280]) test(`a column dragged wider stops where
 });
 
 test("a column follows the pointer at once while its edge is dragged, with no gap beside its content", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 720 });
+  // Wide enough for the page and both open columns at their own widths.
+  await page.setViewportSize({ width: 1600, height: 720 });
   await openBook(page, "Book with contents");
   await page.keyboard.press("Meta+t");
   await expect(translation(page)).toBeVisible();

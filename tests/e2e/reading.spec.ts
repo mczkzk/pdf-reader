@@ -87,6 +87,16 @@ test("search lists matches and marks them on the page", async ({ page }) => {
   await page.getByRole("searchbox", { name: "この本の中を検索" }).press("Enter");
   await expect(pageNumber(page)).toHaveValue("10");
   await expect.poll(() => highlighted(page, "search-active")).toEqual(["of 1"]);
+
+  // The marks belong to the search tab. On another tab nothing in sight says where they come
+  // from, and they were taken for the reader's own marker.
+  await page.getByRole("tab", { name: "目次" }).click();
+  await expect.poll(() => highlighted(page, "search-match")).toEqual([]);
+  await expect.poll(() => highlighted(page, "search-active")).toEqual([]);
+  // Stepping to the next match brings the tab back, and its marks with it.
+  await page.keyboard.press("Meta+g");
+  await expect(page.getByRole("tab", { name: "この本の中を検索" })).toHaveAttribute("aria-selected", "true");
+  await expect.poll(() => highlighted(page, "search-active")).toEqual(["of 1"]);
 });
 
 test("zooming keeps the reader on the same spot of the page", async ({ page }) => {

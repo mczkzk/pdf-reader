@@ -66,6 +66,7 @@ export type PdfViewerHandle = {
   goToPosition: (pageNumber: number, y: number) => void;
   /** Switches to the tool that frames part of a page to ask an AI about. */
   startCapture: () => void;
+  stopCapture: () => void;
 };
 
 type Props = {
@@ -86,6 +87,8 @@ type Props = {
   onProgressSaved: (progress: ReadingProgress) => void;
   /** Called with the part of a page framed with the capture tool. */
   onCapture: (capture: Capture) => void;
+  /** Called when the capture tool is taken up or put down, however that happened. */
+  onCapturingChange: (capturing: boolean) => void;
   /** The sentence pointed at in the translation, or being read aloud, to mark on its page. */
   hovered: HoveredSentence | null;
   /** The button for reading aloud, shown in the toolbar. */
@@ -221,6 +224,7 @@ function ReadyViewer({
   onToggleBookmark,
   onProgressSaved,
   onCapture,
+  onCapturingChange,
   hovered,
   readAloud,
   readAloudPlayer,
@@ -237,6 +241,10 @@ function ReadyViewer({
   const visible = useVisibleSize(scrollEl);
   const sizes = usePageSizes(pdf);
   const [tool, setTool] = useState<Tool>("select");
+  // The AI column shows whether a part is being framed. It learns that from here, the one place
+  // that knows: the tool is also taken up by its key and put down by Esc or any other tool.
+  const capturing = tool === "capture";
+  useEffect(() => onCapturingChange(capturing), [capturing, onCapturingChange]);
   const [colors, setColors] = useState<Record<MarkingTool, string>>({
     highlight: TOOL_COLORS.highlight[0],
     pen: TOOL_COLORS.pen[0],
@@ -447,7 +455,9 @@ function ReadyViewer({
 
   useImperativeHandle(
     ref,
-    () => ({ goToPage, goToPosition, startCapture: () => setTool("capture") }),
+    () => ({ goToPage, goToPosition, startCapture: () => setTool("capture"),
+      stopCapture: () => setTool((current) => (current === "capture" ? "select" : current)),
+    }),
     [goToPage, goToPosition],
   );
 
@@ -548,7 +558,19 @@ function ReadyViewer({
       )}
       {/* Takes no room itself: what is in it floats over the top of the pages, right under the
           toolbar, wherever the toolbar ends. */}
-      <div className="relative z-40 h-0">{readAloudPlayer}</div>
+      <div className="relative z-40 h-0">
+        {readAloudPlayer}
+        {/* Said on the page too, where the dragging happens: the button that starts framing is
+            in the AI column, and nothing on the page showed that it had been pressed. */}
+        {tool === "capture" && (
+          <p
+            role="status"
+            className="bg-foreground text-background pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 rounded-full px-3 py-1 text-xs whitespace-nowrap shadow-lg"
+          >
+            AI に渡したい部分を、ドラッグして囲んでください
+          </p>
+        )}
+      </div>
       <div
         ref={setScrollEl}
         className="min-h-0 flex-1 overflow-auto bg-neutral-200 [scrollbar-gutter:stable] dark:bg-neutral-800"

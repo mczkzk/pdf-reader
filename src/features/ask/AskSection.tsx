@@ -23,7 +23,10 @@ type Props = {
   /** Lets one framed part go, or all of them with `null`. */
   onRemoveCapture: (capture: Capture | null) => void;
   /** Switches to the tool that frames part of a page. */
+  /** Whether the capture tool is in hand on the page. */
+  capturing: boolean;
   onStartCapture: () => void;
+  onStopCapture: () => void;
   /** A page as PNG bytes, drawn for the purpose: for pages that are not on screen. */
   pagePicture: (pageNumber: number) => Promise<Uint8Array>;
   bookTitle: string;
@@ -62,7 +65,9 @@ export function AskSection({
   currentPage,
   captures,
   onRemoveCapture,
+  capturing,
   onStartCapture,
+  onStopCapture,
   pagePicture,
   bookTitle,
   chapterTitleAt,
@@ -71,14 +76,17 @@ export function AskSection({
   const [outcome, setOutcome] = useState<(Partial<AskOutcome> & { hint: string; failed?: boolean }) | null>(null);
   const [busy, setBusy] = useState(false);
   const [withVisual, toggleVisual] = useRememberedToggle("ask-with-visual", true);
-  // What the reader chose to hand over. "frame" from the moment its button is pressed, before
-  // anything is framed, so the button shows it was pressed and the reader is told what to do.
-  const [target, setTarget] = useState<"page" | "frame" | "several">("page");
-  const several = target === "several";
+  // What the reader chose to hand over when nothing is framed.
+  const [target, setTarget] = useState<"page" | "several">("page");
   // A part can also be framed without the button (key C), and that is then what goes.
   const framed = captures.length > 0;
-  const framing = !framed && target === "frame";
-  const onClearCapture = () => onRemoveCapture(null);
+  // Framing is on from the moment the tool is in hand, before anything is framed, so the button
+  // shows it was pressed and the reader is told what to do. Whether it is in hand is the page's
+  // to say: kept here as well, the two disagreed after Esc, or after choosing the page instead.
+  const framing = !framed && capturing;
+  const several = target === "several" && !capturing;
+  // Choosing the whole page or several pages puts the capture tool down and lets the parts go.
+  const leaveFrames = () => (onStopCapture(), onRemoveCapture(null));
   const service = SERVICES.find((s) => s.id === serviceId) ?? SERVICES[0];
   // Until the reader picks pages themselves, the page on screen and the next one are picked,
   // and follow the reader as they turn pages.
@@ -157,19 +165,20 @@ export function AskSection({
       </div>
 
       <div className="flex flex-col gap-1.5 text-xs">
-        <div className="flex items-center gap-1" role="group" aria-label="聞く対象">
-          <TargetButton active={!framed && target === "page"} title="表示中のページをまるごと渡す" onClick={() => (onClearCapture(), setTarget("page"))}>
+        {/* Onto a second row in a narrow column, not cut off at its edge. */}
+        <div className="flex flex-wrap items-center gap-1" role="group" aria-label="聞く対象">
+          <TargetButton active={!framed && !capturing && target === "page"} title="表示中のページをまるごと渡す" onClick={() => (leaveFrames(), setTarget("page"))}>
             <File />
             このページ
           </TargetButton>
-          <TargetButton active={framed || framing} title="ページの一部を囲んで渡す (C)" onClick={() => (setTarget("frame"), onStartCapture())}>
+          <TargetButton active={framed || capturing} title="ページの一部を囲んで渡す (C)" onClick={onStartCapture}>
             <ScanSearch />
             範囲を囲む
           </TargetButton>
           <TargetButton
             active={!framed && several}
             title="何ページかを、1 ページ 1 枚の画像でまとめて渡す"
-            onClick={() => (onClearCapture(), setTarget("several"))}
+            onClick={() => (leaveFrames(), setTarget("several"))}
           >
             <Files />
             複数ページ

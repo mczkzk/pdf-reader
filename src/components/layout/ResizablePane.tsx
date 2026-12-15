@@ -22,9 +22,13 @@ type Props = {
 // will open.
 const STRIP_WIDTH_PX = 36;
 const SLIDE_MS = 200;
-// In a window too narrow for every open pane at its own width, panes give way (down to this)
-// before the page between them is squeezed to nothing.
+// In a window too narrow for every open pane at its own width, panes give way before the page
+// between them does, down to a fifth of the window, within these bounds. Below the upper one a
+// pane's own content breaks apart (words stood on end); the lower one is what still fits three
+// panes and the page into the smallest window.
 const SQUEEZED_MIN_PX = 160;
+const SQUEEZED_COMFORTABLE_PX = 220;
+const SQUEEZED_MIN = `clamp(${SQUEEZED_MIN_PX}px, 20vw, ${SQUEEZED_COMFORTABLE_PX}px)`;
 
 /**
  * A side pane that slides open and shut, and whose width the reader sets by dragging its inner
@@ -68,19 +72,25 @@ export function ResizablePane({ side, storageKey, label, minWidth, maxWidth, def
     // remembers, and the edge must start under the pointer.
     const pane = handle.closest("aside");
     const startWidth = pane?.getBoundingClientRect().width ?? width;
-    // No wider than the page beside it can give. Past that the window has no room, and the
-    // pane's content would slide out of sight at its outer edge while the handle stood still.
+    // No wider than the page beside it can give: down to the width it keeps for itself (its
+    // flex basis). Past that the pane would only push its neighbors narrower, and its content
+    // would slide out of sight at its outer edge while the handle stood still.
     const pageColumn = pane?.parentElement?.querySelector(":scope > main");
-    const room = pageColumn
-      ? Math.max(0, pageColumn.getBoundingClientRect().width - (parseFloat(getComputedStyle(pageColumn).minWidth) || 0))
-      : Infinity;
+    const pageStyle = pageColumn && getComputedStyle(pageColumn);
+    const pageKeeps = pageStyle ? parseFloat(pageStyle.flexBasis) || parseFloat(pageStyle.minWidth) || 0 : 0;
+    const room = pageColumn ? Math.max(0, pageColumn.getBoundingClientRect().width - pageKeeps) : Infinity;
     const widest = Math.max(minWidth, Math.min(maxWidth, startWidth + room));
+    const squeezed = startWidth < width - 1;
     // Stays empty for a press without a move, which must not change the remembered width.
     let latest: number | null = null;
     setDragging(true);
     const onMove = (move: PointerEvent) => {
       // A right-side pane grows when its left edge is dragged to the left.
       const moved = side === "left" ? move.clientX - startX : startX - move.clientX;
+      // A pane the window has already squeezed cannot get wider. Taking its squeezed width
+      // as the new one would only hand the difference to its neighbors: the reader pulled this
+      // edge and another column grew.
+      if (squeezed && moved >= 0) return;
       latest = clamp(startWidth + moved, minWidth, widest);
       setWidth(latest);
     };
@@ -105,7 +115,10 @@ export function ResizablePane({ side, storageKey, label, minWidth, maxWidth, def
       )}
       style={{
         width: open ? width : STRIP_WIDTH_PX,
-        minWidth: open ? SQUEEZED_MIN_PX : STRIP_WIDTH_PX,
+        minWidth: open ? SQUEEZED_MIN : STRIP_WIDTH_PX,
+        // Far more willing to shrink than the page, so in a window too narrow for everything
+        // the panes get narrower before the page does.
+        flexShrink: 1000,
         // None at all while dragging. Leaving the class out is not enough: a duration alone
         // applies to every property, so the pane trailed behind its own content and a gap
         // opened beside it.

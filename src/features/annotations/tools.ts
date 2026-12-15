@@ -7,7 +7,8 @@ export type MarkingTool = "highlight" | "pen" | "note";
 export const TOOL_COLORS: Record<MarkingTool, string[]> = {
   highlight: ["#facc15", "#4ade80", "#f472b6", "#60a5fa"],
   pen: ["#dc2626", "#2563eb", "#111827", "#16a34a"],
-  note: ["#facc15", "#f472b6", "#60a5fa", "#4ade80"],
+  // The same hues in the same places as the marker's, so a color is where the hand expects it.
+  note: ["#facc15", "#4ade80", "#f472b6", "#60a5fa"],
 };
 
 export const PEN_WIDTH_PT = 2;

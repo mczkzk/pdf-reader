@@ -80,6 +80,9 @@ test("the button to frame a part shows it was pressed and says what to do next, 
   await expect(ask(page).getByRole("button", { name: "範囲を囲む" })).toHaveAttribute("aria-pressed", "true");
   await expect(ask(page).getByRole("button", { name: "複数ページ" })).toHaveAttribute("aria-pressed", "false");
   await expect(ask(page).getByText("渡したい部分をドラッグして囲んでください")).toBeVisible();
+  // Said on the page too, where the dragging happens.
+  const onThePage = page.locator("main").getByRole("status").filter({ hasText: "ドラッグして囲んでください" });
+  await expect(onThePage).toBeVisible();
   // Nothing is framed yet, so there is nothing to ask about.
   await expect(explain(page)).toBeDisabled();
 
@@ -87,6 +90,40 @@ test("the button to frame a part shows it was pressed and says what to do next, 
   await drag(page, { x: box.x + 80, y: box.y + 150 }, { x: box.x + 480, y: box.y + 350 });
   await expect(ask(page).getByRole("img", { name: "囲んだ範囲 1 (1 ページ)" })).toBeVisible();
   await expect(explain(page)).toBeEnabled();
+  await expect(onThePage).toHaveCount(0);
+});
+
+test("framing ends when the whole page is chosen instead, or with Esc, and both sides say so", async ({ page }) => {
+  await page.keyboard.press("Meta+j");
+  const frame = ask(page).getByRole("button", { name: "範囲を囲む" });
+  const onThePage = page.locator("main").getByRole("status").filter({ hasText: "ドラッグして囲んでください" });
+
+  // The notice stayed on the page after "このページ", and dragging went on framing.
+  await frame.click();
+  await expect(onThePage).toBeVisible();
+  await ask(page).getByRole("button", { name: "このページ" }).click();
+  await expect(onThePage).toHaveCount(0);
+  await expect(frame).toHaveAttribute("aria-pressed", "false");
+  await expect(explain(page)).toBeEnabled();
+  const box = await settledBox(page, page.locator("main canvas").first());
+  await drag(page, { x: box.x + 80, y: box.y + 150 }, { x: box.x + 480, y: box.y + 350 });
+  await expect(ask(page).getByRole("img", { name: /囲んだ範囲/ })).toHaveCount(0);
+
+  await frame.click();
+  await ask(page).getByRole("button", { name: "複数ページ" }).click();
+  await expect(onThePage).toHaveCount(0);
+
+  // Put down on the page with Esc, the button in the AI column is no longer pressed either.
+  await frame.click();
+  await expect(frame).toHaveAttribute("aria-pressed", "true");
+  await page.locator("main").click({ position: { x: 5, y: 300 } });
+  await page.keyboard.press("Escape");
+  await expect(onThePage).toHaveCount(0);
+  await expect(frame).toHaveAttribute("aria-pressed", "false");
+  // Taken up with its key, the button shows it.
+  await page.keyboard.press("c");
+  await expect(frame).toHaveAttribute("aria-pressed", "true");
+  await expect(onThePage).toBeVisible();
 });
 
 test("several framed parts, also of one page, go together as one picture each", async ({ page }) => {

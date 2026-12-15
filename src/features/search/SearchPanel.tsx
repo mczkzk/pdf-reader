@@ -102,7 +102,7 @@ export function SearchPanel({ search, focusRequest }: Props) {
               <span className="text-muted-foreground w-8 shrink-0 text-right tabular-nums">{result.pageNumber}</span>
               <span className="line-clamp-3 min-w-0 flex-1 break-words">
                 {result.before}
-                <mark className="rounded-sm bg-amber-200 px-0.5 text-inherit dark:bg-amber-700">{result.text}</mark>
+                <mark className="rounded-sm bg-orange-200 px-0.5 text-inherit dark:bg-orange-800">{result.text}</mark>
                 {result.after}
               </span>
             </button>

@@ -3,9 +3,9 @@ import {
   Bookmark,
   ChevronLeft,
   ChevronRight,
-  File,
   Minus,
   Plus,
+  RectangleVertical,
   Rows3,
 } from "lucide-react";
 
@@ -54,10 +54,10 @@ export function ViewerToolbar({
   return (
     // The title gives way first when the window is narrow. If even that is not enough, whole
     // groups move to a second row, never single buttons.
-    <div className="@container flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-2 py-1.5">
-      <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
-        <span className="hidden @min-[60rem]:inline">{title}</span>
-      </span>
+    <div className="@container flex flex-wrap items-center justify-end gap-x-3 gap-y-1 border-b px-2 py-1.5">
+      {/* Gone altogether in a narrow toolbar: left empty it would still take a gap's width,
+          which was just enough to push the last group to a second row. */}
+      <span className="text-muted-foreground hidden min-w-0 flex-1 truncate text-xs @min-[60rem]:block">{title}</span>
 
       <div className="flex shrink-0 items-center">{tools}</div>
 
@@ -126,7 +126,8 @@ export function ViewerToolbar({
         {readAloud}
         <div className="flex rounded-lg border p-0.5" role="group" aria-label="ページの並べ方">
           <ModeButton label="1 ページずつ" active={mode === "single"} onClick={() => onModeChange("single")}>
-            <File />
+            {/* Not the sheet with a folded corner: that is the sticky note two groups to the left. */}
+            <RectangleVertical />
           </ModeButton>
           <ModeButton label="縦に続けて" active={mode === "continuous"} onClick={() => onModeChange("continuous")}>
             <Rows3 />

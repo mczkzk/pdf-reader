@@ -96,12 +96,16 @@
 }
 
 /* Search matches (this app, not PDF.js). The text itself is invisible, so only the background shows. */
+/* Found words are underlined in orange as well as tinted, so they are not taken for the
+   reader's own yellow marker, which is a plain band of color. */
 ::highlight(search-match) {
-  background-color: rgb(250 204 21 / 0.4);
+  background-color: rgb(249 115 22 / 0.18);
+  text-decoration: underline 2px rgb(234 88 12);
 }
 
 ::highlight(search-active) {
-  background-color: rgb(249 115 22 / 0.6);
+  background-color: rgb(249 115 22 / 0.55);
+  text-decoration: underline 2px rgb(194 65 12);
 }
 
 /* The sentence whose translation the reader is pointing at (this app, not PDF.js). */

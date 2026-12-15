@@ -184,6 +184,8 @@ test("a Japanese book is found to be one, said to be one, and not translated, al
 
   // No translation is under way and none is said to be: the column has no progress to show.
   await expect(page.getByTitle("この本の翻訳の進み具合")).toHaveCount(0);
+  // And none to do again: that button looked like the way to get a translation.
+  await expect(pane(page).getByRole("button", { name: "訳し直す" })).toBeHidden();
 
   // Page 3 has only a command and a line of code: Latin letters, but nothing to translate.
   await pageNumber(page).fill("3");
