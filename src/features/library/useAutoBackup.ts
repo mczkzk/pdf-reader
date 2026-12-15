@@ -11,9 +11,15 @@ const LAST_KEY = "auto-backup-last";
 // Also while the app stays open for days. An unchanged library is not written again.
 const EVERY_MS = 30 * 60 * 1000;
 
+/** The saved time of the last backup, if it is one (older versions kept it as shown text). */
+function savedTime(): string | null {
+  const saved = localStorage.getItem(LAST_KEY);
+  return saved && !Number.isNaN(Date.parse(saved)) && saved.includes("T") ? saved : null;
+}
+
 export type AutoBackupState =
   | { status: "off" }
-  /** `lastAt`: when a backup was last written there, as the reader's clock shows it. */
+  /** `lastAt`: when a backup was last written there (an ISO time), or `null` if never. */
   | { status: "on"; folder: string; lastAt: string | null }
   /** The folder is not there now, typically because its disk is not connected. */
   | { status: "waiting"; folder: string; lastAt: string | null }
@@ -25,7 +31,11 @@ export type AutoBackupState =
  */
 export function useAutoBackup() {
   const [folder, setFolder] = useState(() => localStorage.getItem(FOLDER_KEY));
-  const [state, setState] = useState<AutoBackupState>({ status: "off" });
+  // Shown as on from the first moment, with the time known from before, not as off until the
+  // first backup of this run has answered.
+  const [state, setState] = useState<AutoBackupState>(() =>
+    folder === null ? { status: "off" } : { status: "on", folder, lastAt: savedTime() },
+  );
 
   useEffect(() => {
     if (folder === null) {
@@ -40,9 +50,9 @@ export function useAutoBackup() {
         const result = await autoBackup(folder, now.toLocaleDateString("sv-SE"));
         if (cancelled) return;
         if (result.status === "written") {
-          localStorage.setItem(LAST_KEY, now.toLocaleString("ja-JP", { dateStyle: "short", timeStyle: "short" }));
+          localStorage.setItem(LAST_KEY, now.toISOString());
         }
-        const lastAt = localStorage.getItem(LAST_KEY);
+        const lastAt = savedTime();
         setState({ status: result.status === "missing" ? "waiting" : "on", folder, lastAt });
       } catch (e) {
         if (!cancelled) setState({ status: "error", folder, message: readerMessage(e) });

@@ -12,7 +12,7 @@ import type { Capture } from "@/features/ask/services";
 import { useAnnotations } from "@/features/annotations/useAnnotations";
 import { useBookmarks } from "@/features/bookmarks/useBookmarks";
 import { LibraryPanel } from "@/features/library/LibraryPanel";
-import { AutoBackupRow } from "@/features/library/AutoBackupRow";
+import { BackupBar } from "@/features/library/BackupBar";
 import { useAutoBackup } from "@/features/library/useAutoBackup";
 import { useBackup } from "@/features/library/useBackup";
 import { useLibrary } from "@/features/library/useLibrary";
@@ -274,15 +274,13 @@ function App() {
                         </button>
                       </div>
                     )}
-                    <AutoBackupRow state={autoBackup.state} onChoose={() => void autoBackup.choose()} onStop={autoBackup.stop} />
-                    <div className="flex gap-1">
-                      <Button variant="ghost" size="xs" className="text-muted-foreground flex-1" onClick={() => void backup.backUp()}>
-                        バックアップを書き出す…
-                      </Button>
-                      <Button variant="ghost" size="xs" className="text-muted-foreground flex-1" onClick={() => void backup.restore()}>
-                        バックアップから戻す…
-                      </Button>
-                    </div>
+                    <BackupBar
+                      auto={autoBackup.state}
+                      onChooseFolder={() => void autoBackup.choose()}
+                      onStopAuto={autoBackup.stop}
+                      onBackUp={() => void backup.backUp()}
+                      onRestore={() => void backup.restore()}
+                    />
                   </div>
                 }
               />

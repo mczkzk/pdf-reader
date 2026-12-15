@@ -106,7 +106,7 @@ function EntryMenu({ doc, onLocate, onRemove }: Pick<Props, "onLocate" | "onRemo
   );
 }
 
-function MenuItem({
+export function MenuItem({
   destructive,
   onSelect,
   children,
