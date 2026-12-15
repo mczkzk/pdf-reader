@@ -68,7 +68,7 @@ export const ThumbnailPanel = memo(function ThumbnailPanel({ pdf, currentPage, b
                 )}
                 style={{ width: THUMBNAIL_WIDTH, height }}
               >
-                {nearPages.has(pageNumber) && <ThumbnailCanvas pdf={pdf} pageNumber={pageNumber} />}
+                {nearPages.has(pageNumber) && <ThumbnailCanvas pdf={pdf} pageNumber={pageNumber} width={THUMBNAIL_WIDTH} />}
                 {bookmarkedPages.has(pageNumber) && (
                   <Bookmark
                     aria-label="ブックマーク済み"
@@ -87,7 +87,8 @@ export const ThumbnailPanel = memo(function ThumbnailPanel({ pdf, currentPage, b
   );
 });
 
-function ThumbnailCanvas({ pdf, pageNumber }: { pdf: PDFDocumentProxy; pageNumber: number }) {
+/** A page drawn small, `width` CSS pixels wide. */
+export function ThumbnailCanvas({ pdf, pageNumber, width }: { pdf: PDFDocumentProxy; pageNumber: number; width: number }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -101,7 +102,7 @@ function ThumbnailCanvas({ pdf, pageNumber }: { pdf: PDFDocumentProxy; pageNumbe
         const page = await pdf.getPage(pageNumber);
         if (cancelled) return;
         const pixelRatio = window.devicePixelRatio || 1;
-        const scale = (THUMBNAIL_WIDTH / page.getViewport({ scale: 1 }).width) * pixelRatio;
+        const scale = (width / page.getViewport({ scale: 1 }).width) * pixelRatio;
         const viewport = page.getViewport({ scale });
         canvas.width = Math.floor(viewport.width);
         canvas.height = Math.floor(viewport.height);
@@ -116,7 +117,7 @@ function ThumbnailCanvas({ pdf, pageNumber }: { pdf: PDFDocumentProxy; pageNumbe
       cancelled = true;
       renderTask?.cancel();
     };
-  }, [pdf, pageNumber]);
+  }, [pdf, pageNumber, width]);
 
   return <canvas ref={canvasRef} className="block h-full w-full" />;
 }

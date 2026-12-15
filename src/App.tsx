@@ -422,8 +422,8 @@ function App() {
             currentPage={currentPage}
             ask={
               <AskSection
+                pdf={pdf}
                 currentPage={currentPage}
-                pageCount={pdf.numPages}
                 capture={capture}
                 onClearCapture={clearCapture}
                 onStartCapture={startCapture}

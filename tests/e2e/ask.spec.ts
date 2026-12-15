@@ -73,22 +73,35 @@ test("a framed part of the page is sent instead, until it is cleared", async ({ 
   await expect(ask(page).getByRole("button", { name: "このページ" })).toHaveAttribute("aria-pressed", "true");
 });
 
-test("several pages go as one picture each, figures included, from the page on screen onward", async ({ page }) => {
+test("several pages are picked by clicking their small pictures, and go as one picture each", async ({ page }) => {
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Meta+j");
   await ask(page).getByRole("button", { name: "複数ページ" }).click();
-  await expect(ask(page).getByRole("spinbutton", { name: "開始ページ" })).toHaveValue("2");
-  // Two pages by default: the one on screen and the next.
-  await expect(ask(page).getByRole("spinbutton", { name: "終了ページ" })).toHaveValue("3");
-  await ask(page).getByRole("spinbutton", { name: "終了ページ" }).fill("4");
+  const pick = (n: number) => ask(page).getByRole("list", { name: "渡すページ" }).getByRole("button", { name: `${n} ページ`, exact: true });
+  // Two pages to start with: the one on screen and the next.
+  await expect(pick(2)).toHaveAttribute("aria-pressed", "true");
+  await expect(pick(3)).toHaveAttribute("aria-pressed", "true");
+  await expect(pick(4)).toHaveAttribute("aria-pressed", "false");
+  // Pages need not follow each other: one is let go, one further on is added.
+  await pick(3).click();
+  await pick(4).click();
+  await pick(5).click();
+  await expect(ask(page).getByText("2、4〜5 ページを、3 枚の画像で渡します")).toBeVisible();
   await explain(page).click();
   await expect(ask(page).getByRole("status")).toContainText("⌘V で画像を貼って送信");
 
-  // Three PNG files were saved and copied together (pages 2, 3 and 4), each a real picture.
+  // Three PNG files were saved and copied together, each a real picture.
   const pictures = await page.evaluate(() => (window as unknown as { copiedPictures: number[] }).copiedPictures);
   expect(pictures).toHaveLength(3);
   for (const bytes of pictures) expect(bytes).toBeGreaterThan(2000);
-  expect(await question(page)).toContain("貼り付けた画像 (この本の 2〜4 ページ、順番どおり)");
+  expect(await question(page)).toContain("貼り付けた画像 (この本の 2、4〜5 ページ、順番どおり)");
+
+  // With Shift a whole run is picked, but never more than a chat takes at once.
+  await pick(20).click({ modifiers: ["Shift"] });
+  await expect(ask(page).getByRole("list", { name: "渡すページ" }).locator("[aria-pressed=true]")).toHaveCount(10);
+  await expect(pick(30)).toBeDisabled();
+  await ask(page).getByRole("button", { name: "選び直す" }).click();
+  await expect(ask(page).getByText("2〜3 ページを、2 枚の画像で渡します")).toBeVisible();
 });
 
 test("Gemini cannot be given the question, so the reader is led through pasting twice", async ({ page }) => {

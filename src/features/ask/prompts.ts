@@ -10,12 +10,24 @@ const WITH_VISUAL =
 export type ReadingContext = { bookTitle: string; chapterTitle: string | null };
 
 /** What goes along with the question, as pictures the reader pastes: one page (or part of it), or several. */
-export type Passage = { pageNumber: number } | { firstPage: number; lastPage: number };
+export type Passage = { pageNumber: number } | { pages: number[] };
+
+/** Page numbers as a reader would say them: runs joined, like "2〜4、7". */
+export function pageList(pages: number[]): string {
+  const runs: string[] = [];
+  for (let i = 0; i < pages.length; i++) {
+    let end = i;
+    while (pages[end + 1] === pages[end] + 1) end++;
+    runs.push(end > i ? `${pages[i]}〜${pages[end]}` : `${pages[i]}`);
+    i = end;
+  }
+  return runs.join("、");
+}
 
 /** The question to send. The pictures are pasted by the reader, so they are only referred to. */
 export function studyPrompt(context: ReadingContext, passage: Passage, withVisual: boolean): string {
   const book = `「${context.bookTitle}」${context.chapterTitle ? `の「${context.chapterTitle}」` : ""}`;
-  const pages = "pageNumber" in passage ? `${passage.pageNumber} ページ` : `${passage.firstPage}〜${passage.lastPage} ページ`;
+  const pages = "pageNumber" in passage ? `${passage.pageNumber} ページ` : `${pageList(passage.pages)} ページ`;
   const pictures = "pageNumber" in passage ? "貼り付けた画像 (この本の一部)" : `貼り付けた画像 (この本の ${pages}、順番どおり)`;
   return [`本${book} (${pages}) を読んでいます。${pictures}について質問です。`, EXPLAIN, ...(withVisual ? [WITH_VISUAL] : [])].join(
     "\n\n",

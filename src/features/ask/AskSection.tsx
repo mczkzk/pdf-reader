@@ -1,18 +1,23 @@
-import { useState } from "react";
-import { Copy, File, Files, ScanSearch, Send, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Check, Copy, File, Files, ScanSearch, Send, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { readerMessage } from "@/lib/errors";
 import { useRememberedToggle } from "@/lib/useRememberedToggle";
-import { clamp, cn } from "@/lib/utils";
+import { ThumbnailCanvas } from "@/features/thumbnails/ThumbnailPanel";
+import { useNearPages } from "@/features/viewer/useNearPages";
+import { usePageSizes } from "@/features/viewer/usePageSizes";
+import type { PDFDocumentProxy } from "@/lib/pdf/pdfjs";
+import { cn } from "@/lib/utils";
 
 import { captureAsPng, captureWholePage } from "./capture";
-import { studyPrompt, type Passage } from "./prompts";
+import { pageList, studyPrompt, type Passage } from "./prompts";
 import { copyPrompt, saveService, savedService, SERVICES, type AskOutcome, type Attachment, type Capture } from "./services";
 
 type Props = {
+  /** For the small pictures the pages to send are picked from. */
+  pdf: PDFDocumentProxy;
   currentPage: number;
-  pageCount: number;
   /** A part of a page framed with the capture tool, which then is what is asked about. */
   capture: Capture | null;
   onClearCapture: () => void;
@@ -53,8 +58,8 @@ async function drawnCanvas(pageNumber: number): Promise<HTMLCanvasElement | null
 }
 
 export function AskSection({
+  pdf,
   currentPage,
-  pageCount,
   capture,
   onClearCapture,
   onStartCapture,
@@ -67,13 +72,11 @@ export function AskSection({
   const [busy, setBusy] = useState(false);
   const [withVisual, toggleVisual] = useRememberedToggle("ask-with-visual", true);
   const [several, setSeveral] = useState(false);
-  // Counted from the page on screen, so the range follows the reader until they type a start.
-  // Two pages to start with: the page on screen and the next.
-  const [extraPages, setExtraPages] = useState(1);
-  const [firstPageTyped, setFirstPageTyped] = useState<number | null>(null);
   const service = SERVICES.find((s) => s.id === serviceId) ?? SERVICES[0];
-  const firstPage = clamp(firstPageTyped ?? currentPage, 1, pageCount);
-  const lastPage = clamp(firstPage + extraPages, firstPage, Math.min(pageCount, firstPage + MAX_PAGES - 1));
+  // Until the reader picks pages themselves, the page on screen and the next one are picked,
+  // and follow the reader as they turn pages.
+  const [picked, setPicked] = useState<number[] | null>(null);
+  const pages = picked ?? [currentPage, currentPage + 1].filter((n) => n <= pdf.numPages);
 
   async function ask() {
     setBusy(true);
@@ -88,8 +91,9 @@ export function AskSection({
         passage = { pageNumber: capture.pageNumber };
         attachment = single(capture);
       } else if (several) {
-        passage = { firstPage, lastPage };
-        const numbers = Array.from({ length: lastPage - firstPage + 1 }, (_, i) => firstPage + i);
+        if (pages.length === 0) throw new Error("渡すページを選んでください");
+        passage = { pages };
+        const numbers = pages;
         attachment = {
           capture: null,
           async pictures() {
@@ -105,7 +109,7 @@ export function AskSection({
         passage = { pageNumber: currentPage };
         attachment = single(page);
       }
-      const context = { bookTitle, chapterTitle: chapterTitleAt("pageNumber" in passage ? passage.pageNumber : firstPage) };
+      const context = { bookTitle, chapterTitle: chapterTitleAt("pageNumber" in passage ? passage.pageNumber : passage.pages[0]) };
       setOutcome(await service.ask(studyPrompt(context, passage, withVisual), attachment));
     } catch (e) {
       setOutcome({ hint: `${service.label} に渡せませんでした。${readerMessage(e)}`, failed: true });
@@ -169,17 +173,22 @@ export function AskSection({
             </button>
           </span>
         ) : several ? (
-          <span className="text-muted-foreground flex flex-wrap items-center gap-1">
-            <PageBox label="開始ページ" value={firstPage} max={pageCount} onChange={setFirstPageTyped} />
-            〜
-            <PageBox
-              label="終了ページ"
-              value={lastPage}
-              max={pageCount}
-              onChange={(n) => setExtraPages(clamp(n - firstPage, 0, MAX_PAGES - 1))}
-            />
-            ページを、{lastPage - firstPage + 1} 枚の画像で渡します (最大 {MAX_PAGES} ページ)
-          </span>
+          <>
+            <PagePicker pdf={pdf} currentPage={currentPage} picked={pages} onPick={setPicked} />
+            <span className="text-muted-foreground flex items-center gap-1">
+              <span className="flex-1">
+                {pages.length === 0
+                  ? "渡すページをクリックで選んでください"
+                  : `${pageList(pages)} ページを、${pages.length} 枚の画像で渡します`}
+                {pages.length >= MAX_PAGES && ` (最大 ${MAX_PAGES} ページ)`}
+              </span>
+              {picked && (
+                <button type="button" className="hover:text-foreground shrink-0 underline" onClick={() => setPicked(null)}>
+                  選び直す
+                </button>
+              )}
+            </span>
+          </>
         ) : (
           <span className="text-muted-foreground">表示中の {currentPage} ページを、画像で渡します</span>
         )}
@@ -254,19 +263,99 @@ function TargetButton({
   );
 }
 
-function PageBox({ label, value, max, onChange }: { label: string; value: number; max: number; onChange: (n: number) => void }) {
+// Small enough that several fit side by side in the column, large enough to tell pages apart.
+const PICK_WIDTH = 64;
+
+/**
+ * Every page as a small picture in one row that scrolls sideways; a click picks a page or lets
+ * it go. With Shift, all the pages from the one clicked before up to this one are picked.
+ */
+function PagePicker({
+  pdf,
+  currentPage,
+  picked,
+  onPick,
+}: {
+  pdf: PDFDocumentProxy;
+  currentPage: number;
+  picked: number[];
+  onPick: (pages: number[]) => void;
+}) {
+  const sizes = usePageSizes(pdf);
+  // State, not a ref, so the row is watched once it exists (it is not drawn while sizes load).
+  const [row, setRow] = useState<HTMLUListElement | null>(null);
+  const itemRefs = useRef<(HTMLLIElement | null)[]>([]);
+  const nearPages = useNearPages(row, itemRefs, sizes);
+  const lastClicked = useRef<number | null>(null);
+
+  // Starts at the page being read, and comes back to it when the reader turns the page. Only
+  // the row itself is scrolled: `scrollIntoView` would also move the column around it.
+  useEffect(() => {
+    const item = itemRefs.current[currentPage - 1];
+    if (row && item) row.scrollLeft = item.offsetLeft - row.offsetLeft - PICK_WIDTH / 2;
+  }, [row, currentPage]);
+
+  if (sizes === null) return <p className="text-muted-foreground">ページを並べています…</p>;
+
+  const full = picked.length >= MAX_PAGES;
+  const click = (pageNumber: number, wholeRun: boolean) => {
+    const from = lastClicked.current;
+    lastClicked.current = pageNumber;
+    if (picked.includes(pageNumber) && !wholeRun) return onPick(picked.filter((n) => n !== pageNumber));
+    const wanted =
+      wholeRun && from !== null
+        ? Array.from({ length: Math.abs(pageNumber - from) + 1 }, (_, i) => Math.min(from, pageNumber) + i)
+        : [pageNumber];
+    // Past the most a chat takes, the ones nearest the page clicked before are kept.
+    const added = wanted.filter((n) => !picked.includes(n)).slice(0, MAX_PAGES - picked.length);
+    // In page order, whatever order they were clicked in: that is the order the pictures go in.
+    onPick([...picked, ...added].sort((a, b) => a - b));
+  };
+
   return (
-    <input
-      aria-label={label}
-      type="number"
-      min={1}
-      max={max}
-      className="border-input bg-background h-6 w-14 rounded-md border px-1 text-center tabular-nums"
-      value={value}
-      onChange={(e) => {
-        const n = Number.parseInt(e.target.value, 10);
-        if (!Number.isNaN(n)) onChange(n);
-      }}
-    />
+    <ul ref={setRow} aria-label="渡すページ" className="flex gap-2 overflow-x-auto px-0.5 pt-1 pb-1.5">
+      {sizes.map((size, i) => {
+        const pageNumber = i + 1;
+        const isPicked = picked.includes(pageNumber);
+        return (
+          <li
+            key={pageNumber}
+            ref={(el) => {
+              itemRefs.current[i] = el;
+            }}
+            data-page={pageNumber}
+            className="shrink-0"
+          >
+            <button
+              type="button"
+              aria-label={`${pageNumber} ページ`}
+              aria-pressed={isPicked}
+              disabled={full && !isPicked}
+              title={full && !isPicked ? `一度に渡せるのは ${MAX_PAGES} ページまでです` : undefined}
+              onClick={(e) => click(pageNumber, e.shiftKey)}
+              className="group flex flex-col items-center gap-0.5 disabled:opacity-40"
+            >
+              <span
+                className={cn(
+                  "relative block overflow-hidden rounded-sm bg-white shadow-sm transition-shadow",
+                  isPicked ? "ring-primary ring-2" : "ring-border ring-1 group-hover:ring-2",
+                )}
+                style={{ width: PICK_WIDTH, height: Math.round((size.height / size.width) * PICK_WIDTH) }}
+              >
+                {nearPages.has(pageNumber) && <ThumbnailCanvas pdf={pdf} pageNumber={pageNumber} width={PICK_WIDTH} />}
+                {isPicked && (
+                  <span className="bg-primary text-primary-foreground absolute top-0.5 right-0.5 rounded-full p-0.5">
+                    <Check className="size-2.5" strokeWidth={3} />
+                  </span>
+                )}
+              </span>
+              <span className={cn("tabular-nums", isPicked ? "text-foreground font-medium" : "text-muted-foreground")}>
+                {pageNumber}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
