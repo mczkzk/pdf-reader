@@ -28,6 +28,7 @@ import type { Annotation } from "@/lib/api/annotations";
 import { getReadingProgress, type ReadingPosition, type ReadingProgress } from "@/lib/api/readingProgress";
 import { readerMessage } from "@/lib/errors";
 import { loadOutline, type OutlineItem } from "@/lib/pdf/outline";
+import { usePageLabels } from "@/lib/pdf/pageLabels";
 import { loadPdf, readBookInfo, type PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 import { clamp } from "@/lib/utils";
 
@@ -245,6 +246,7 @@ function ReadyViewer({
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
   const visible = useVisibleSize(scrollEl);
   const sizes = usePageSizes(pdf);
+  const pageLabels = usePageLabels(pdf);
   const [tool, setTool] = useState<Tool>("select");
   // The AI column shows whether a part is being framed. It learns that from here, the one place
   // that knows: the tool is also taken up by its key and put down by Esc or any other tool.
@@ -573,6 +575,7 @@ function ReadyViewer({
         title={title}
         currentPage={currentPage}
         pageCount={pageCount}
+        pageLabels={pageLabels}
         mode={mode}
         zoom={zoom}
         percent={percent}

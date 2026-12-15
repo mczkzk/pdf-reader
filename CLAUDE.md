@@ -153,6 +153,10 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
       with the app from Finder (`RunEvent::Opened`, kept in `OpenedFiles` until the window takes
       them; `fileAssociations` as an alternate viewer, so it never becomes the default by itself).
       Not yet tried in the real app: both need `npm run tauri dev`, the second a built app
+- [x] The page number printed in the book (`src/lib/pdf/pageLabels.ts`), in a second box in the
+      toolbar, only for books where it differs from counting the PDF's pages: shown, and typed to
+      go to the page an index or the contents names. Everywhere else the app counts PDF pages.
+      The page keeps the width its toolbar needs with that box (`main` in `App.tsx`)
 - Not planned: the Markdown context of SPEC.md 12.1 (the page text and the reader's notes copied
   as text for an outside AI). Pages go to an outside AI as pictures now, which carry the text
   as well as figures, and the AI does not need the reader's notes to follow the book.

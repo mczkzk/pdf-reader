@@ -9,7 +9,12 @@
 // Japanese books often do.
 export function makePdf(
   pageCount: number,
-  { outline: withOutline = false, info, japanese: japaneseBook = false }: { outline?: boolean; info?: { title: string; author: string }; japanese?: boolean } = {},
+  {
+    outline: withOutline = false,
+    info,
+    japanese: japaneseBook = false,
+    printedNumbers = false,
+  }: { outline?: boolean; info?: { title: string; author: string }; japanese?: boolean; printedNumbers?: boolean } = {},
 ): Uint8Array {
   const objs: string[] = [];
   const kids: number[] = [];
@@ -68,7 +73,9 @@ export function makePdf(
     objs[script] = `<< /Type /Annot /Subtype /Link /Rect [100 200 300 250] /Border [0 0 0] /A << /S /URI /URI (javascript:alert(1)) >> >>`;
     objs[kids[1]] = objs[kids[1]].replace("LINKS", `[${toPage5} 0 R ${web} 0 R ${script} 0 R]`);
   }
-  objs[1] = `<< /Type /Catalog /Pages 2 0 R${catalogExtra} >>`;
+  // Like a printed book: four pages of front matter numbered i to iv, then the text from 1.
+  const pageLabels = printedNumbers ? " /PageLabels << /Nums [0 << /S /r >> 4 << /S /D >>] >>" : "";
+  objs[1] = `<< /Type /Catalog /Pages 2 0 R${catalogExtra}${pageLabels} >>`;
   // What the PDF says about itself, where a book's real title is when its file name is not it.
   const infoId = info ? next++ : null;
   if (infoId) objs[infoId] = `<< /Title (${info!.title}) /Author (${info!.author}) >>`;

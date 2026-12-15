@@ -68,6 +68,39 @@ test("after a jump the reader can go back to where they were, and forward again"
   await expect(pageNumber(page)).toHaveValue("2");
 });
 
+test("a book whose printed page numbers differ from the PDF's shows them and can be opened by them", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => (localStorage.clear(), localStorage.setItem("background-ai-paused", "true")));
+  await page.goto("/");
+  await page.evaluate(() => Object.assign(window, { nextPick: "/books/printed-numbers.pdf" }));
+  await page.getByRole("button", { name: "PDF を追加…" }).click();
+  const printed = page.getByRole("textbox", { name: "本に印刷されたページ番号" });
+  await expect(printed).toHaveValue("i");
+
+  // "See p. 12" in the index: the twelfth page of the text, which is the PDF's sixteenth.
+  await printed.fill("12");
+  await printed.press("Enter");
+  await expect(pageNumber(page)).toHaveValue("16");
+  await expect(printed).toHaveValue("12");
+  // Front matter by its Roman number, however it is typed.
+  await printed.fill("III");
+  await printed.press("Enter");
+  await expect(pageNumber(page)).toHaveValue("3");
+  // It was a jump like any other.
+  await expect(page.getByRole("button", { name: "16 ページに戻る" })).toBeVisible();
+
+  // A number no page carries is said to be missing, and the reader stays where they are.
+  await printed.fill("900");
+  await printed.press("Enter");
+  await expect(page.getByRole("alert").filter({ hasText: "その番号のページはありません" })).toBeVisible();
+  await expect(pageNumber(page)).toHaveValue("3");
+});
+
+test("a book numbered like its PDF has no second page number", async ({ page }) => {
+  await openBook(page, "Plain book");
+  await expect(page.getByRole("textbox", { name: "本に印刷されたページ番号" })).toHaveCount(0);
+});
+
 test("going back returns to the same spot of a page, not to its top", async ({ page }) => {
   await openBook(page, "Book with contents");
   await pageNumber(page).fill("2");

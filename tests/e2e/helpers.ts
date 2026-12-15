@@ -22,7 +22,7 @@ export async function openBook(
   await page.locator(".textLayer span").first().waitFor();
 }
 
-export const pageNumber = (page: Page) => page.getByRole("textbox", { name: "ページ番号" });
+export const pageNumber = (page: Page) => page.getByRole("textbox", { name: "ページ番号", exact: true });
 
 /** The scrolling area that holds the pages. */
 export const pageArea = (page: Page) => page.locator("main .overflow-auto").first();

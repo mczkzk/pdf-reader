@@ -244,7 +244,7 @@ export function AskSection({
         )}
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" className="flex-1" disabled={busy || framing} onClick={() => void ask()}>
           <Send />
           {busy ? "準備しています…" : "解説を頼む"}

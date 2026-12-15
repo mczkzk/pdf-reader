@@ -421,7 +421,7 @@ function App() {
       {/* The page is what is read, so it keeps the width its toolbar needs on one row: the panes
           beside it give way first (see ResizablePane). Only when they cannot get narrower does
           the page, down to its smallest width. */}
-      <main className="min-w-[280px] flex-[1_1_700px]">
+      <main className="min-w-[280px] flex-[1_1_772px]">
         {selected && !selected.fileExists ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
             <p className="text-sm font-medium">「{selected.title}」のファイルが見つかりません。</p>

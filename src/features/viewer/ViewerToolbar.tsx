@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { pageWithLabel } from "@/lib/pdf/pageLabels";
 import { cn } from "@/lib/utils";
 
 import { MAX_PERCENT, MIN_PERCENT, PRESET_PERCENTS, stepZoom, type Zoom } from "./zoom";
@@ -20,6 +21,8 @@ type Props = {
   title: string;
   currentPage: number;
   pageCount: number;
+  /** The page numbers printed in the book, when they are not simply 1, 2, 3 (see `pageLabels.ts`). */
+  pageLabels: string[] | null;
   mode: ViewMode;
   zoom: Zoom;
   /** The zoom actually on screen, also when a "fit" choice is selected. */
@@ -43,6 +46,7 @@ export function ViewerToolbar({
   title,
   currentPage,
   pageCount,
+  pageLabels,
   mode,
   zoom,
   percent,
@@ -88,6 +92,9 @@ export function ViewerToolbar({
         </Button>
         {/* Keyed by page so the box shows the new page number whenever the page changes elsewhere. */}
         <PageNumberInput key={currentPage} currentPage={currentPage} pageCount={pageCount} onGoToPage={onGoToPage} />
+        {pageLabels && (
+          <PrintedNumberInput key={`printed-${currentPage}`} currentPage={currentPage} pageLabels={pageLabels} onGoToPage={onGoToPage} />
+        )}
         <Button
           variant="ghost"
           size="icon-sm"
@@ -177,6 +184,62 @@ function PageNumberInput({
         }}
       />
       <span className="text-muted-foreground">/ {pageCount}</span>
+    </label>
+  );
+}
+
+/**
+ * The number printed on the page, in a box of its own beside the count of PDF pages: the reader
+ * comes with a number from the contents or the index ("see p. 120"), which is this one, while
+ * everything else in the app counts the PDF's pages.
+ */
+function PrintedNumberInput({
+  currentPage,
+  pageLabels,
+  onGoToPage,
+}: {
+  currentPage: number;
+  pageLabels: string[];
+  onGoToPage: (pageNumber: number) => void;
+}) {
+  const printed = pageLabels[currentPage - 1] ?? "";
+  const [text, setText] = useState(printed);
+  const [unknown, setUnknown] = useState(false);
+
+  function commit() {
+    const page = pageWithLabel(pageLabels, text);
+    // No page carries that number: say so in the box instead of silently putting the old one back.
+    if (page === null) setUnknown(true);
+    else if (page === currentPage) setText(printed);
+    else onGoToPage(page);
+  }
+
+  return (
+    // Set apart by a line: without it "/ 40" and this box's label read as one phrase.
+    <label
+      className="relative ml-1 flex shrink-0 items-center gap-1 border-l pl-2 text-xs whitespace-nowrap tabular-nums"
+      title="本に印刷されているページ番号 (目次や索引に書かれている番号)"
+    >
+      <span className="text-muted-foreground">p.</span>
+      <input
+        aria-label="本に印刷されたページ番号"
+        aria-invalid={unknown}
+        className="border-input bg-background aria-invalid:border-destructive aria-invalid:text-destructive h-7 w-9 rounded-md border px-1 text-center"
+        value={text}
+        onChange={(e) => (setText(e.target.value), setUnknown(false))}
+        onFocus={(e) => e.target.select()}
+        onBlur={() => (setText(printed), setUnknown(false))}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") commit();
+          if (e.key === "Escape") e.currentTarget.blur();
+        }}
+      />
+      {/* Under the box, so that saying it moves nothing in the toolbar. */}
+      {unknown && (
+        <span role="alert" className="bg-destructive absolute top-full right-0 z-50 mt-1 rounded-md px-2 py-1 text-white shadow-md">
+          その番号のページはありません
+        </span>
+      )}
     </label>
   );
 }
