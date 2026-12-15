@@ -83,6 +83,8 @@ type Props = {
   /** Called with `null` while the PDF is loading, then with its table of contents (empty if none). */
   onOutlineChange: (outline: OutlineItem[] | null) => void;
   onCurrentPageChange: (pageNumber: number) => void;
+  /** Called with the pages on screen together: one, or the two of an open book. */
+  onShownPagesChange: (pageNumbers: number[]) => void;
   /** Called with the parsed PDF once it is open, and with `null` while loading or after closing. */
   onPdfChange: (pdf: PDFDocumentProxy | null) => void;
   /** Called once with the book and its parsed PDF together, when it has been opened. */
@@ -238,6 +240,7 @@ function ReadyViewer({
   readAloudPlayer,
   onTextHover,
   onCurrentPageChange,
+  onShownPagesChange,
   ref,
 }: ReadyViewerProps) {
   const pageCount = pdf.numPages;
@@ -527,6 +530,7 @@ function ReadyViewer({
   const onCurrentPageChangeRef = useRef(onCurrentPageChange);
   onCurrentPageChangeRef.current = onCurrentPageChange;
   useEffect(() => onCurrentPageChangeRef.current(currentPage), [currentPage]);
+  useEffect(() => onShownPagesChange(shownPages), [shownPages, onShownPagesChange]);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {

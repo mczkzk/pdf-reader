@@ -75,6 +75,13 @@ function App() {
   const autoBackup = useAutoBackup();
   const [outline, setOutline] = useState<OutlineItem[] | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
+  // The pages on screen together: one, or the two of an open book. Kept as it is when the same
+  // pages are reported again, so what follows it is not redone.
+  const [shownPages, setShownPages] = useState<number[]>([1]);
+  const showPages = useCallback(
+    (pages: number[]) => setShownPages((current) => (current.join() === pages.join() ? current : pages)),
+    [],
+  );
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>("library");
   const [searchFocusRequest, setSearchFocusRequest] = useState(0);
@@ -94,7 +101,9 @@ function App() {
     bookLanguage: selected?.language ?? null,
     translateEveryPage: selected?.language === "english" && selected.languageByReader,
     outline,
-    currentPage,
+    // The first of the pages on screen: the worker translates it and the one after it, which
+    // in an open book is the page beside it.
+    currentPage: shownPages[0],
     translationOpen,
     isChatBusy: () => assistantWritingRef.current,
   });
@@ -448,6 +457,7 @@ function App() {
             onMetadataSaved={replaceDocument}
             onOutlineChange={setOutline}
             onCurrentPageChange={setCurrentPage}
+            onShownPagesChange={showPages}
             onPdfChange={setPdf}
             onOpened={covers.ensure}
             search={sidebarTab === "search" ? search.onPages : NO_SEARCH}
@@ -480,18 +490,26 @@ function App() {
           onToggle={toggleTranslation}
           actions={<WorkerStatus progress={translation.progress} onPausedChange={translation.setPaused} />}
         >
-          <TranslationPane
-            pageNumber={currentPage}
-            state={translation.pages.get(currentPage)}
-            hovered={marked}
-            onHover={setHovered}
-            onJump={jumpOrRead}
-            onRetranslate={translation.retranslate}
-            onRetry={translation.retry}
-            bookLanguage={selected.language}
-            bookLanguageByReader={selected.languageByReader}
-            onSetBookLanguage={setSelectedLanguage}
-          />
+          {/* One for each page on screen: in an open book the left page above the right one,
+              each scrolling by itself, so neither translation has to be looked for. */}
+          <div className="flex min-h-0 flex-1 flex-col divide-y">
+            {shownPages.map((pageNumber, place) => (
+              <TranslationPane
+                // By its place, not its page: turning the page fills the same pane again.
+                key={place}
+                pageNumber={pageNumber}
+                state={translation.pages.get(pageNumber)}
+                hovered={marked}
+                onHover={setHovered}
+                onJump={jumpOrRead}
+                onRetranslate={translation.retranslate}
+                onRetry={translation.retry}
+                bookLanguage={selected.language}
+                bookLanguageByReader={selected.languageByReader}
+                onSetBookLanguage={setSelectedLanguage}
+              />
+            ))}
+          </div>
         </PanelColumn>
       )}
       {selected && pdf && (

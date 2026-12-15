@@ -227,3 +227,30 @@ test("a Japanese book is found to be one, said to be one, and not translated, al
   await page.goto("/");
   await expect(pane(page).getByText("訳1。").first()).toBeVisible();
 });
+
+test("in an open book both pages are translated, the left one above the right one", async ({ page }) => {
+  await openBook(page, "Plain book");
+  await page.getByRole("button", { name: "見開き (2 ページ並べて)" }).click();
+  await page.getByRole("button", { name: "次のページ" }).click();
+  await page.keyboard.press("Meta+t");
+
+  // Only the left page's translation was shown; the right page had to be clicked to get its own.
+  const left = pane(page).getByText("2 ページ", { exact: true });
+  const right = pane(page).getByText("3 ページ", { exact: true });
+  await expect(left).toBeVisible();
+  await expect(right).toBeVisible();
+  expect((await right.boundingBox())!.y).toBeGreaterThan((await left.boundingBox())!.y);
+  await expect(pane(page).getByText("訳1。").first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("store") ?? "{}").translations ?? {}).length)).toBeGreaterThanOrEqual(2);
+
+  // Touching the right page changes which page the app follows, not what is translated.
+  await page.locator('main [data-page="3"] .textLayer').click({ position: { x: 5, y: 5 } });
+  await expect(pageNumber(page)).toHaveValue("3");
+  await expect(left).toBeVisible();
+  await expect(right).toBeVisible();
+
+  // One page at a time again: one translation.
+  await page.getByRole("button", { name: "1 ページずつ" }).click();
+  await expect(left).toHaveCount(0);
+  await expect(right).toBeVisible();
+});
