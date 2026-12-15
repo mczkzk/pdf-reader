@@ -276,14 +276,24 @@ export function useBookWorker({
       setPage(page, { status: "done", data: saved.data, model: saved.model, writingNotes: true });
       const pageText = await getPageText(pdf, page);
       const sentences = saved.data.paragraphs.flatMap((p) => p.sentences);
-      const notes = await explainExpressions({
-        model: ai.model,
-        text: saved.data.paragraphs.map((p) => p.sentences.map((s) => s.source).join(" ")).join("\n\n"),
-        skipThinking: ai.skipThinking,
-        signal: job,
-      });
+      // A page with nothing to read is not sent at all. Asked about nothing, the AI hands back
+      // the examples from its instructions ("come up with", "whereas") as if they were found.
+      const notes =
+        sentences.length === 0
+          ? []
+          : await explainExpressions({
+              model: ai.model,
+              text: saved.data.paragraphs.map((p) => p.sentences.map((s) => s.source).join(" ")).join("\n\n"),
+              skipThinking: ai.skipThinking,
+              signal: job,
+            });
       if (job.aborted) return;
-      const data: TranslationData = { ...saved.data, notes: notes.map((n) => ({ ...n, ...locate(n, sentences, pageText) })) };
+      // Only notes whose expression really is on the page are kept, for the same reason: the
+      // AI was told to copy it from the text, so one that is not there was made up.
+      const data: TranslationData = {
+        ...saved.data,
+        notes: notes.map((n) => ({ ...n, ...locate(n, sentences, pageText) })).filter((n) => n.start !== undefined),
+      };
       await savePageTranslation(documentId, page, saved.model, data);
       setPage(page, { status: "done", data, model: saved.model, writingNotes: false });
     };

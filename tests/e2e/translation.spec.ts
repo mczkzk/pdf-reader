@@ -126,6 +126,20 @@ test("the reader can overrule the app's guess of a page's language, and that is 
   await expect(notTranslated).toHaveCount(0);
 });
 
+test("a note about an expression that is not on the page is left out", async ({ page }) => {
+  // The stand-in AI, like a real one now and then, hands back "watch out for" for any page:
+  // it is one of the examples in the instructions it is given. This page does not have it.
+  await openBook(page, "Book with contents");
+  await pageNumber(page).fill("2");
+  await pageNumber(page).press("Enter");
+  await page.keyboard.press("Meta+t");
+  await expect(pane(page).getByText("2 ページ")).toBeVisible();
+  await expect(pane(page).getByText("訳1。").first()).toBeVisible();
+  // The line about notes goes away once they are written (here: none worth keeping).
+  await expect(pane(page).getByText(/難しい英語の表現の解説/)).toHaveCount(0, { timeout: 15_000 });
+  await expect(pane(page).locator("dl[aria-label='英語の表現']")).toHaveCount(0);
+});
+
 test("calling a book Japanese and then English again keeps the translations it already has", async ({ page }) => {
   await page.keyboard.press("Meta+t");
   await expect(pane(page).getByText("訳1。").first()).toBeVisible();

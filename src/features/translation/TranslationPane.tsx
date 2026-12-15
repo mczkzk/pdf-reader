@@ -53,7 +53,9 @@ export const TranslationPane = memo(function TranslationPane({
 
   const paragraphs =
     state?.status === "translating" ? state.paragraphs : state?.status === "done" ? state.data.paragraphs : null;
-  const notes = state?.status === "done" ? state.data.notes : undefined;
+  // Notes saved by older versions for expressions that are not on the page (made up by the AI)
+  // are not shown; none are saved any more.
+  const notes = state?.status === "done" ? state.data.notes?.filter((n) => n.start !== undefined) : undefined;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -205,16 +207,6 @@ export const TranslationPane = memo(function TranslationPane({
             </div>
           );
         })}
-        {/* Notes whose expression could not be found on the page are kept, at the end. */}
-        {notes && notes.some((n) => n.start === undefined) && (
-          <ExpressionNotes
-            pageNumber={pageNumber}
-            notes={notes.filter((n) => n.start === undefined)}
-            hovered={hovered}
-            onHover={onHover}
-            onJump={onJump}
-          />
-        )}
       </div>
     </div>
   );
