@@ -29,6 +29,8 @@ export type Store = {
   nextId: number;
 };
 
+// The backups written since the page was loaded, which stands for one run of the app.
+const backedUp = new Set<string>();
 const testWindow = window as unknown as { calls: string[]; copiedPictures: number[] };
 // The sizes in bytes of the page pictures saved for copying.
 const pictures: number[] = [];
@@ -262,8 +264,15 @@ const handlers: Handlers = {
   export_backup: () => null,
   import_backup: () => "/data/library.before-restore.bak.db",
   // A folder named as on a disk that is not connected is not there, like in Rust.
-  auto_backup: (_s, { folder, day }) =>
-    folder.startsWith("/Volumes/Unplugged") ? { status: "missing" } : { status: "written", path: `${folder}/pdf-reader-auto-${day}.db` },
+  auto_backup(_s, { folder, day }) {
+    if (folder.startsWith("/Volumes/Unplugged")) return { status: "missing" };
+    // Like the Rust side: written once, then "unchanged" for as long as this run of the app
+    // lasts (the tests change nothing in between that would call for another).
+    const path = `${folder}/pdf-reader-auto-${day}.db`;
+    if (backedUp.has(path)) return { status: "unchanged" };
+    backedUp.add(path);
+    return { status: "written", path };
+  },
 };
 
 /** Takes the place of Tauri's `invoke`. A refused command rejects with its text, like Tauri. */

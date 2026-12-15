@@ -48,10 +48,14 @@ export function useAutoBackup() {
         const now = new Date();
         // The date where the reader is (YYYY-MM-DD), so "today's backup" means their today.
         const result = await autoBackup(folder, now.toLocaleDateString("sv-SE"));
-        if (cancelled) return;
-        if (result.status === "written") {
+        // Noted before anything else: the backup was written whether or not this run is still
+        // the one being listened to. (While developing, React starts everything twice: the
+        // first run got "written" and was dropped, the second got "unchanged", and the time
+        // shown stayed at an older backup.) Not if the reader has picked another folder since.
+        if (result.status === "written" && localStorage.getItem(FOLDER_KEY) === folder) {
           localStorage.setItem(LAST_KEY, now.toISOString());
         }
+        if (cancelled) return;
         const lastAt = savedTime();
         setState({ status: result.status === "missing" ? "waiting" : "on", folder, lastAt });
       } catch (e) {

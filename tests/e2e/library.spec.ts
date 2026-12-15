@@ -68,9 +68,13 @@ test("the library is backed up by itself into a folder chosen once, also after a
   await expect(bar.getByTitle("/Volumes/Disk/backups")).toBeVisible();
   await expect(bar.getByRole("status")).toContainText("自動バックアップ済み (今日");
 
-  // The folder is remembered: the next start backs up without being asked.
+  // The folder is remembered: the next start backs up without being asked, and the time shown
+  // is that backup's, not the one before.
+  const lastBackup = () => page.evaluate(() => localStorage.getItem("auto-backup-last"));
+  const before = await lastBackup();
   await page.goto("/");
   await expect(bar.getByRole("status")).toContainText("自動バックアップ済み (今日");
+  await expect.poll(lastBackup).not.toBe(before);
   expect(await page.evaluate(() => (window as unknown as { calls: string[] }).calls)).toContain("auto_backup");
 
   await bar.getByRole("button", { name: "バックアップの操作" }).click();
