@@ -66,7 +66,9 @@ test("the library is backed up by itself into a folder chosen once, also after a
   // The folder by its own name; where it is in full on hover.
   await expect(bar).toContainText("backups");
   await expect(bar.getByTitle("/Volumes/Disk/backups")).toBeVisible();
-  await expect(bar.getByRole("status")).toContainText("自動バックアップ済み (今日");
+  // The time shown is when the backup was last made sure of, not when its file was last
+  // written: an unchanged library is not written again, and an old time reads as "stopped".
+  await expect(bar.getByRole("status")).toContainText(/自動バックアップ済み \(今日 \d+:\d+ 確認\)/);
 
   // The folder is remembered: the next start backs up without being asked, and the time shown
   // is that backup's, not the one before.

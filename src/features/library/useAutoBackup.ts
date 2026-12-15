@@ -19,8 +19,13 @@ function savedTime(): string | null {
 
 export type AutoBackupState =
   | { status: "off" }
-  /** `lastAt`: when a backup was last written there (an ISO time), or `null` if never. */
-  | { status: "on"; folder: string; lastAt: string | null }
+  /**
+   * `lastAt`: when a backup was last written there (an ISO time), or `null` if never.
+   * `checkedAt`: when the app last made sure, in this run, that the backup has everything
+   * the library has. An unchanged library is not written again, so `lastAt` alone can be hours
+   * old while nothing is missing, and reads as if backups had stopped.
+   */
+  | { status: "on"; folder: string; lastAt: string | null; checkedAt: string | null }
   /** The folder is not there now, typically because its disk is not connected. */
   | { status: "waiting"; folder: string; lastAt: string | null }
   | { status: "error"; folder: string; message: string };
@@ -34,7 +39,7 @@ export function useAutoBackup() {
   // Shown as on from the first moment, with the time known from before, not as off until the
   // first backup of this run has answered.
   const [state, setState] = useState<AutoBackupState>(() =>
-    folder === null ? { status: "off" } : { status: "on", folder, lastAt: savedTime() },
+    folder === null ? { status: "off" } : { status: "on", folder, lastAt: savedTime(), checkedAt: null },
   );
 
   useEffect(() => {
@@ -58,7 +63,11 @@ export function useAutoBackup() {
         }
         if (cancelled) return;
         const lastAt = savedTime();
-        setState({ status: result.status === "missing" ? "waiting" : "on", folder, lastAt });
+        setState(
+          result.status === "missing"
+            ? { status: "waiting", folder, lastAt }
+            : { status: "on", folder, lastAt, checkedAt: new Date().toISOString() },
+        );
       } catch (e) {
         if (!cancelled) setState({ status: "error", folder, message: readerMessage(e) });
       }

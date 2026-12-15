@@ -68,13 +68,20 @@ function Status({ auto, onChooseFolder }: { auto: AutoBackupState; onChooseFolde
     error: { icon: ShieldAlert, tone: "text-destructive" },
   }[auto.status];
   const last = auto.status !== "error" && auto.lastAt ? when(auto.lastAt) : null;
+  // The time the reader cares about: up to when their work is known to be in the backup.
+  const checked = auto.status === "on" && auto.checkedAt ? when(auto.checkedAt) : null;
+  const about =
+    checked && last && checked !== last
+      ? `${auto.folder}\nファイルを書いたのは${last}。それからデータに変更がないので、書き直していません。`
+      : auto.folder;
   return (
     // The whole path is long; the folder's own name is enough to recognize it, the rest on hover.
-    <div className="flex min-w-0 flex-1 items-center gap-2 py-1 text-xs" title={auto.folder}>
+    <div className="flex min-w-0 flex-1 items-center gap-2 py-1 text-xs" title={about}>
       <look.icon className={cn("size-4 shrink-0", look.tone)} />
       <div className="min-w-0 flex-1">
         <p role={auto.status === "error" ? "alert" : "status"} className={cn("truncate", auto.status !== "on" && look.tone)}>
-          {auto.status === "on" && (last ? `自動バックアップ済み (${last})` : "自動バックアップ: オン")}
+          {auto.status === "on" &&
+            (checked ? `自動バックアップ済み (${checked} 確認)` : last ? `自動バックアップ済み (${last})` : "自動バックアップ: オン")}
           {auto.status === "waiting" && "保存先が見つかりません"}
           {auto.status === "error" && `保存できませんでした: ${auto.message}`}
         </p>
