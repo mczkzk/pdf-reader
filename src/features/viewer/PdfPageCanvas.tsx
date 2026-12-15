@@ -62,12 +62,18 @@ export const PdfPageCanvas = memo(function PdfPageCanvas({
   const scaleRef = useRef(scale);
   scaleRef.current = scale;
   const [error, setError] = useState<string | null>(null);
+  // Some PDFs give their sizes in a unit larger than a point; the text has to grow with it.
+  const [userUnit, setUserUnit] = useState(1);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
     let cancelled = false;
+    // What the canvas holds is not this page until the drawing below has finished. Whoever
+    // takes a picture of the page (the ask section) waits for the mark set at the end.
+    delete canvas.dataset.drawn;
+    setError(null);
     let renderTask: ReturnType<Awaited<ReturnType<PDFDocumentProxy["getPage"]>>["render"]> | null = null;
 
     (async () => {
@@ -83,9 +89,10 @@ export const PdfPageCanvas = memo(function PdfPageCanvas({
         canvas.style.width = `${Math.floor(viewport.width / pixelRatio)}px`;
         canvas.style.height = `${Math.floor(viewport.height / pixelRatio)}px`;
 
+        setUserUnit(page.userUnit || 1);
         renderTask = page.render({ canvas, viewport });
         await renderTask.promise;
-        setError(null);
+        if (!cancelled) canvas.dataset.drawn = String(pageNumber);
       } catch (e) {
         // A newer render replaced this one: not an error the user needs to see.
         if (cancelled || (e instanceof Error && e.name === "RenderingCancelledException")) return;
@@ -236,17 +243,21 @@ export const PdfPageCanvas = memo(function PdfPageCanvas({
     };
   }, []);
 
-  if (error) {
-    return <p className="text-destructive text-sm">{pageNumber} ページを表示できませんでした。{error}</p>;
-  }
   return (
     <>
+      {/* Shown over the canvas, which stays: this component draws the next page too (one page
+          at a time), and with its canvas gone no later page could be drawn. */}
+      {error && (
+        <p className="text-destructive bg-background absolute inset-0 z-40 p-4 text-sm">
+          {pageNumber} ページを表示できませんでした。{error}
+        </p>
+      )}
       <canvas ref={canvasRef} className="block bg-white" />
       <AnnotationShapes annotations={annotations.annotations} scale={scale} />
       <div
         ref={textLayerRef}
         className="textLayer"
-        style={{ "--total-scale-factor": scale } as React.CSSProperties}
+        style={{ "--total-scale-factor": scale * userUnit } as React.CSSProperties}
       />
       <PageLinkLayer pdf={pdf} pageNumber={pageNumber} scale={scale} onGoToPage={onGoToPage} />
       <AnnotationControls {...annotations} pageNumber={pageNumber} scale={scale} textLayerRef={textLayerRef} />

@@ -64,7 +64,13 @@ function inBrowser(id: string, label: string, linkFor: (question: string) => str
 
 /** Copies one picture, as a picture. */
 async function copyCapture(capture: Capture): Promise<void> {
-  await writeImage(await Image.new(new Uint8Array(capture.rgba.buffer), capture.width, capture.height));
+  const image = await Image.new(new Uint8Array(capture.rgba.buffer), capture.width, capture.height);
+  try {
+    await writeImage(image);
+  } finally {
+    // The picture is held outside the page (several megabytes each) until it is let go.
+    await image.close().catch(() => undefined);
+  }
 }
 
 // The first one is the default.

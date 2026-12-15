@@ -266,6 +266,8 @@ function ReadyViewer({
   const lastScrollRef = useRef({ top: 0, left: 0 });
   // Which pages exist on screen in continuous mode: those near the visible part.
   const [pageWindow, setPageWindow] = useState<PageWindow>({ first: 0, last: 0 });
+  // Where the last jump (`reveal`) left the screen, until the reader scrolls away from it.
+  const jumpedToRef = useRef<{ top: number } | null>(null);
   const syncPageWindow = useCallback(() => {
     const { layout, mode } = latest.current;
     if (!scrollEl || layout === null || mode !== "continuous") return;
@@ -309,6 +311,12 @@ function ReadyViewer({
       scheduleSave();
       syncPageWindow();
       if (mode !== "continuous" || tops === null) return;
+      // Still where a jump put the reader: the page jumped to stays the current one. Near the
+      // end of the book the screen cannot scroll far enough to bring it to the reading line,
+      // and the rules below would name the last page instead.
+      const jumped = jumpedToRef.current;
+      if (jumped && Math.abs(el.scrollTop - jumped.top) < 1) return;
+      jumpedToRef.current = null;
       // The last pages may be too short to ever reach the reading line, so scrolling to the very
       // end counts as being on the last page.
       const atEnd = el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
@@ -389,12 +397,13 @@ function ReadyViewer({
       if (!spot) {
         // A page opened in single mode starts at its top, like turning a page in a book.
         scrollTo(now.mode === "continuous" ? scrollTopForPage(now.layout, index, viewHeight) : 0, left);
-        return;
+      } else {
+        const yPx = spot.y * now.scale;
+        const onScreen = now.layout.tops[index] + yPx - scrollEl.scrollTop;
+        if (spot.onlyIfHidden && onScreen >= 24 && onScreen <= viewHeight - 24) return;
+        scrollTo(scrollTopForSpot(now.layout, index, yPx, viewHeight, spot.aim), left);
       }
-      const yPx = spot.y * now.scale;
-      const onScreen = now.layout.tops[index] + yPx - scrollEl.scrollTop;
-      if (spot.onlyIfHidden && onScreen >= 24 && onScreen <= viewHeight - 24) return;
-      scrollTo(scrollTopForSpot(now.layout, index, yPx, viewHeight, spot.aim), left);
+      jumpedToRef.current = { top: scrollEl.scrollTop };
     },
     [scrollEl, pageCount, scrollTo],
   );

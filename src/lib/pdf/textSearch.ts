@@ -59,9 +59,9 @@ export async function getPageText(pdf: PDFDocumentProxy, pageNumber: number): Pr
 
 /** Start positions of every match, ignoring upper and lower case. */
 export function findMatches(text: string, query: string): number[] {
-  const needle = query.toLowerCase();
+  const needle = sameCase(query);
   if (needle === "") return [];
-  const haystack = text.toLowerCase();
+  const haystack = sameCase(text);
   const starts: number[] = [];
   let from = 0;
   for (;;) {
@@ -70,6 +70,21 @@ export function findMatches(text: string, query: string): number[] {
     starts.push(at);
     from = at + needle.length;
   }
+}
+
+/**
+ * Lower case, with every character still at its own position. A few letters turn into two when
+ * lowered ("İ"), which would shift every match after them; those are left as they are.
+ */
+function sameCase(text: string): string {
+  const lower = text.toLowerCase();
+  if (lower.length === text.length) return lower;
+  let out = "";
+  for (const ch of text) {
+    const l = ch.toLowerCase();
+    out += l.length === ch.length ? l : ch;
+  }
+  return out;
 }
 
 /**

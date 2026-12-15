@@ -38,7 +38,12 @@ http
       res.writeHead(204, cors);
       return res.end();
     }
-    if (req.url === "/api/tags") return json(res, { models: [{ name: MODEL }] });
+    if (req.url === "/api/tags") {
+      // A model that runs on a server elsewhere is listed first, as a signed-in Ollama does.
+      return json(res, {
+        models: [{ name: "big-model:cloud", remote_host: "https://example.invalid", remote_model: "big-model" }, { name: MODEL }],
+      });
+    }
     // For tests to check what the app sent.
     if (req.url === "/last-chat") return json(res, lastChat);
     let body = "";

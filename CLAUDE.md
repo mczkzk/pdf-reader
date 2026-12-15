@@ -56,7 +56,8 @@ The `sqlite3` CLI does not enable foreign keys by default, so `ON DELETE CASCADE
 - Errors shown to the reader go through `readerMessage` (`src/lib/errors.ts`); Rust error texts
   (`error.rs`) are Japanese because they are shown as they are.
 - No network access at runtime: no remote fonts, CDNs, telemetry. The app itself only talks to a
-  local Ollama at `http://127.0.0.1:11434` (`src/lib/ai/ollama.ts`). Book content leaves the
+  local Ollama at `http://127.0.0.1:11434` (`src/lib/ai/ollama.ts`). Models that a signed-in
+  Ollama would run on a server elsewhere are never offered (`listModels`). Book content leaves the
   machine only when the reader presses a button in "外部の AI に聞く" (`src/features/ask/`): the app
   then opens Claude, ChatGPT or Gemini with the question, and copies a picture for the reader to
   paste. No API keys, no requests of its own.

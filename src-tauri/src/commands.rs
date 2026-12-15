@@ -57,6 +57,7 @@ pub fn add_document(db: State<'_, Database>, path: String) -> AppResult<Document
         .map(|stem| stem.to_string_lossy().into_owned())
         .unwrap_or_else(|| path.clone());
 
+    let library = db.generation();
     let (document, known) = {
         let conn = db.conn()?;
         let document = documents::insert_or_get(&conn, &path, &title)?;
@@ -66,7 +67,7 @@ pub fn add_document(db: State<'_, Database>, path: String) -> AppResult<Document
     if !known {
         // Read without holding the database, so saves from the rest of the app are not kept waiting.
         let hash = content_hash::of_file(file_path)?;
-        let conn = db.conn()?;
+        let conn = db.conn_if_same_library(library)?;
         documents::set_content_hash(&conn, document.id, &hash)?;
     }
     Ok(document.into())
@@ -111,7 +112,8 @@ pub async fn read_document_file(db: State<'_, Database>, id: i64) -> AppResult<R
 pub enum FileMatch {
     Same,
     Different,
-    /// The book's own file has not been read since fingerprints were kept, so nothing to compare.
+    /// The book has no fingerprint yet (it was added before they were kept) and its own file is
+    /// gone, so there is nothing to compare with.
     Unknown,
 }
 
@@ -124,11 +126,27 @@ pub fn compare_document_file(
     path: String,
 ) -> AppResult<FileMatch> {
     ensure_pdf(Path::new(&path))?;
-    let known = {
+    let library = db.generation();
+    let (known, own_path) = {
         let conn = db.conn()?;
         // Refused here already, so the reader is not asked about a file that cannot be used.
         documents::ensure_not_another_book(&conn, id, &path)?;
-        documents::content_hash(&conn, id)?
+        (
+            documents::content_hash(&conn, id)?,
+            documents::get(&conn, id)?.file_path,
+        )
+    };
+    let known = match known {
+        Some(hash) => Some(hash),
+        // No fingerprint yet: taken now from the book's own file, if that is still where it was.
+        None => match content_hash::of_file(Path::new(&own_path)) {
+            Ok(hash) => {
+                let conn = db.conn_if_same_library(library)?;
+                documents::set_content_hash(&conn, id, &hash)?;
+                Some(hash)
+            }
+            Err(_) => None,
+        },
     };
     Ok(match known {
         None => FileMatch::Unknown,
@@ -142,8 +160,10 @@ pub fn compare_document_file(
 #[tauri::command(async)]
 pub fn relink_document(db: State<'_, Database>, id: i64, path: String) -> AppResult<DocumentEntry> {
     ensure_pdf(Path::new(&path))?;
+    let library = db.generation();
     let hash = content_hash::of_file(Path::new(&path))?;
-    let conn = db.conn()?;
+    // A backup restored while the file was read may hold another book under this id.
+    let conn = db.conn_if_same_library(library)?;
     let document = documents::relink(&conn, id, &path)?;
     documents::set_content_hash(&conn, id, &hash)?;
     Ok(document.into())

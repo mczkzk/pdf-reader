@@ -91,7 +91,12 @@ export function chapterAt(items: OutlineItem[], pageNumber: number, pageCount: n
     located.forEach((item, i) => {
       if (item.pageNumber <= pageNumber) index = i;
     });
-    if (index === -1) return chapter;
+    if (index === -1) {
+      // Before the first entry of this level. Inside a long part that is its opening pages
+      // only, not the whole part: its chapters are found on their own pages.
+      if (chapter && located.length > 0) return { ...chapter, lastPage: Math.max(chapter.firstPage, located[0].pageNumber - 1) };
+      return chapter;
+    }
     const item = located[index];
     const next = located[index + 1]?.pageNumber;
     const lastPage: number = next !== undefined ? Math.max(item.pageNumber, next - 1) : (chapter?.lastPage ?? pageCount);

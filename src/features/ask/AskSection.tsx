@@ -38,6 +38,20 @@ const MAX_PAGES = 10;
  * to select), a framed part of a page, or several pages as one picture each. Several pages are
  * not joined into one picture, because the services shrink a tall picture until it cannot be read.
  */
+/**
+ * The canvas of a page, once the page is drawn on it. Right after a page turn the canvas is
+ * there but still holds the page before (or half of the new one), which would go out under
+ * the new page's number. `null` if it does not get drawn within a few seconds.
+ */
+async function drawnCanvas(pageNumber: number): Promise<HTMLCanvasElement | null> {
+  for (let waited = 0; waited < 5000; waited += 50) {
+    const canvas = document.querySelector<HTMLCanvasElement>(`main [data-page="${pageNumber}"] canvas`);
+    if (canvas?.dataset.drawn === String(pageNumber)) return canvas;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return null;
+}
+
 export function AskSection({
   currentPage,
   pageCount,
@@ -85,7 +99,7 @@ export function AskSection({
           },
         };
       } else {
-        const canvas = document.querySelector<HTMLCanvasElement>(`main [data-page="${currentPage}"] canvas`);
+        const canvas = await drawnCanvas(currentPage);
         const page = canvas && captureWholePage(canvas, currentPage);
         if (!page) throw new Error("このページはまだ表示されていません");
         passage = { pageNumber: currentPage };

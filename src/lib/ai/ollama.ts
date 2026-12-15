@@ -27,12 +27,27 @@ async function failed(response: Response): Promise<OllamaError> {
   return new OllamaError("status", `Ollama answered ${response.status}${detail ? `: ${detail}` : ""}`);
 }
 
-/** The models installed in Ollama. Rejects when Ollama is not running. */
+type ListedModel = { name?: unknown; remote_host?: unknown; remote_model?: unknown };
+
+/**
+ * A model that Ollama only passes on to a server elsewhere. A signed-in Ollama lists these next
+ * to the installed ones, and using one would send the book's text off this Mac without the
+ * reader having asked for it, so they are never offered.
+ */
+function runsElsewhere(model: ListedModel): boolean {
+  if (model.remote_host || model.remote_model) return true;
+  return typeof model.name === "string" && /(-|:)cloud$/.test(model.name);
+}
+
+/** The models installed in Ollama that run on this Mac. Rejects when Ollama is not running. */
 export async function listModels(signal?: AbortSignal): Promise<string[]> {
   const response = await fetch(`${OLLAMA_URL}/api/tags`, { signal });
   if (!response.ok) throw await failed(response);
-  const body = (await response.json()) as { models?: { name?: unknown }[] };
-  return (body.models ?? []).map((m) => m.name).filter((name): name is string => typeof name === "string");
+  const body = (await response.json()) as { models?: ListedModel[] };
+  return (body.models ?? [])
+    .filter((m) => !runsElsewhere(m))
+    .map((m) => m.name)
+    .filter((name): name is string => typeof name === "string");
 }
 
 /** The model the reader chose earlier, if any. */

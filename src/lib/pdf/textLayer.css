@@ -29,6 +29,19 @@
   caret-color: CanvasText;
   z-index: 0;
 
+  /* A page stored turned on its side: PDF.js lays the text out unturned and marks the layer. */
+  &[data-main-rotation="90"] {
+    transform: rotate(90deg) translateY(-100%);
+  }
+
+  &[data-main-rotation="180"] {
+    transform: rotate(180deg) translate(-100%, -100%);
+  }
+
+  &[data-main-rotation="270"] {
+    transform: rotate(270deg) translateX(-100%);
+  }
+
   :is(span, br) {
     color: transparent;
     position: absolute;

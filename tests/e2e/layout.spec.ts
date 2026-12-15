@@ -74,3 +74,21 @@ test("page thumbnails sit side by side, more of them in a wider pane", async ({ 
   await page.mouse.up();
   await expect.poll(async () => (await box(3)).y).toBe((await box(1)).y);
 });
+
+test("in a narrow window the columns give way, so the page keeps some room", async ({ page }) => {
+  // The smallest size the app's window can be given.
+  await page.setViewportSize({ width: 800, height: 600 });
+  await openBook(page, "Book with contents");
+  await page.keyboard.press("Meta+t");
+  await page.keyboard.press("Meta+j");
+  await expect(ai(page)).toBeVisible();
+
+  await expect.poll(async () => (await page.locator("main").boundingBox())!.width).toBeGreaterThanOrEqual(280);
+  // Nothing is pushed out of the window: the AI column's close button is still in it.
+  await expect
+    .poll(async () => {
+      const close = (await page.getByRole("button", { name: "AIを閉じる" }).boundingBox())!;
+      return close.x + close.width;
+    })
+    .toBeLessThanOrEqual(800);
+});

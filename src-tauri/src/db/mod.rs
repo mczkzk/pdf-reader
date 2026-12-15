@@ -8,6 +8,7 @@ pub mod summaries;
 pub mod translations;
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use rusqlite::Connection;
@@ -21,6 +22,9 @@ pub const DB_FILE_NAME: &str = "library.db";
 pub struct Database {
     conn: Mutex<Connection>,
     path: PathBuf,
+    /// Goes up each time the whole library is replaced by a backup. Work that reads a file for a
+    /// while before saving compares it, so it does not save into a library it was not started for.
+    generation: AtomicU64,
 }
 
 impl Database {
@@ -41,6 +45,7 @@ impl Database {
         Ok(Self {
             conn: Mutex::new(conn),
             path: path.to_path_buf(),
+            generation: AtomicU64::new(0),
         })
     }
 
@@ -48,8 +53,38 @@ impl Database {
         self.conn.lock().map_err(|_| AppError::DatabaseLockPoisoned)
     }
 
+    pub fn generation(&self) -> u64 {
+        self.generation.load(Ordering::SeqCst)
+    }
+
+    /// The connection, unless the library was replaced since `seen` was read from `generation`.
+    pub fn conn_if_same_library(&self, seen: u64) -> AppResult<MutexGuard<'_, Connection>> {
+        let conn = self.conn()?;
+        if self.generation() == seen {
+            Ok(conn)
+        } else {
+            Err(AppError::LibraryReplaced)
+        }
+    }
+
     /// Writes a copy of the whole library to `dest`.
     pub fn export_backup(&self, dest: &Path) -> AppResult<()> {
+        // Writing the backup over the library in use (or the files SQLite keeps beside it)
+        // would destroy the very thing being backed up.
+        let own = [
+            self.path.clone(),
+            self.path.with_extension("db-wal"),
+            self.path.with_extension("db-shm"),
+        ];
+        let same = |a: &Path, b: &Path| match (a.canonicalize(), b.canonicalize()) {
+            (Ok(a), Ok(b)) => a == b,
+            _ => a == b,
+        };
+        if own.iter().any(|file| same(file, dest)) {
+            return Err(AppError::BackupOverLibrary(
+                dest.to_string_lossy().into_owned(),
+            ));
+        }
         let conn = self.conn()?;
         backup::export(&conn, dest)
     }
@@ -69,6 +104,7 @@ impl Database {
             .with_extension(format!("before-restore-{now}.bak.db"));
         let mut conn = self.conn()?;
         backup::import(&mut conn, source, work_dir, &safety_copy)?;
+        self.generation.fetch_add(1, Ordering::SeqCst);
         Ok(safety_copy)
     }
 }

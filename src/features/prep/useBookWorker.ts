@@ -147,10 +147,16 @@ export function useBookWorker({
 
   // The pages the reader is waiting for now replace the pages they were waiting for before:
   // pages only scrolled past are left to the background (which translates them, without notes),
-  // instead of each queueing a translation and notes ahead of everything else. A chapter summary
-  // the reader asked for is not about a page, so it stays in line.
+  // instead of each queueing a translation and notes ahead of everything else. What the reader
+  // asked for with a button (a chapter summary, a page translated again) is not replaced: it
+  // would be dropped without a word, and look as if the button had done nothing.
   const schedule = useCallback((tasks: Task[]) => {
-    urgent.current = [...tasks, ...urgent.current.filter((task) => task.kind === "summary")];
+    const asked = urgent.current.filter(
+      (task) =>
+        (task.kind === "summary" || (task.kind === "translate" && task.fresh)) &&
+        !tasks.some((other) => taskKey(other) === taskKey(task)),
+    );
+    urgent.current = [...tasks, ...asked];
     // A page translated ahead takes a quarter of a minute, notes on a page most of a minute, a
     // chapter summary several minutes. The reader's own page should not wait for those:
     // - work done only to get ahead (a page, a summary) is dropped when a page needs
@@ -437,9 +443,15 @@ export function useBookWorker({
 
   /** Writes a chapter's summary now, ahead of the background work, replacing a saved one. */
   const writeChapterSummary = useCallback((chapter: Chapter) => {
-    failed.current.delete(`summary:${chapterKey(chapter)}`);
+    const task: Task = { kind: "summary", chapter, fresh: true };
+    failed.current.delete(taskKey(task));
+    // Shown as being written from the click on, so the wait behind other work is not taken
+    // for a button that does nothing.
+    setSummaryWork({ chapter: chapterKey(chapter), status: "writing" });
+    // Asked for again while still waiting: once is enough.
+    if (urgent.current.some((other) => taskKey(other) === taskKey(task))) return;
     // Added to what the reader is already waiting for, not in place of it.
-    urgent.current = [...urgent.current, { kind: "summary", chapter, fresh: true }];
+    urgent.current = [...urgent.current, task];
     wake.current?.();
   }, []);
 

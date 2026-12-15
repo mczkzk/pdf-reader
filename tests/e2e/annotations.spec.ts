@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { drag, openBook, selectText } from "./helpers";
+import { drag, openBook, pageArea, selectText, settledBox } from "./helpers";
 
 const stored = (page: import("@playwright/test").Page) =>
   page.evaluate(() => (JSON.parse(localStorage.getItem("store") ?? "{}").annotations ?? []) as { kind: string; text: string | null; data: { points?: unknown[] } }[]);
@@ -37,4 +37,19 @@ test("switching tools does not move the toolbar", async ({ page }) => {
     await page.keyboard.press(key);
     expect((await tools.boundingBox())!.x).toBe(before);
   }
+});
+
+test("a note being written is kept when its page is scrolled out of sight", async ({ page }) => {
+  await page.getByRole("button", { name: "縦に続けて" }).click();
+  await page.getByRole("button", { name: "付箋 (ページをクリックして貼る)" }).click();
+  const box = await settledBox(page, page.locator('[data-page="1"] canvas'));
+  await page.mouse.click(box.x + 120, box.y + 160);
+  await page.getByRole("textbox", { name: "付箋" }).pressSequentially("あとで読み直す");
+
+  // Far enough that page 1 is no longer kept on screen, without closing the note first.
+  await pageArea(page).evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+  await expect(page.locator('[data-page="1"]')).toHaveCount(0);
+  await pageArea(page).evaluate((el) => el.scrollTo({ top: 0 }));
+
+  await expect(page.getByRole("button", { name: "付箋: あとで読み直す" })).toBeVisible();
 });

@@ -22,6 +22,9 @@ type Props = {
 // will open.
 const STRIP_WIDTH_PX = 36;
 const SLIDE_MS = 200;
+// In a window too narrow for every open pane at its own width, panes give way (down to this)
+// before the page between them is squeezed to nothing.
+const SQUEEZED_MIN_PX = 160;
 
 /**
  * A side pane that slides open and shut, and whose width the reader sets by dragging its inner
@@ -44,6 +47,17 @@ export function ResizablePane({ side, storageKey, label, minWidth, maxWidth, def
     const timer = setTimeout(() => setContentShown(false), SLIDE_MS);
     return () => clearTimeout(timer);
   }, [open]);
+  // Open and done sliding. Only then may the content follow a squeezed pane: while sliding it
+  // keeps its full width, so it moves into view instead of being laid out anew every frame.
+  const [settled, setSettled] = useState(open);
+  useEffect(() => {
+    if (!open) {
+      setSettled(false);
+      return;
+    }
+    const timer = setTimeout(() => setSettled(true), SLIDE_MS);
+    return () => clearTimeout(timer);
+  }, [open]);
 
   function startResize(e: React.PointerEvent<HTMLDivElement>) {
     e.preventDefault();
@@ -59,29 +73,38 @@ export function ResizablePane({ side, storageKey, label, minWidth, maxWidth, def
       latest = fit(startWidth + moved);
       setWidth(latest);
     };
-    const onUp = () => {
+    const onEnd = () => {
       handle.removeEventListener("pointermove", onMove);
       localStorage.setItem(storageKey, String(latest));
       setDragging(false);
     };
     handle.addEventListener("pointermove", onMove);
-    handle.addEventListener("pointerup", onUp, { once: true });
+    // Not `pointerup`: this also comes when the drag is cut short (the pane closed by its
+    // shortcut in mid-drag, the system taking the pointer), which would leave it "dragging".
+    handle.addEventListener("lostpointercapture", onEnd, { once: true });
   }
 
   return (
     <aside
       className={cn(
-        "bg-sidebar text-sidebar-foreground relative h-full shrink-0 overflow-hidden",
+        "bg-sidebar text-sidebar-foreground relative h-full overflow-hidden",
         side === "left" ? "border-r" : "border-l",
         // Following the pointer while dragging must not lag behind it.
         !dragging && "transition-[width] ease-out motion-reduce:transition-none",
       )}
-      style={{ width: open ? width : STRIP_WIDTH_PX, transitionDuration: `${SLIDE_MS}ms` }}
+      style={{
+        width: open ? width : STRIP_WIDTH_PX,
+        minWidth: open ? SQUEEZED_MIN_PX : STRIP_WIDTH_PX,
+        transitionDuration: `${SLIDE_MS}ms`,
+      }}
     >
       {contentShown ? (
         // Kept at its full width and pinned to the outer edge, so it slides out of view
         // instead of being squeezed.
-        <div className={cn("absolute inset-y-0 flex flex-col", side === "left" ? "right-0" : "left-0")} style={{ width }}>
+        <div
+          className={cn("absolute inset-y-0 flex flex-col", side === "left" ? "right-0" : "left-0")}
+          style={{ width, maxWidth: settled && !dragging ? `max(100%, ${SQUEEZED_MIN_PX}px)` : undefined }}
+        >
           <div
             role="separator"
             aria-orientation="vertical"

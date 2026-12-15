@@ -322,18 +322,28 @@ function MarkEditor({
   const isHighlight = annotation.kind === "highlight";
   const savedComment = annotation.kind === "highlight" ? (annotation.data.comment ?? "") : "";
   const [comment, setComment] = useState(savedComment);
+  // The color picked here, known at once. The annotation itself only shows it once saving has
+  // answered, and a comment saved before that would put the old color back.
+  const [color, setColor] = useState(annotation.color);
   const palette = isHighlight ? TOOL_COLORS.highlight : TOOL_COLORS.pen;
 
-  function close() {
-    onClose();
+  function saveComment() {
     if (annotation.kind === "highlight" && comment.trim() !== savedComment) {
       const trimmed = comment.trim();
       void actions.update(annotation, {
         ...annotation,
+        color,
         data: { ...annotation.data, comment: trimmed === "" ? undefined : trimmed },
       });
     }
   }
+  const closed = useRef(false);
+  function close() {
+    closed.current = true;
+    onClose();
+    saveComment();
+  }
+  useSaveWhenRemoved(() => !closed.current && saveComment());
 
   return (
     <Popover.Root open onOpenChange={(open) => !open && close()}>
@@ -358,9 +368,13 @@ function MarkEditor({
               <ColorSwatch
                 key={c}
                 color={c}
-                selected={annotation.color === c}
+                selected={color === c}
                 size="size-5"
-                onSelect={() => annotation.color !== c && void actions.update(annotation, { ...annotation, color: c })}
+                onSelect={() => {
+                  if (color === c) return;
+                  setColor(c);
+                  void actions.update(annotation, { ...annotation, color: c });
+                }}
               />
             ))}
             <Button
@@ -369,6 +383,7 @@ function MarkEditor({
               className="ml-auto"
               aria-label={isHighlight ? "マーカーを削除" : "手書きを削除"}
               onClick={() => {
+                closed.current = true;
                 onClose();
                 void actions.remove(annotation);
               }}
@@ -391,6 +406,17 @@ function MarkEditor({
   );
 }
 
+/**
+ * Runs `save` when the editor is taken off the screen without being closed. In continuous
+ * scroll a page that is scrolled far enough away is removed, and what was being typed on it
+ * would go with it.
+ */
+function useSaveWhenRemoved(save: () => void) {
+  const latest = useRef(save);
+  latest.current = save;
+  useEffect(() => () => void latest.current(), []);
+}
+
 function NoteMarker({
   note,
   scale,
@@ -411,12 +437,19 @@ function NoteMarker({
     if (open) setDraft(note.text ?? "");
   }, [open, note.text]);
 
-  function close() {
-    onOpenChange(false);
+  function save() {
     // A note left empty is removed, so a stray click does not leave a blank note behind.
     if (draft.trim() === "") void actions.remove(note);
     else if (draft !== (note.text ?? "")) void actions.update(note, { ...note, text: draft });
   }
+  const editing = useRef(open);
+  editing.current = open;
+  function close() {
+    editing.current = false;
+    onOpenChange(false);
+    save();
+  }
+  useSaveWhenRemoved(() => editing.current && save());
 
   return (
     <Popover.Root open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
@@ -456,6 +489,7 @@ function NoteMarker({
               size="icon-xs"
               aria-label="付箋を削除"
               onClick={() => {
+                editing.current = false;
                 onOpenChange(false);
                 void actions.remove(note);
               }}

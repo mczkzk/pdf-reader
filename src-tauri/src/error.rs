@@ -36,6 +36,17 @@ pub enum AppError {
     #[error("{0} は、このアプリのバックアップではありません")]
     NotABackup(String),
 
+    #[error("{0} は今使っているライブラリそのものです。バックアップは別の名前で保存してください")]
+    BackupOverLibrary(String),
+
+    #[error("バックアップの中身が足りないか壊れているため、戻せません ({0})")]
+    BrokenBackup(String),
+
+    #[error(
+        "途中でライブラリがバックアップの内容に置き換わったため、取りやめました。もう一度やり直してください"
+    )]
+    LibraryReplaced,
+
     #[error("このブックマークは見つかりません (id {0})")]
     BookmarkNotFound(i64),
 

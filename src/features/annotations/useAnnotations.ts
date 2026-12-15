@@ -30,8 +30,13 @@ export function useAnnotations(documentId: number | null) {
   const [historySize, setHistorySize] = useState({ undo: 0, redo: 0 });
   // Changes are sent one after another, so a fast undo cannot overtake the create it undoes.
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+  // Goes up with every book opened. A change still on its way when another book is opened
+  // belongs to the old one: it must not land in the new book's list or undo history, where
+  // undoing it would delete a mark of a book that is not even on screen.
+  const session = useRef(0);
 
   useEffect(() => {
+    session.current += 1;
     // Another book has its own history: undo never reaches into the previous one.
     undoStack.current = [];
     redoStack.current = [];
@@ -71,11 +76,16 @@ export function useAnnotations(documentId: number | null) {
     return map;
   }, [annotations]);
 
-  const run = useCallback(<T,>(task: () => Promise<T>): Promise<T | null> => {
-    const next = queue.current.then(task).catch((e: unknown) => {
-      setError(`変更を保存できませんでした: ${readerMessage(e)}`);
-      return null;
-    });
+  /** `task` is told whether the book it was started for is still the open one. */
+  const run = useCallback(<T,>(task: (stillOpen: () => boolean) => Promise<T>): Promise<T | null> => {
+    const mine = session.current;
+    const stillOpen = () => session.current === mine;
+    const next = queue.current
+      .then(() => task(stillOpen))
+      .catch((e: unknown) => {
+        if (stillOpen()) setError(`変更を保存できませんでした: ${readerMessage(e)}`);
+        return null;
+      });
     queue.current = next;
     return next;
   }, []);
@@ -96,9 +106,10 @@ export function useAnnotations(documentId: number | null) {
 
   const create = useCallback(
     (input: AnnotationInput) =>
-      run(async () => {
+      run(async (stillOpen) => {
         if (documentId === null) throw new Error("本が開かれていません");
         const created = await createAnnotation(documentId, input);
+        if (!stillOpen()) return created;
         put(created);
         record({ type: "create", after: created });
         return created;
@@ -108,8 +119,9 @@ export function useAnnotations(documentId: number | null) {
 
   const update = useCallback(
     (before: Annotation, input: AnnotationInput) =>
-      run(async () => {
+      run(async (stillOpen) => {
         const after = await updateAnnotation(before.id, input);
+        if (!stillOpen()) return after;
         replace(after);
         record({ type: "update", before, after });
         return after;
@@ -119,56 +131,63 @@ export function useAnnotations(documentId: number | null) {
 
   const remove = useCallback(
     (before: Annotation) =>
-      run(async () => {
+      run(async (stillOpen) => {
         await deleteAnnotation(before.id);
+        if (!stillOpen()) return;
         drop(before.id);
         record({ type: "delete", before });
       }),
     [run, record],
   );
 
-  const apply = async (change: Change, direction: "undo" | "redo") => {
+  const apply = async (change: Change, direction: "undo" | "redo", stillOpen: () => boolean) => {
     const undoing = direction === "undo";
+    // Saved first, shown only if the book is still the open one.
+    const show = (step: () => void) => stillOpen() && step();
     if (change.type === "create") {
       if (undoing) {
         await deleteAnnotation(change.after.id);
-        drop(change.after.id);
-      } else put(await restoreAnnotation(change.after));
+        show(() => drop(change.after.id));
+      } else {
+        const restored = await restoreAnnotation(change.after);
+        show(() => put(restored));
+      }
     } else if (change.type === "delete") {
-      if (undoing) put(await restoreAnnotation(change.before));
-      else {
+      if (undoing) {
+        const restored = await restoreAnnotation(change.before);
+        show(() => put(restored));
+      } else {
         await deleteAnnotation(change.before.id);
-        drop(change.before.id);
+        show(() => drop(change.before.id));
       }
     } else {
       const target = undoing ? change.before : change.after;
-      replace(await updateAnnotation(target.id, target));
+      const updated = await updateAnnotation(target.id, target);
+      show(() => replace(updated));
     }
   };
 
-  const undo = useCallback(
-    () =>
-      run(async () => {
-        const change = undoStack.current.pop();
+  // One step back or forward: the change moves from one stack to the other only once it is
+  // saved. If saving fails it stays where it was, so the step can be tried again.
+  const step = useCallback(
+    (direction: "undo" | "redo") =>
+      run(async (stillOpen) => {
+        // Asked for in one book and reached after another was opened: these stacks are no
+        // longer the ones it was meant for.
+        if (!stillOpen()) return;
+        const [from, to] = direction === "undo" ? [undoStack, redoStack] : [redoStack, undoStack];
+        const change = from.current[from.current.length - 1];
         if (!change) return;
-        await apply(change, "undo");
-        redoStack.current.push(change);
+        await apply(change, direction, stillOpen);
+        if (!stillOpen()) return;
+        from.current.pop();
+        to.current.push(change);
         syncHistorySize();
       }),
     [run],
   );
-
-  const redo = useCallback(
-    () =>
-      run(async () => {
-        const change = redoStack.current.pop();
-        if (!change) return;
-        await apply(change, "redo");
-        undoStack.current.push(change);
-        syncHistorySize();
-      }),
-    [run],
-  );
+  const undo = useCallback(() => step("undo"), [step]);
+  const redo = useCallback(() => step("redo"), [step]);
 
   const dismissError = useCallback(() => setError(null), []);
   const canUndo = historySize.undo > 0;

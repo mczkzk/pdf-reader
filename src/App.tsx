@@ -50,6 +50,8 @@ function App() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const selected = documents.find((doc) => doc.id === selectedId) ?? null;
   const viewerRef = useRef<PdfViewerHandle>(null);
+  // Counts the times a book was pointed at a file, see the viewer's key.
+  const [fileVersion, setFileVersion] = useState(0);
   const backup = useBackup({
     // Closed right away, so the viewer's final save goes out before the restore does.
     beforeRestore: () => flushSync(() => setSelectedId(null)),
@@ -190,7 +192,9 @@ function App() {
 
   async function handleLocate(doc: DocumentEntry) {
     const updated = await relinkFromDialog(doc);
-    if (updated) setSelectedId(updated.id);
+    if (!updated) return;
+    setFileVersion((version) => version + 1);
+    setSelectedId(updated.id);
   }
 
   async function handleRemove(doc: DocumentEntry) {
@@ -309,7 +313,8 @@ function App() {
             ),
           }}
         />
-      <main className="min-w-0 flex-1">
+      {/* Never narrower than this: the panes beside it give way first (see ResizablePane). */}
+      <main className="min-w-[280px] flex-1">
         {selected && !selected.fileExists ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
             <p className="text-sm font-medium">「{selected.title}」のファイルが見つかりません。</p>
@@ -328,8 +333,9 @@ function App() {
           </div>
         ) : selected ? (
           <PdfViewer
-            // A new file path means a different file to load, even for the same entry.
-            key={`${selected.id}:${selected.filePath}`}
+            // A new file means loading again, even for the same entry, and even at the same
+            // path (a newer edition saved over the old one, then picked again).
+            key={`${selected.id}:${selected.filePath}:${fileVersion}`}
             ref={viewerRef}
             document={selected}
             onMetadataSaved={replaceDocument}

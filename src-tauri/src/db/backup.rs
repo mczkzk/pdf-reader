@@ -10,12 +10,24 @@ use crate::error::{AppError, AppResult};
 /// translations, summaries) to `dest`. The PDF files themselves are not included. A file already at `dest` is replaced.
 /// For a backup the reader saves, the save dialog has asked about that; the app's own copies
 /// (before a restore, before a migration) are given names that are not in use.
+///
+/// The copy is first written under another name next to `dest` and only then moved into place:
+/// if writing fails halfway (a full disk, say), a good backup already at `dest` is still there.
 pub fn export(conn: &Connection, dest: &Path) -> AppResult<()> {
-    if dest.exists() {
-        std::fs::remove_file(dest)?;
+    let mut partial = dest.as_os_str().to_owned();
+    partial.push(".partial");
+    let partial = Path::new(&partial);
+    if partial.exists() {
+        std::fs::remove_file(partial)?;
     }
-    conn.execute("VACUUM INTO ?1", [dest.to_string_lossy()])?;
-    Ok(())
+    let written = conn
+        .execute("VACUUM INTO ?1", [partial.to_string_lossy()])
+        .map_err(AppError::from)
+        .and_then(|_| Ok(std::fs::rename(partial, dest)?));
+    if written.is_err() {
+        let _ = std::fs::remove_file(partial);
+    }
+    written
 }
 
 /// Replaces the library with the one in `backup`.
@@ -38,6 +50,7 @@ pub fn import(
             ensure_library(&source, backup)?;
             source.pragma_update(None, "foreign_keys", true)?;
             migrations::run(&mut source, &staged)?;
+            ensure_complete(&source)?;
         }
         export(conn, safety_copy)?;
         conn.restore(MAIN_DB, &staged, None::<fn(Progress)>)?;
@@ -64,6 +77,35 @@ fn ensure_library(conn: &Connection, path: &Path) -> AppResult<()> {
     } else {
         Err(not_a_backup())
     }
+}
+
+/// A file can carry the newest version number and still lack tables (cut short, or edited by
+/// hand). Restoring it would leave a library that cannot even be listed, so it is checked on the
+/// staged copy, before the reader's own library is touched.
+fn ensure_complete(conn: &Connection) -> AppResult<()> {
+    const TABLES: [&str; 6] = [
+        "documents",
+        "reading_progress",
+        "annotations",
+        "bookmarks",
+        "page_translations",
+        "summaries",
+    ];
+    for table in TABLES {
+        let found: bool = conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
+            [table],
+            |row| row.get(0),
+        )?;
+        if !found {
+            return Err(AppError::BrokenBackup(format!("{table} がありません")));
+        }
+    }
+    let health: String = conn.query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
+    if health != "ok" {
+        return Err(AppError::BrokenBackup(health));
+    }
+    Ok(())
 }
 
 /// The staged copy and the copies migrations make of it before changing it.
@@ -102,6 +144,43 @@ mod tests {
             .into_iter()
             .map(|d| d.title)
             .collect()
+    }
+
+    #[test]
+    fn a_backup_with_a_table_missing_is_refused_and_changes_nothing() {
+        let dir = temp_dir("incomplete");
+        let mut conn = library(&dir.join("library.db"));
+        documents::insert_or_get(&conn, "/books/a.pdf", "kept").unwrap();
+        export(&conn, &dir.join("backup.db")).unwrap();
+        // The newest version number, but one table gone.
+        Connection::open(dir.join("backup.db"))
+            .unwrap()
+            .execute("DROP TABLE reading_progress", [])
+            .unwrap();
+
+        let result = import(
+            &mut conn,
+            &dir.join("backup.db"),
+            &dir,
+            &dir.join("before-restore.db"),
+        );
+
+        assert!(matches!(result, Err(AppError::BrokenBackup(_))));
+        assert_eq!(titles(&conn), ["kept"]);
+        assert!(!dir.join("before-restore.db").exists());
+    }
+
+    #[test]
+    fn exporting_over_an_older_backup_replaces_it_and_leaves_nothing_else() {
+        let dir = temp_dir("overwrite");
+        let conn = library(&dir.join("library.db"));
+        export(&conn, &dir.join("backup.db")).unwrap();
+        documents::insert_or_get(&conn, "/books/a.pdf", "added later").unwrap();
+        export(&conn, &dir.join("backup.db")).unwrap();
+
+        let backup = Connection::open(dir.join("backup.db")).unwrap();
+        assert_eq!(titles(&backup), ["added later"]);
+        assert!(!dir.join("backup.db.partial").exists());
     }
 
     #[test]
