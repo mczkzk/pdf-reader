@@ -21,7 +21,10 @@ export type AutoBackupResult = { status: "written"; path: string } | { status: "
 export type Commands = {
   list_documents: { args: Record<string, never>; result: DocumentEntry[] };
   add_document: { args: { path: string }; result: DocumentEntry };
-  update_document_metadata: { args: { id: number; author: string | null; pageCount: number }; result: DocumentEntry };
+  update_document_metadata: {
+    args: { id: number; title: string | null; author: string | null; pageCount: number };
+    result: DocumentEntry;
+  };
   read_document_file: { args: { id: number }; result: ArrayBuffer };
   compare_document_file: { args: { id: number; path: string }; result: FileMatch };
   relink_document: { args: { id: number; path: string }; result: DocumentEntry };

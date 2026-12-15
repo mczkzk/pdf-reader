@@ -23,7 +23,7 @@ import type { Annotation } from "@/lib/api/annotations";
 import { getReadingProgress, type ReadingPosition, type ReadingProgress } from "@/lib/api/readingProgress";
 import { readerMessage } from "@/lib/errors";
 import { loadOutline, type OutlineItem } from "@/lib/pdf/outline";
-import { loadPdf, readAuthor, type PDFDocumentProxy } from "@/lib/pdf/pdfjs";
+import { loadPdf, readBookInfo, type PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 import { clamp } from "@/lib/utils";
 
 import { ContinuousPages, pageWindowAt, type PageWindow } from "./ContinuousPages";
@@ -108,7 +108,7 @@ export const PdfViewer = memo(function PdfViewer({
   ...viewer
 }: Props) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
-  const { id, pageCount } = document;
+  const { id, pageCount, title, filePath } = document;
 
   useEffect(() => {
     let cancelled = false;
@@ -141,10 +141,15 @@ export const PdfViewer = memo(function PdfViewer({
         );
 
         // Page count is unknown until the first open; save it so the library can show progress later.
-        if (pageCount === 0) {
+        // The book is also still named after its file then (or since before the app read titles),
+        // which for a downloaded book is often an order number: the PDF's own title is better.
+        const fileName = filePath.split("/").pop()?.replace(/\.pdf$/i, "");
+        if (pageCount === 0 || title === fileName) {
           try {
-            const author = await readAuthor(loaded.pdf);
-            const updated = await updateDocumentMetadata(id, { author, pageCount: loaded.pdf.numPages });
+            const info = await readBookInfo(loaded.pdf);
+            // Nothing new to save: a book whose PDF has no title keeps its file name for good.
+            if (pageCount !== 0 && info.title === null) return;
+            const updated = await updateDocumentMetadata(id, { ...info, pageCount: loaded.pdf.numPages });
             if (!cancelled) onMetadataSaved(updated);
           } catch (e) {
             // The book is open and readable; only its page count in the library is missing, and

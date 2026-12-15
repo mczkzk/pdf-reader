@@ -2,12 +2,24 @@
 // Without `withOutline`: every page is a chapter heading and paragraphs of ordinary English.
 // With it: each page shows its number in large type (page 3 is landscape), and there is a table
 // of contents covering nesting, a closed entry, a named destination and an entry that points
-// nowhere, plus links on page 2 and web addresses that are only printed on page 6.
-export function makePdf(pageCount: number, withOutline = false): Uint8Array {
+// nowhere, plus links on page 2 and web addresses that are only printed on page 6. Page 8 has a
+// line of Japanese in a font that names its character table instead of carrying it, as
+// Japanese books often do.
+export function makePdf(pageCount: number, withOutline = false, info?: { title: string; author: string }): Uint8Array {
   const objs: string[] = [];
   const kids: number[] = [];
   objs[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
-  let next = 4;
+  // The text goes in as UTF-16 codes; which glyph each code means is in the table "UniJIS-UTF16-H".
+  objs[4] = "<< /Type /Font /Subtype /Type0 /BaseFont /HeiseiMin-W3 /Encoding /UniJIS-UTF16-H /DescendantFonts [5 0 R] >>";
+  objs[5] =
+    "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /HeiseiMin-W3 /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 2 >> /FontDescriptor 6 0 R /DW 1000 >>";
+  objs[6] =
+    "<< /Type /FontDescriptor /FontName /HeiseiMin-W3 /Flags 6 /FontBBox [0 -200 1000 900] /ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 >>";
+  const codes = (text: string) => [...text].map((c) => c.charCodeAt(0).toString(16).padStart(4, "0")).join("");
+  const japanese =
+    ` BT /F2 24 Tf 100 300 Td <${codes("これは日本語のページです。")}> Tj ET` +
+    ` BT /F2 24 Tf 100 260 Td <${codes("翻訳はいりません。")}> Tj ET`;
+  let next = 7;
   for (let i = 1; i <= pageCount; i++) {
     const [w, h] = i === 3 ? [792, 612] : [612, 792];
     const pageId = next++, contentId = next++;
@@ -18,10 +30,10 @@ export function makePdf(pageCount: number, withOutline = false): Uint8Array {
           " BT /F1 12 Tf 100 380 Td (Read https://example.org/back-of-the-) Tj ET BT /F1 12 Tf 100 366 Td (envelope.html [2] next) Tj ET"
         : "";
     const stream = withOutline
-      ? `BT /F1 72 Tf 100 ${h - 200} Td (Page ${i}) Tj ET BT /F1 24 Tf 100 100 Td (bottom of ${i}) Tj ET${printed}`
+      ? `BT /F1 72 Tf 100 ${h - 200} Td (Page ${i}) Tj ET BT /F1 24 Tf 100 100 Td (bottom of ${i}) Tj ET${printed}${i === 8 ? japanese : ""}`
       : prose(i, h);
     const annots = withOutline && i === 2 ? " /Annots LINKS" : "";
-    objs[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentId} 0 R${annots} >>`;
+    objs[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentId} 0 R${annots} >>`;
     objs[contentId] = `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`;
     kids.push(pageId);
   }
@@ -47,13 +59,16 @@ export function makePdf(pageCount: number, withOutline = false): Uint8Array {
     objs[kids[1]] = objs[kids[1]].replace("LINKS", `[${toPage5} 0 R ${web} 0 R ${script} 0 R]`);
   }
   objs[1] = `<< /Type /Catalog /Pages 2 0 R${catalogExtra} >>`;
+  // What the PDF says about itself, where a book's real title is when its file name is not it.
+  const infoId = info ? next++ : null;
+  if (infoId) objs[infoId] = `<< /Title (${info!.title}) /Author (${info!.author}) >>`;
   let out = "%PDF-1.4\n";
   const offsets: number[] = [];
   for (let i = 1; i < objs.length; i++) { offsets[i] = out.length; out += `${i} 0 obj\n${objs[i]}\nendobj\n`; }
   const xref = out.length;
   out += `xref\n0 ${objs.length}\n0000000000 65535 f \n`;
   for (let i = 1; i < objs.length; i++) out += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
-  out += `trailer\n<< /Size ${objs.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  out += `trailer\n<< /Size ${objs.length} /Root 1 0 R${infoId ? ` /Info ${infoId} 0 R` : ""} >>\nstartxref\n${xref}\n%%EOF`;
   return new TextEncoder().encode(out);
 }
 

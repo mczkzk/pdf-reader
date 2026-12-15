@@ -104,14 +104,16 @@ const handlers: Handlers = {
     }
     return entry(d, s);
   },
-  update_document_metadata(s, { id, author, pageCount }) {
-    Object.assign(doc(s, id), { author, pageCount, updatedAt: now() });
+  update_document_metadata(s, { id, title, author, pageCount }) {
+    Object.assign(doc(s, id), { title: title ?? doc(s, id).title, author, pageCount, updatedAt: now() });
     return entry(doc(s, id), s);
   },
   read_document_file(s, { id }) {
     const d = doc(s, id);
     if (!fileExists(d.filePath)) throw `ファイルが ${d.filePath} に見つかりません。移動または削除された可能性があります`;
-    return makePdf(40, d.filePath === "/books/contents.pdf").buffer as ArrayBuffer;
+    // A file named like an order number, as downloaded books are, with its real title inside.
+    const info = d.filePath.includes("978-") ? { title: "The Real Title", author: "A. Writer" } : undefined;
+    return makePdf(40, d.filePath === "/books/contents.pdf", info).buffer as ArrayBuffer;
   },
   compare_document_file(s, { id, path }) {
     ensurePdf(path);

@@ -22,9 +22,15 @@ test("each sentence is translated and pointing at either side marks the other", 
   await expect.poll(() => highlighted(page, "translation-hover")).toEqual([expect.stringContaining("distributed caches")]);
 
   // Original to translation.
+  // Tried again if need be: the page looks under the pointer on the next frame after it moved,
+  // and a single move (a real hand makes many) is lost when the page is redrawn in between.
+  // That failed 2 times in 20.
   const word = page.locator(".textLayer span", { hasText: "practice" }).first();
-  await word.hover();
-  await expect(paragraphs.nth(3).locator("span.bg-blue-500\\/20")).toHaveCount(1);
+  await expect(async () => {
+    await page.mouse.move(0, 0);
+    await word.hover();
+    await expect(paragraphs.nth(3).locator("span.bg-blue-500\\/20")).toHaveCount(1, { timeout: 1000 });
+  }).toPass();
 });
 
 test("notes on hard English sit under their paragraph and mark the expression", async ({ page }) => {
@@ -72,4 +78,50 @@ test("the next page is translated before notes are written for the page on scree
   });
   // Page 2 was saved (translated) by the time page 1 got its notes.
   expect(saves).toContain(2);
+});
+
+test("a page written in Japanese is not translated", async ({ page }) => {
+  await openBook(page, "Book with contents");
+  await page.getByRole("button", { name: "1 ページずつ" }).click();
+  await page.keyboard.press("Meta+t");
+  await expect(pane(page).getByText("訳1。").first()).toBeVisible();
+
+  // Page 8 is in Japanese, with a few English words.
+  await pageNumber(page).fill("8");
+  await pageNumber(page).press("Enter");
+  await expect(pane(page).getByText("このページは日本語なので、翻訳しません。")).toBeVisible();
+  await expect(pane(page).getByText("訳1。")).toHaveCount(0);
+});
+
+test("the reader can overrule the app's guess of a page's language, and that is kept", async ({ page }) => {
+  await openBook(page, "Book with contents");
+  await page.getByRole("button", { name: "1 ページずつ" }).click();
+  await page.keyboard.press("Meta+t");
+  const turnTo = async (n: number) => {
+    await pageNumber(page).fill(String(n));
+    await pageNumber(page).press("Enter");
+  };
+  const notTranslated = pane(page).getByText("このページは日本語なので、翻訳しません。");
+
+  // Taken for Japanese, translated anyway.
+  await turnTo(8);
+  await pane(page).getByRole("button", { name: "それでも翻訳する" }).click();
+  await expect(pane(page).getByText("訳1。").first()).toBeVisible();
+  await expect(notTranslated).toHaveCount(0);
+
+  // Taken for English, marked as Japanese.
+  await turnTo(9);
+  await expect(pane(page).getByText("訳1。").first()).toBeVisible();
+  await pane(page).getByRole("button", { name: "このページの翻訳の操作" }).click();
+  await page.getByRole("menuitem", { name: "日本語のページなので翻訳しない" }).click();
+  await expect(notTranslated).toBeVisible();
+
+  // Both stand: after a restart, and when the page is translated again.
+  await page.goto("/");
+  await expect(notTranslated).toBeVisible();
+  await turnTo(8);
+  await expect(pane(page).getByText("訳1。").first()).toBeVisible();
+  await pane(page).getByRole("button", { name: "訳し直す" }).click();
+  await expect(pane(page).getByText("訳1。").first()).toBeVisible();
+  await expect(notTranslated).toHaveCount(0);
 });

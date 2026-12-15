@@ -4,6 +4,8 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
+import { pdfjsAssets } from "../../../pdfjsAssets.vite";
+
 const here = import.meta.dirname;
 export const HARNESS_PORT = 5199;
 export const FAKE_OLLAMA_PORT = 11435;
@@ -12,7 +14,7 @@ export const FAKE_OLLAMA_PORT = 11435;
 // stand-ins: the Rust commands, the system dialogs, the link opener and the clipboard.
 export default defineConfig({
   root: here,
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), pdfjsAssets()],
   resolve: {
     alias: {
       "@tauri-apps/api/core": path.join(here, "tauriMock.ts"),

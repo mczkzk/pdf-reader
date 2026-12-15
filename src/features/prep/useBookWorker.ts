@@ -14,6 +14,7 @@ import {
 } from "@/lib/api/translations";
 import { readerMessage } from "@/lib/errors";
 import { chapterKey, listChapters, type Chapter, type OutlineItem } from "@/lib/pdf/outline";
+import { isJapanese } from "@/lib/pdf/language";
 import { segmentPage } from "@/lib/pdf/pageSegments";
 import type { PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 import { getPageText } from "@/lib/pdf/textSearch";
@@ -39,8 +40,11 @@ export type WorkerProgress = {
   offline: boolean;
 };
 
+export type PageLanguage = "english" | "japanese";
+
 type Task =
-  | { kind: "translate"; page: number; fresh: boolean }
+  // `as`: the language the reader says the page is in, where the app's guess was wrong.
+  | { kind: "translate"; page: number; fresh: boolean; as?: PageLanguage }
   | { kind: "notes"; page: number }
   | { kind: "summary"; chapter: Chapter; fresh?: boolean };
 
@@ -189,21 +193,37 @@ export function useBookWorker({
     urgent.current = [];
     setSummaryWork(null);
 
-    const translatePage = async (page: number, fresh: boolean, ai: Ai, job: AbortSignal) => {
+    const translatePage = async (page: number, fresh: boolean, ai: Ai, job: AbortSignal, as?: PageLanguage) => {
+      const shown = () => pagesRef.current.has(page) || page === currentPageRef.current;
+      const saved = await getPageTranslation(documentId, page);
+      if (job.aborted) return;
+      // What the reader said about this page's language stands, now and when it is done again.
+      // Only without that does the app guess: books mix languages, so each page is looked at.
+      const byReader: PageLanguage | undefined =
+        as ?? (saved?.data.languageByReader ? (saved.data.alreadyJapanese ? "japanese" : "english") : undefined);
+      // A page in Japanese is only marked as such: there is nothing to translate into Japanese.
+      const japanese = byReader ? byReader === "japanese" : isJapanese(await getPageText(pdf, page));
+      if (job.aborted) return;
       if (!fresh) {
-        const saved = await getPageTranslation(documentId, page);
-        if (job.aborted) return;
-        if (saved) {
+        // A "translation" of a Japanese page, from before the app could tell, is replaced.
+        if (saved && (byReader || !japanese || saved.data.alreadyJapanese)) {
           translated.current.add(page);
           setPage(page, { status: "done", data: saved.data, model: saved.model, writingNotes: false });
           return;
         }
       }
+      if (japanese) {
+        // With empty notes, so none are asked for later either.
+        const data: TranslationData = { paragraphs: [], notes: [], alreadyJapanese: true, ...(byReader && { languageByReader: true }) };
+        await savePageTranslation(documentId, page, ai.model, data);
+        translated.current.add(page);
+        if (shown()) setPage(page, { status: "done", data, model: ai.model, writingNotes: false });
+        return;
+      }
       const segments = await segmentPage(pdf, page);
       const paragraphs: TranslatedParagraph[] = segments.map((p) => ({
         sentences: p.sentences.map((s): TranslatedSentence => ({ start: s.start, end: s.end, source: s.text, translation: "" })),
       }));
-      const shown = () => pagesRef.current.has(page) || page === currentPageRef.current;
       if (shown()) setPage(page, { status: "translating", paragraphs, done: 0 });
       for (let i = 0; i < paragraphs.length; i++) {
         const sentences = paragraphs[i].sentences;
@@ -217,7 +237,7 @@ export function useBookWorker({
         paragraphs[i] = { sentences: sentences.map((s, j) => ({ ...s, translation: translations[j] ?? "" })) };
         if (shown()) setPage(page, { status: "translating", paragraphs: [...paragraphs], done: i + 1 });
       }
-      const data: TranslationData = { paragraphs };
+      const data: TranslationData = { paragraphs, ...(byReader && { languageByReader: true }) };
       await savePageTranslation(documentId, page, ai.model, data);
       translated.current.add(page);
       if (shown()) setPage(page, { status: "done", data, model: ai.model, writingNotes: false });
@@ -330,7 +350,7 @@ export function useBookWorker({
           droppable.current = { task, background: !fromReader, stop: stopJob };
         }
         try {
-          if (task.kind === "translate") await translatePage(task.page, task.fresh, ai, job.signal);
+          if (task.kind === "translate") await translatePage(task.page, task.fresh, ai, job.signal, task.as);
           else if (task.kind === "notes") await writeNotes(task.page, ai, job.signal);
           else await writeSummary(task.chapter, ai, task.fresh ?? false, job.signal);
         } catch (e) {
@@ -419,11 +439,12 @@ export function useBookWorker({
     };
   }, [translationOpen, currentPage, pdf, documentId, schedule, setPage]);
 
+  /** Translates a page again. With `as`, the reader corrects the language the app took it for. */
   const retranslate = useCallback(
-    (page: number) => {
+    (page: number, as?: PageLanguage) => {
       failed.current.delete(`translate:${page}`);
       schedule([
-        { kind: "translate", page, fresh: true },
+        { kind: "translate", page, fresh: true, as },
         { kind: "notes", page },
       ]);
     },

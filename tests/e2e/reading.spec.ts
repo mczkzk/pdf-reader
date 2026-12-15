@@ -110,3 +110,11 @@ test("selected text stays selected, and in place, when the zoom changes", async 
   const canvas = (await page.locator("main canvas").first().boundingBox())!;
   expect(Math.round(((text.x - canvas.x) / canvas.width) * 612)).toBe(100);
 });
+
+test("Japanese text in a font that only names its character table is shown and can be found", async ({ page }) => {
+  await openBook(page, "Book with contents");
+  await page.getByRole("button", { name: "1 ページずつ" }).click();
+  await pageNumber(page).fill("8");
+  await pageNumber(page).press("Enter");
+  await expect(page.locator("main").getByText("日本語")).toBeVisible();
+});

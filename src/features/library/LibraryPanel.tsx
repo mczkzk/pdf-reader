@@ -59,6 +59,9 @@ export function LibraryPanel({
               <button
                 type="button"
                 onClick={() => onSelect(doc.id)}
+                // Named by its title (and that its file is gone, if so); author and file name
+                // under it are extra detail.
+                aria-label={doc.fileExists ? doc.title : `ファイルが見つかりません ${doc.title}`}
                 title={doc.filePath}
                 className={cn(
                   "hover:bg-sidebar-accent flex w-full items-center gap-2.5 rounded-md py-1.5 pr-8 pl-2 text-left text-sm",
@@ -70,6 +73,11 @@ export function LibraryPanel({
                 <span className="min-w-0 flex-1">
                   <span className="line-clamp-2">{doc.title}</span>
                   {doc.author && <span className="text-muted-foreground block truncate text-xs font-normal">{doc.author}</span>}
+                  {/* The title may come from inside the PDF; the file's own name is what the
+                      reader knows it by in the Finder, so it is shown whenever it differs. */}
+                  {fileName(doc.filePath) !== `${doc.title}.pdf` && (
+                    <span className="text-muted-foreground/80 block truncate text-[11px] font-normal">{fileName(doc.filePath)}</span>
+                  )}
                 </span>
               </button>
               <EntryMenu doc={doc} onLocate={onLocate} onRemove={onRemove} />
@@ -82,6 +90,10 @@ export function LibraryPanel({
   );
 }
 
+function fileName(path: string): string {
+  return path.split("/").pop() ?? path;
+}
+
 /**
  * The book's first page, small. Every row keeps the same box, so titles line up whether or not
  * a book has its picture yet.
@@ -90,7 +102,7 @@ function Cover({ image, missing }: { image: string | undefined; missing: boolean
   return (
     <span className="bg-background text-muted-foreground flex h-12 w-9 shrink-0 items-center justify-center overflow-hidden rounded-sm border [&_svg]:size-4">
       {missing ? (
-        <FileWarning aria-label="ファイルが見つかりません" />
+        <FileWarning aria-hidden />
       ) : image ? (
         // Decoration: the title next to it says which book this is.
         <img src={image} alt="" className="h-full w-full object-cover object-top" />

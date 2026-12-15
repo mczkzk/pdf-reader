@@ -92,9 +92,19 @@ test("each book shows its first page as a small cover, also books that were neve
   // The others are drawn one by one in the background; a book whose file is gone has none.
   await expect(row("Plain book").locator("img")).toBeVisible({ timeout: 15_000 });
   await expect(row("Moved book").locator("img")).toHaveCount(0);
-  await expect(row("Moved book").getByLabel("ファイルが見つかりません")).toBeVisible();
+  await expect(row("Moved book").getByRole("button", { name: "ファイルが見つかりません Moved book" })).toBeVisible();
 
   // Kept: nothing is drawn again after a restart.
   await page.goto("/");
   await expect(row("Plain book").locator("img")).toBeVisible();
+});
+
+test("a book named after its file takes the title and author written inside the PDF", async ({ page }) => {
+  await setDialog(page, { nextPick: "/books/pub-978-4-00000-000-0e.pdf" });
+  await page.getByRole("button", { name: "PDF を追加…" }).click();
+  const row = page.getByRole("listitem").filter({ hasText: "The Real Title" });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("A. Writer");
+  // The file's own name stays in sight, under the title.
+  await expect(row).toContainText("pub-978-4-00000-000-0e.pdf");
 });

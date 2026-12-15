@@ -11,7 +11,15 @@ export type TranslatedParagraph = { sentences: TranslatedSentence[] };
 // The JSON stored per page. The database does not check its fields; this type defines them.
 // `notes` is missing until the page has been read with the translation open: explanations take
 // long to write, so only pages being read get them.
-export type TranslationData = { paragraphs: TranslatedParagraph[]; notes?: ExpressionNote[] };
+// `alreadyJapanese`: the page is in Japanese, so nothing was translated (no paragraphs, no notes).
+// `languageByReader`: the reader said which language the page is in, because the app had guessed
+// wrong; the app's own guess never replaces that.
+export type TranslationData = {
+  paragraphs: TranslatedParagraph[];
+  notes?: ExpressionNote[];
+  alreadyJapanese?: boolean;
+  languageByReader?: boolean;
+};
 
 // Mirrors `PageTranslation` in src-tauri/src/db/translations.rs.
 export type PageTranslation = {

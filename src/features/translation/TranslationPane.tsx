@@ -1,12 +1,13 @@
 import { memo, useEffect, useRef } from "react";
-import { Loader2, RefreshCw } from "lucide-react";
+import { Ellipsis, Loader2, RefreshCw } from "lucide-react";
+import { DropdownMenu } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
 import type { ExpressionNote } from "@/lib/api/translations";
 import { cn } from "@/lib/utils";
 
 import type { HoveredSentence } from "./hover";
-import type { PageTranslationState } from "@/features/prep/useBookWorker";
+import type { PageLanguage, PageTranslationState } from "@/features/prep/useBookWorker";
 
 type Props = {
   pageNumber: number;
@@ -14,7 +15,8 @@ type Props = {
   hovered: HoveredSentence | null;
   onHover: (sentence: HoveredSentence | null) => void;
   onJump: (sentence: HoveredSentence) => void;
-  onRetranslate: (pageNumber: number) => void;
+  /** Translates the page again; with a language, as the reader says the page is in it. */
+  onRetranslate: (pageNumber: number, as?: PageLanguage) => void;
   onRetry: (pageNumber: number) => void;
 };
 
@@ -57,6 +59,30 @@ export const TranslationPane = memo(function TranslationPane({ pageNumber, state
           <RefreshCw />
           訳し直す
         </Button>
+        {/* For the page the app took for the wrong language. */}
+        {state?.status === "done" && !state.data.alreadyJapanese && (
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+              <Button variant="ghost" size="icon-xs" aria-label="このページの翻訳の操作" title="このページの翻訳の操作">
+                <Ellipsis />
+              </Button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content
+                align="end"
+                sideOffset={4}
+                className="bg-popover text-popover-foreground z-50 min-w-52 rounded-md border p-1 text-sm shadow-md"
+              >
+                <DropdownMenu.Item
+                  className="data-[highlighted]:bg-accent cursor-default rounded-sm px-2 py-1.5 outline-none select-none"
+                  onSelect={() => onRetranslate(pageNumber, "japanese")}
+                >
+                  日本語のページなので翻訳しない
+                </DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
+        )}
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3" onMouseLeave={() => onHover(null)}>
@@ -70,7 +96,15 @@ export const TranslationPane = memo(function TranslationPane({ pageNumber, state
             </Button>
           </div>
         )}
-        {paragraphs && paragraphs.length === 0 && (
+        {state?.status === "done" && state.data.alreadyJapanese && (
+          <div className="flex flex-col items-start gap-2 text-sm">
+            <p className="text-muted-foreground">このページは日本語なので、翻訳しません。</p>
+            <Button size="xs" variant="outline" onClick={() => onRetranslate(pageNumber, "english")}>
+              それでも翻訳する
+            </Button>
+          </div>
+        )}
+        {paragraphs && paragraphs.length === 0 && !(state?.status === "done" && state.data.alreadyJapanese) && (
           <p className="text-muted-foreground text-sm">
             このページには訳せる文字がありません (画像やスキャンしたページかもしれません)。
           </p>

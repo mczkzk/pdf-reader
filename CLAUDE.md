@@ -36,14 +36,17 @@ The `sqlite3` CLI does not enable foreign keys by default, so `ON DELETE CASCADE
   book at a different file is noticed and asked about (`compare_document_file`).
 - **PDF files are referenced, not copied.** `read_document_file` only serves files registered in the
   library, so the UI cannot read arbitrary files. Bytes go over IPC as a raw `ipc::Response`.
-- **PDF.js 6** (`pdfjs-dist`), worker bundled locally (`src/lib/pdf/pdfjs.ts`). Pages render to a
+- **PDF.js 6** (`pdfjs-dist`), worker bundled locally (`src/lib/pdf/pdfjs.ts`), and so are the
+  files it loads by name (character tables for Japanese fonts, stand-in fonts, picture decoders:
+  `pdfjsAssets.vite.ts`). Without the tables Japanese text is silently left out of the page. Pages render to a
   canvas at `devicePixelRatio`, with PDF.js's text layer on top for selection.
   Annotations must go in a separate layer, never into the PDF canvas.
 - Annotations are stored in page points at scale 1 (origin top left), never in screen pixels.
   Their `data` JSON format is defined only by the TypeScript types in `src/lib/api/annotations.ts`.
   Undo of a delete restores the same id (`restore_annotation`), so the undo history stays valid.
-- Title defaults to the file name; author and page count are filled in on first open
-  (`page_count = 0` means "not parsed yet").
+- Title defaults to the file name; on first open the PDF's own title replaces it if it has a
+  usable one, and author and page count are filled in (`page_count = 0` means "not parsed yet").
+  The library shows the file name under the title whenever they differ.
 - Frontend layout: `src/features/<feature>/` for feature components and hooks,
   `src/components/ui/` for shadcn/ui components.
 - **One way to move in the book**: `reveal` in `PdfViewer.tsx` (also behind `goToPage` and
@@ -121,7 +124,9 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
       background) is shown at the top of the table of contents, not in the AI column
 - [x] Translation pane (Cmd+T, separate from the AI chat): the page on screen, sentence by sentence;
       pointing at a sentence on either side marks the other. Saved per page (`page_translations`),
-      next page translated ahead. Sentences come from `src/lib/pdf/pageSegments.ts`
+      next page translated ahead. A page in Japanese is not translated (`isJapanese`, judged per
+      page because books mix languages); the reader can overrule the guess either way, and that
+      is kept (`languageByReader`). Sentences come from `src/lib/pdf/pageSegments.ts`
 - [x] Background preparation per book (`src/features/prep/useBookWorker.ts`): one AI job at a time,
       the page on screen first, then every chapter summary, then every page's translation from the
       reader's position on. Pauses for AI chat, can be paused, resumes on the next visit

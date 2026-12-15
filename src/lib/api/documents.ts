@@ -24,7 +24,8 @@ export function addDocument(path: string): Promise<DocumentEntry> {
 
 export function updateDocumentMetadata(
   id: number,
-  metadata: { author: string | null; pageCount: number },
+  // `title: null` keeps the title the book has.
+  metadata: { title: string | null; author: string | null; pageCount: number },
 ): Promise<DocumentEntry> {
   return call("update_document_metadata", { id, ...metadata });
 }

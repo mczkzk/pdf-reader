@@ -70,18 +70,21 @@ pub fn insert_or_get(conn: &Connection, file_path: &str, title: &str) -> AppResu
     get(conn, id)
 }
 
-/// Page count and author are only known after the PDF is parsed in the viewer.
+/// Page count and author are only known after the PDF is parsed in the viewer. So is the title
+/// the PDF gives itself: with `title`, it replaces the one made from the file name.
 pub fn update_metadata(
     conn: &Connection,
     id: i64,
+    title: Option<&str>,
     author: Option<&str>,
     page_count: i64,
 ) -> AppResult<Document> {
     let changed = conn.execute(
         "UPDATE documents
-         SET author = ?2, page_count = ?3, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         SET title = COALESCE(?2, title), author = ?3, page_count = ?4,
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
          WHERE id = ?1",
-        params![id, author, page_count],
+        params![id, title, author, page_count],
     )?;
     if changed == 0 {
         return Err(AppError::DocumentNotFound(id));
@@ -176,10 +179,15 @@ mod tests {
         let conn = test_connection();
         let doc = insert_or_get(&conn, "/books/a.pdf", "a").unwrap();
 
-        let updated = update_metadata(&conn, doc.id, Some("Ada"), 120).unwrap();
+        let updated = update_metadata(&conn, doc.id, None, Some("Ada"), 120).unwrap();
 
         assert_eq!(updated.author.as_deref(), Some("Ada"));
         assert_eq!(updated.page_count, 120);
+        // Without a title of its own, the book keeps the one it has.
+        assert_eq!(updated.title, "a");
+
+        let titled = update_metadata(&conn, doc.id, Some("A Book"), None, 120).unwrap();
+        assert_eq!(titled.title, "A Book");
     }
 
     #[test]
@@ -191,7 +199,7 @@ mod tests {
             Err(AppError::DocumentNotFound(42))
         ));
         assert!(matches!(
-            update_metadata(&conn, 42, None, 1),
+            update_metadata(&conn, 42, None, None, 1),
             Err(AppError::DocumentNotFound(42))
         ));
     }
@@ -214,7 +222,7 @@ mod tests {
     fn relink_changes_path_and_keeps_title() {
         let conn = test_connection();
         let doc = insert_or_get(&conn, "/books/a.pdf", "a").unwrap();
-        update_metadata(&conn, doc.id, None, 120).unwrap();
+        update_metadata(&conn, doc.id, None, None, 120).unwrap();
 
         let moved = relink(&conn, doc.id, "/moved/a-renamed.pdf").unwrap();
 

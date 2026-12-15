@@ -51,8 +51,8 @@ pub fn add_document(db: State<'_, Database>, path: String) -> AppResult<Document
     let file_path = Path::new(&path);
     ensure_pdf(file_path)?;
 
-    // The file name is usually a better title than the PDF's own title field,
-    // which is often empty or left over from the tool that made it.
+    // The file name to start with. The title the PDF gives itself replaces it once the PDF has
+    // been opened and read (`update_document_metadata`), if it has a usable one.
     let title = file_path
         .file_stem()
         .map(|stem| stem.to_string_lossy().into_owned())
@@ -78,11 +78,15 @@ pub fn add_document(db: State<'_, Database>, path: String) -> AppResult<Document
 pub fn update_document_metadata(
     db: State<'_, Database>,
     id: i64,
+    title: Option<String>,
     author: Option<String>,
     page_count: i64,
 ) -> AppResult<DocumentEntry> {
     let conn = db.conn()?;
-    Ok(documents::update_metadata(&conn, id, author.as_deref(), page_count)?.into())
+    Ok(
+        documents::update_metadata(&conn, id, title.as_deref(), author.as_deref(), page_count)?
+            .into(),
+    )
 }
 
 /// Sends the PDF as raw bytes. Only files registered in the library can be read,
