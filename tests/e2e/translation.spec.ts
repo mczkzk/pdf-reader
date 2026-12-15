@@ -126,6 +126,38 @@ test("the reader can overrule the app's guess of a page's language, and that is 
   await expect(notTranslated).toHaveCount(0);
 });
 
+test("calling a book Japanese and then English again keeps the translations it already has", async ({ page }) => {
+  await page.keyboard.press("Meta+t");
+  await expect(pane(page).getByText("訳1。").first()).toBeVisible();
+  const saves = () =>
+    page.evaluate(() => (window as unknown as { calls: string[] }).calls.filter((c) => c === "save_page_translation").length);
+  const choose = async (name: string) => {
+    await pane(page).getByRole("button", { name: "翻訳の操作" }).click();
+    await page.getByRole("menuitemradio", { name }).click();
+  };
+  // The next page and the notes are still being written at first: wait until nothing is.
+  const quiet = async () => {
+    let last = -1;
+    await expect
+      .poll(async () => {
+        const now = await saves();
+        const same = now === last;
+        last = now;
+        return same;
+      }, { intervals: [700] })
+      .toBe(true);
+    return last;
+  };
+  const before = await quiet();
+
+  await choose("日本語の本: 翻訳しない");
+  await expect(pane(page).getByText("日本語の本なので、翻訳しません。")).toBeVisible();
+  // Translating a book takes the local AI hours: a change of mind must not throw that away.
+  await choose("英語の本: 全ページを翻訳する");
+  await expect(pane(page).getByText("訳1。").first()).toBeVisible();
+  expect(await quiet()).toBe(before);
+});
+
 test("a Japanese book is found to be one, said to be one, and not translated, also not a page of code", async ({ page }) => {
   await page.evaluate(() => Object.assign(window, { nextPick: "/books/japanese.pdf" }));
   await page.getByRole("tab", { name: "本棚 (登録した本)" }).click();

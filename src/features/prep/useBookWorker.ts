@@ -225,8 +225,9 @@ export function useBookWorker({
         : bookLanguage === "japanese" || (!translateEveryPage && isJapanese(await getPageText(pdf, page)));
       if (job.aborted) return;
       if (!fresh) {
-        // What was saved under another idea of the page's language is replaced: a "translation"
-        // of a Japanese page, or a page left out of a book since found to be in English.
+        // What was saved under another idea of the page's language is not shown as it is: a
+        // "translation" of a Japanese page, or a page left out of a book since found to be in
+        // English.
         if (saved && (byReader || japanese === (saved.data.alreadyJapanese ?? false))) {
           translated.current.add(page);
           setPage(page, { status: "done", data: saved.data, model: saved.model, writingNotes: false });
@@ -236,7 +237,12 @@ export function useBookWorker({
       if (japanese) {
         // With empty notes, so none are asked for later either.
         const data: TranslationData = { paragraphs: [], notes: [], alreadyJapanese: true, ...(byReader && { languageByReader: true }) };
-        await savePageTranslation(documentId, page, ai.model, data);
+        // A guess (about the page or the whole book) never takes the place of a translation
+        // that is already saved: the page is only shown as not translated. Translating a book
+        // takes the local AI hours, and the reader may say the guess was wrong, or change
+        // their mind about the book, and must then find the translations still there.
+        const keepsTranslation = !byReader && saved !== null && !saved.data.alreadyJapanese;
+        if (!keepsTranslation) await savePageTranslation(documentId, page, ai.model, data);
         translated.current.add(page);
         if (shown()) setPage(page, { status: "done", data, model: ai.model, writingNotes: false });
         return;
