@@ -288,9 +288,28 @@ pub fn export_backup(db: State<'_, Database>, path: String) -> AppResult<()> {
 #[derive(Debug, Serialize)]
 #[serde(tag = "status", rename_all = "lowercase")]
 pub enum AutoBackupResult {
-    Written { path: String },
-    Unchanged,
+    // `saved_at`: when today's backup file was last written, in milliseconds since 1970. Read
+    // from the file itself, so what the reader is shown is what is really on the disk.
+    #[serde(rename_all = "camelCase")]
+    Written {
+        path: String,
+        saved_at: u64,
+    },
+    #[serde(rename_all = "camelCase")]
+    Unchanged {
+        saved_at: u64,
+    },
     Missing,
+}
+
+/// When a file was last written, in milliseconds since 1970 (0 if that cannot be read).
+fn written_at(path: &Path) -> u64 {
+    std::fs::metadata(path)
+        .and_then(|file| file.modified())
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|since| since.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 /// Keeps a copy of the library in a folder the reader chose once, without being asked each
@@ -304,9 +323,12 @@ pub fn auto_backup(
 ) -> AppResult<AutoBackupResult> {
     Ok(match db.auto_backup(Path::new(&folder), &day)? {
         AutoBackup::Written(path) => AutoBackupResult::Written {
+            saved_at: written_at(&path),
             path: path.to_string_lossy().into_owned(),
         },
-        AutoBackup::Unchanged => AutoBackupResult::Unchanged,
+        AutoBackup::Unchanged(path) => AutoBackupResult::Unchanged {
+            saved_at: written_at(&path),
+        },
         AutoBackup::FolderMissing => AutoBackupResult::Missing,
     })
 }

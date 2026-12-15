@@ -29,8 +29,8 @@ export type Store = {
   nextId: number;
 };
 
-// The backups written since the page was loaded, which stands for one run of the app.
-const backedUp = new Set<string>();
+// The backups written since the page was loaded (which stands for one run of the app), each with when.
+const backedUp = new Map<string, number>();
 const testWindow = window as unknown as { calls: string[]; copiedPictures: number[] };
 // The sizes in bytes of the page pictures saved for copying.
 const pictures: number[] = [];
@@ -269,9 +269,10 @@ const handlers: Handlers = {
     // Like the Rust side: written once, then "unchanged" for as long as this run of the app
     // lasts (the tests change nothing in between that would call for another).
     const path = `${folder}/pdf-reader-auto-${day}.db`;
-    if (backedUp.has(path)) return { status: "unchanged" };
-    backedUp.add(path);
-    return { status: "written", path };
+    const savedAt = backedUp.get(path);
+    if (savedAt !== undefined) return { status: "unchanged", savedAt };
+    backedUp.set(path, Date.now());
+    return { status: "written", path, savedAt: Date.now() };
   },
 };
 

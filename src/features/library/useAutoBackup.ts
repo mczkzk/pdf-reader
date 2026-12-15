@@ -45,15 +45,16 @@ export function useAutoBackup() {
     let cancelled = false;
     const run = async () => {
       try {
-        const now = new Date();
         // The date where the reader is (YYYY-MM-DD), so "today's backup" means their today.
-        const result = await autoBackup(folder, now.toLocaleDateString("sv-SE"));
-        // Noted before anything else: the backup was written whether or not this run is still
-        // the one being listened to. (While developing, React starts everything twice: the
-        // first run got "written" and was dropped, the second got "unchanged", and the time
-        // shown stayed at an older backup.) Not if the reader has picked another folder since.
-        if (result.status === "written" && localStorage.getItem(FOLDER_KEY) === folder) {
-          localStorage.setItem(LAST_KEY, now.toISOString());
+        const result = await autoBackup(folder, new Date().toLocaleDateString("sv-SE"));
+        // The time shown is the backup file's own, as the Rust side read it from the disk, also
+        // when nothing had to be written. It used to be noted here on "written" only, and was
+        // lost when that answer went to a run nobody listened to any more (while developing,
+        // React starts everything twice), so an older time stayed on screen.
+        // Kept for the next start, and for while the disk is away. Not if the reader has
+        // picked another folder since.
+        if (result.status !== "missing" && result.savedAt > 0 && localStorage.getItem(FOLDER_KEY) === folder) {
+          localStorage.setItem(LAST_KEY, new Date(result.savedAt).toISOString());
         }
         if (cancelled) return;
         const lastAt = savedTime();

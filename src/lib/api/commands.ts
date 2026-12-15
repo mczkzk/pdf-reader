@@ -9,7 +9,12 @@ import type { Summary } from "./summaries";
 import type { PageTranslation, TranslationData } from "./translations";
 
 // Mirrors `AutoBackupResult` in src-tauri/src/commands.rs. "missing": the folder is not there.
-export type AutoBackupResult = { status: "written"; path: string } | { status: "unchanged" } | { status: "missing" };
+// `savedAt`: when today's backup file was last written (milliseconds since 1970), read from the
+// file itself.
+export type AutoBackupResult =
+  | { status: "written"; path: string; savedAt: number }
+  | { status: "unchanged"; savedAt: number }
+  | { status: "missing" };
 
 /**
  * Every command of the Rust side (src-tauri/src/commands.rs, registered in lib.rs), with the

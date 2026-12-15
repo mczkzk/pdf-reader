@@ -35,8 +35,8 @@ pub struct Database {
 #[derive(Debug, PartialEq)]
 pub enum AutoBackup {
     Written(PathBuf),
-    /// Nothing changed since the last one, which is still there.
-    Unchanged,
+    /// Nothing changed since the last one, which is still there (at this place).
+    Unchanged(PathBuf),
     /// The folder is not there (its disk is not connected, say).
     FolderMissing,
 }
@@ -116,7 +116,7 @@ impl Database {
         let conn = self.conn()?;
         let changes = conn.total_changes();
         if dest.exists() && self.backed_up_at.load(Ordering::SeqCst) == changes {
-            return Ok(AutoBackup::Unchanged);
+            return Ok(AutoBackup::Unchanged(dest));
         }
         backup::export(&conn, &dest)?;
         self.backed_up_at.store(changes, Ordering::SeqCst);
@@ -181,7 +181,7 @@ mod tests {
         );
         assert_eq!(
             db.auto_backup(&folder, "2026-01-31").unwrap(),
-            AutoBackup::Unchanged
+            AutoBackup::Unchanged(today.clone())
         );
 
         documents::insert_or_get(&db.conn().unwrap(), "/books/a.pdf", "added").unwrap();
