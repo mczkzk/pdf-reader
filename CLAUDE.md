@@ -154,7 +154,6 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
 - [x] PDFs given from outside (`src/lib/api/incomingFiles.ts`): dropped on the window, or opened
       with the app from Finder (`RunEvent::Opened`, kept in `OpenedFiles` until the window takes
       them; `fileAssociations` as an alternate viewer, so it never becomes the default by itself).
-      Not yet tried in the real app: both need `npm run tauri dev`, the second a built app
 - [x] The page number printed in the book (`src/lib/pdf/pageLabels.ts`), in a second box in the
       toolbar, only for books where it differs from counting the PDF's pages: shown, and typed to
       go to the page an index or the contents names. Everywhere else the app counts PDF pages.
@@ -172,7 +171,6 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
   - `ai.spec.ts` "a question about a few selected words…" failed 2 times in about 220 runs with
     the open-book change in, 0 in 120 without. No cause found. Watch selecting text in the app
   - Cmd+[ and Cmd+] on a Japanese keyboard; the buttons at the bottom of the pages
-  - A PDF dropped on the window
   - The box for the printed page number, on a real book whose numbers differ from the PDF's
   - The open book and its two translations, with real page lengths
   - The fixes of the whole-app look as its reader (column widths, search marks, framing)
