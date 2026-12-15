@@ -165,6 +165,18 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
       time, not scrolled. The translation column shows both pages, the left above the right; the AI
       follows one page, the one last turned to or touched. Not done: two pages side by side
       while scrolling
+- Built on 2026-12-15 and 16 and only tried in the test harness, not yet in the real app with
+  a real book. Take an entry out when it has been tried:
+  - Marks (marker, search) ran past the ends of lines and sat beside the words in the test
+    books. Taken to come from those books' font (Helvetica that is not embedded, the text layer
+    16% wider than the drawn line); if a real book shows it too, it is a bug of its own
+  - `ai.spec.ts` "a question about a few selected words…" failed 2 times in about 220 runs with
+    the open-book change in, 0 in 120 without. No cause found. Watch selecting text in the app
+  - Cmd+[ and Cmd+] on a Japanese keyboard; the buttons at the bottom of the pages
+  - A PDF dropped on the window
+  - The box for the printed page number, on a real book whose numbers differ from the PDF's
+  - The open book and its two translations, with real page lengths
+  - The fixes of the whole-app look as its reader (column widths, search marks, framing)
 - Later. None of these is needed now; they are written down so they are not thought up again.
   Ask before starting one.
   - [ ] Scanned books (pages that are pictures, with no text in them). Search, translation,
