@@ -229,6 +229,9 @@ const handlers: Handlers = {
   // No real files here: the tests only check that these are called, and with what.
   export_backup: () => null,
   import_backup: () => "/data/library.before-restore.bak.db",
+  // A folder named as on a disk that is not connected is not there, like in Rust.
+  auto_backup: (_s, { folder, day }) =>
+    folder.startsWith("/Volumes/Unplugged") ? { status: "missing" } : { status: "written", path: `${folder}/pdf-reader-auto-${day}.db` },
 };
 
 /** Takes the place of Tauri's `invoke`. A refused command rejects with its text, like Tauri. */

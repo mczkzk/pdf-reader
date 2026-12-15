@@ -12,6 +12,8 @@ import type { Capture } from "@/features/ask/services";
 import { useAnnotations } from "@/features/annotations/useAnnotations";
 import { useBookmarks } from "@/features/bookmarks/useBookmarks";
 import { LibraryPanel } from "@/features/library/LibraryPanel";
+import { AutoBackupRow } from "@/features/library/AutoBackupRow";
+import { useAutoBackup } from "@/features/library/useAutoBackup";
 import { useBackup } from "@/features/library/useBackup";
 import { useLibrary } from "@/features/library/useLibrary";
 import { ChapterSummary } from "@/features/outline/ChapterSummary";
@@ -57,6 +59,7 @@ function App() {
     beforeRestore: () => flushSync(() => setSelectedId(null)),
     afterRestore: () => void refresh(),
   });
+  const autoBackup = useAutoBackup();
   const [outline, setOutline] = useState<OutlineItem[] | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
@@ -271,6 +274,7 @@ function App() {
                         </button>
                       </div>
                     )}
+                    <AutoBackupRow state={autoBackup.state} onChoose={() => void autoBackup.choose()} onStop={autoBackup.stop} />
                     <div className="flex gap-1">
                       <Button variant="ghost" size="xs" className="text-muted-foreground flex-1" onClick={() => void backup.backUp()}>
                         バックアップを書き出す…

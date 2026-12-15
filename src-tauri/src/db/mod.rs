@@ -25,6 +25,19 @@ pub struct Database {
     /// Goes up each time the whole library is replaced by a backup. Work that reads a file for a
     /// while before saving compares it, so it does not save into a library it was not started for.
     generation: AtomicU64,
+    /// How many changes the library had seen at the last automatic backup of this run, so an
+    /// unchanged library is not written out again and again. `u64::MAX`: none yet.
+    backed_up_at: AtomicU64,
+}
+
+/// What an automatic backup did.
+#[derive(Debug, PartialEq)]
+pub enum AutoBackup {
+    Written(PathBuf),
+    /// Nothing changed since the last one, which is still there.
+    Unchanged,
+    /// The folder is not there (its disk is not connected, say).
+    FolderMissing,
 }
 
 impl Database {
@@ -46,6 +59,7 @@ impl Database {
             conn: Mutex::new(conn),
             path: path.to_path_buf(),
             generation: AtomicU64::new(0),
+            backed_up_at: AtomicU64::new(u64::MAX),
         })
     }
 
@@ -89,6 +103,26 @@ impl Database {
         backup::export(&conn, dest)
     }
 
+    /// Writes today's backup into `folder`, under a name of the app's own, and removes its own
+    /// oldest ones there. One file per day: a later backup on the same day replaces the earlier.
+    pub fn auto_backup(&self, folder: &Path, day: &str) -> AppResult<AutoBackup> {
+        let name =
+            backup::auto_backup_name(day).ok_or_else(|| AppError::BadRequest("day".into()))?;
+        if !folder.is_dir() {
+            return Ok(AutoBackup::FolderMissing);
+        }
+        let dest = folder.join(name);
+        let conn = self.conn()?;
+        let changes = conn.total_changes();
+        if dest.exists() && self.backed_up_at.load(Ordering::SeqCst) == changes {
+            return Ok(AutoBackup::Unchanged);
+        }
+        backup::export(&conn, &dest)?;
+        self.backed_up_at.store(changes, Ordering::SeqCst);
+        backup::prune_auto_backups(folder, backup::AUTO_BACKUPS_KEPT)?;
+        Ok(AutoBackup::Written(dest))
+    }
+
     /// Replaces the library with a backup. Returns where the library as it was just before is
     /// kept, so the user can go back to it.
     pub fn import_backup(&self, source: &Path) -> AppResult<PathBuf> {
@@ -105,6 +139,8 @@ impl Database {
         let mut conn = self.conn()?;
         backup::import(&mut conn, source, work_dir, &safety_copy)?;
         self.generation.fetch_add(1, Ordering::SeqCst);
+        // A different library now: it is to be backed up whatever the count of changes says.
+        self.backed_up_at.store(u64::MAX, Ordering::SeqCst);
         Ok(safety_copy)
     }
 }
@@ -116,4 +152,54 @@ pub fn test_connection() -> Connection {
     conn.pragma_update(None, "foreign_keys", true).unwrap();
     migrations::run(&mut conn, Path::new(":memory:")).unwrap();
     conn
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("local-pdf-reader-db-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn the_automatic_backup_is_written_once_and_again_only_after_a_change() {
+        let dir = temp_dir("auto");
+        let folder = dir.join("backups");
+        std::fs::create_dir_all(&folder).unwrap();
+        let db = Database::open(&dir.join("library.db")).unwrap();
+        let today = folder.join("pdf-reader-auto-2026-01-31.db");
+
+        assert_eq!(
+            db.auto_backup(&folder, "2026-01-31").unwrap(),
+            AutoBackup::Written(today.clone())
+        );
+        assert_eq!(
+            db.auto_backup(&folder, "2026-01-31").unwrap(),
+            AutoBackup::Unchanged
+        );
+
+        documents::insert_or_get(&db.conn().unwrap(), "/books/a.pdf", "added").unwrap();
+        assert_eq!(
+            db.auto_backup(&folder, "2026-01-31").unwrap(),
+            AutoBackup::Written(today)
+        );
+    }
+
+    #[test]
+    fn a_folder_that_is_not_there_is_reported_not_made() {
+        let dir = temp_dir("auto-missing");
+        let db = Database::open(&dir.join("library.db")).unwrap();
+        let folder = dir.join("disk-not-connected");
+
+        assert_eq!(
+            db.auto_backup(&folder, "2026-01-31").unwrap(),
+            AutoBackup::FolderMissing
+        );
+        assert!(!folder.exists());
+    }
 }

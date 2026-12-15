@@ -30,6 +30,44 @@ pub fn export(conn: &Connection, dest: &Path) -> AppResult<()> {
     written
 }
 
+/// How many of the app's own daily backups are kept in the folder the reader chose.
+pub const AUTO_BACKUPS_KEPT: usize = 7;
+const AUTO_PREFIX: &str = "pdf-reader-auto-";
+
+/// The name of the automatic backup of one day (`day` as `2026-01-31`), or `None` if `day` is
+/// not a date written that way. The name is made here, so nothing else can end up in it.
+pub fn auto_backup_name(day: &str) -> Option<String> {
+    let shaped = day.len() == 10
+        && day.bytes().enumerate().all(|(i, b)| match i {
+            4 | 7 => b == b'-',
+            _ => b.is_ascii_digit(),
+        });
+    shaped.then(|| format!("{AUTO_PREFIX}{day}.db"))
+}
+
+/// Whether a file name is one `auto_backup_name` makes. Only such files are ever removed.
+fn is_auto_backup(name: &str) -> bool {
+    name.strip_prefix(AUTO_PREFIX)
+        .and_then(|rest| rest.strip_suffix(".db"))
+        .is_some_and(|day| auto_backup_name(day).is_some())
+}
+
+/// Removes the oldest automatic backups in `folder`, keeping the newest `keep`. Files with any
+/// other name (the reader's own backups, anything else in the folder) are left alone.
+pub fn prune_auto_backups(folder: &Path, keep: usize) -> AppResult<()> {
+    let mut names: Vec<String> = std::fs::read_dir(folder)?
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter(|name| is_auto_backup(name))
+        .collect();
+    // The date in the name sorts like the date itself.
+    names.sort();
+    let extra = names.len().saturating_sub(keep);
+    for name in &names[..extra] {
+        std::fs::remove_file(folder.join(name))?;
+    }
+    Ok(())
+}
+
 /// Replaces the library with the one in `backup`.
 /// The current library is first written to `safety_copy`, so a wrong restore can be undone by
 /// restoring that file. A backup from an older version of the app is brought up to date on a
@@ -181,6 +219,49 @@ mod tests {
         let backup = Connection::open(dir.join("backup.db")).unwrap();
         assert_eq!(titles(&backup), ["added later"]);
         assert!(!dir.join("backup.db.partial").exists());
+    }
+
+    #[test]
+    fn only_the_newest_automatic_backups_are_kept_and_other_files_are_left() {
+        let dir = temp_dir("prune");
+        for name in [
+            "pdf-reader-auto-2026-01-01.db",
+            "pdf-reader-auto-2026-01-02.db",
+            "pdf-reader-auto-2026-01-03.db",
+            "pdf-reader-backup-2025-12-01.db",
+            "pdf-reader-auto-notes.db",
+            "book.pdf",
+        ] {
+            std::fs::write(dir.join(name), b"x").unwrap();
+        }
+
+        prune_auto_backups(&dir, 2).unwrap();
+
+        let mut left: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        assert_eq!(
+            left,
+            [
+                "book.pdf",
+                "pdf-reader-auto-2026-01-02.db",
+                "pdf-reader-auto-2026-01-03.db",
+                "pdf-reader-auto-notes.db",
+                "pdf-reader-backup-2025-12-01.db",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_day_that_is_not_a_date_makes_no_file_name() {
+        assert_eq!(
+            auto_backup_name("2026-01-31").as_deref(),
+            Some("pdf-reader-auto-2026-01-31.db")
+        );
+        assert_eq!(auto_backup_name("../../etc/x"), None);
+        assert_eq!(auto_backup_name("2026-1-31"), None);
     }
 
     #[test]

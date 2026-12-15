@@ -6,13 +6,13 @@ use tauri::State;
 use tauri::ipc::Response;
 
 use crate::content_hash;
-use crate::db::Database;
 use crate::db::annotations::{self, Annotation, AnnotationInput};
 use crate::db::bookmarks::{self, Bookmark};
 use crate::db::documents::{self, Document};
 use crate::db::reading_progress::{self, ReadingPosition, ReadingProgress};
 use crate::db::summaries::{self, Summary};
 use crate::db::translations::{self, PageTranslation};
+use crate::db::{AutoBackup, Database};
 use crate::error::{AppError, AppResult};
 
 /// A library entry plus whether its PDF is still where it was registered.
@@ -253,6 +253,33 @@ pub fn save_summary(db: State<'_, Database>, id: i64, summary: Summary) -> AppRe
 #[tauri::command(async)]
 pub fn export_backup(db: State<'_, Database>, path: String) -> AppResult<()> {
     db.export_backup(Path::new(&path))
+}
+
+/// What `auto_backup` did, as the UI is told.
+#[derive(Debug, Serialize)]
+#[serde(tag = "status", rename_all = "lowercase")]
+pub enum AutoBackupResult {
+    Written { path: String },
+    Unchanged,
+    Missing,
+}
+
+/// Keeps a copy of the library in a folder the reader chose once, without being asked each
+/// time: today's copy is written (or replaced) and the oldest of these copies are removed.
+/// `day` is today's date where the reader is, as `2026-01-31`.
+#[tauri::command(async)]
+pub fn auto_backup(
+    db: State<'_, Database>,
+    folder: String,
+    day: String,
+) -> AppResult<AutoBackupResult> {
+    Ok(match db.auto_backup(Path::new(&folder), &day)? {
+        AutoBackup::Written(path) => AutoBackupResult::Written {
+            path: path.to_string_lossy().into_owned(),
+        },
+        AutoBackup::Unchanged => AutoBackupResult::Unchanged,
+        AutoBackup::FolderMissing => AutoBackupResult::Missing,
+    })
 }
 
 /// Replaces the library with a backup the user picked. Returns where the previous library was

@@ -58,3 +58,25 @@ test("removing a book asks first, then takes it off the list", async ({ page }) 
   await page.getByRole("menuitem", { name: "ライブラリから削除…" }).click();
   await expect(page.getByRole("button", { name: "Plain book", exact: true })).toHaveCount(0);
 });
+
+test("the library is backed up by itself into a folder chosen once, also after a restart", async ({ page }) => {
+  await setDialog(page, { nextPick: "/Volumes/Disk/backups" });
+  await page.getByRole("button", { name: "自動バックアップの保存先を選ぶ…" }).click();
+  const row = page.getByRole("region", { name: "自動バックアップ" });
+  await expect(row).toContainText("/Volumes/Disk/backups");
+  await expect(row.getByRole("status")).toContainText("最後に保存:");
+
+  // The folder is remembered: the next start backs up without being asked.
+  await page.goto("/");
+  await expect(row.getByRole("status")).toContainText("最後に保存:");
+  expect(await page.evaluate(() => (window as unknown as { calls: string[] }).calls)).toContain("auto_backup");
+
+  await row.getByRole("button", { name: "やめる" }).click();
+  await expect(page.getByRole("button", { name: "自動バックアップの保存先を選ぶ…" })).toBeVisible();
+});
+
+test("a backup folder on a disk that is not connected is waited for, not given up", async ({ page }) => {
+  await setDialog(page, { nextPick: "/Volumes/Unplugged/backups" });
+  await page.getByRole("button", { name: "自動バックアップの保存先を選ぶ…" }).click();
+  await expect(page.getByRole("region", { name: "自動バックアップ" }).getByRole("status")).toContainText("保存先が見つかりません");
+});

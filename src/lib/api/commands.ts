@@ -7,6 +7,9 @@ import type { ReadingPosition, ReadingProgress } from "./readingProgress";
 import type { Summary } from "./summaries";
 import type { PageTranslation, TranslationData } from "./translations";
 
+// Mirrors `AutoBackupResult` in src-tauri/src/commands.rs. "missing": the folder is not there.
+export type AutoBackupResult = { status: "written"; path: string } | { status: "unchanged" } | { status: "missing" };
+
 /**
  * Every command of the Rust side (src-tauri/src/commands.rs, registered in lib.rs), with the
  * arguments it takes and what it answers. The wrappers in this folder call through this table,
@@ -55,6 +58,7 @@ export type Commands = {
 
   export_backup: { args: { path: string }; result: null };
   import_backup: { args: { path: string }; result: string };
+  auto_backup: { args: { folder: string; day: string }; result: AutoBackupResult };
 };
 
 /** Like `call`, for a command that takes raw bytes, with what describes them in headers. */

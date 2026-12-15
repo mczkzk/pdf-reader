@@ -108,6 +108,9 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
 - [x] Click a mark to change its color, comment on highlights, list of all annotations ("Notes" tab)
 - [x] Back up and restore the library (Library tab footer). Restore works on a copy, upgrades older
       backups, and keeps the previous library as `library.before-restore-<time>.bak.db`
+- [x] Automatic backup into a folder chosen once (Library tab footer; the folder is kept in the
+      web view's storage): at start and every half hour, only if something changed, one file per
+      day, the newest 7 kept (`Database::auto_backup`)
 - [x] Bookmarks (toolbar button and Cmd+D, listed in the Notes tab, marked on thumbnails)
 - [x] Library order updates as soon as a book is read
 - [x] Four-column layout (see "UI rules"): Cmd+\ left pane, Cmd+T translation, Cmd+J AI

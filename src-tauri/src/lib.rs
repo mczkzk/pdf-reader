@@ -51,6 +51,7 @@ pub fn run() {
             page_pictures::copy_page_pictures,
             commands::export_backup,
             commands::import_backup,
+            commands::auto_backup,
             commands::list_annotations,
             commands::create_annotation,
             commands::update_annotation,
