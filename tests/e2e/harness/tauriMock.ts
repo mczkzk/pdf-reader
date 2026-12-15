@@ -113,7 +113,7 @@ const handlers: Handlers = {
     if (!fileExists(d.filePath)) throw `ファイルが ${d.filePath} に見つかりません。移動または削除された可能性があります`;
     // A file named like an order number, as downloaded books are, with its real title inside.
     const info = d.filePath.includes("978-") ? { title: "The Real Title", author: "A. Writer" } : undefined;
-    return makePdf(40, d.filePath === "/books/contents.pdf", info).buffer as ArrayBuffer;
+    return makePdf(40, { outline: d.filePath === "/books/contents.pdf", info, japanese: d.filePath.includes("japanese") }).buffer as ArrayBuffer;
   },
   compare_document_file(s, { id, path }) {
     ensurePdf(path);

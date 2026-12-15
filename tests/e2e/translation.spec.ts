@@ -125,3 +125,28 @@ test("the reader can overrule the app's guess of a page's language, and that is 
   await expect(pane(page).getByText("訳1。").first()).toBeVisible();
   await expect(notTranslated).toHaveCount(0);
 });
+
+test("in a Japanese book no page is translated, also not one that is all code", async ({ page }) => {
+  await page.evaluate(() => Object.assign(window, { nextPick: "/books/japanese.pdf" }));
+  await page.getByRole("tab", { name: "本棚 (登録した本)" }).click();
+  await page.getByRole("button", { name: "PDF を追加…" }).click();
+  await expect(pageNumber(page)).toHaveValue("1");
+  await page.getByRole("button", { name: "1 ページずつ" }).click();
+  await page.keyboard.press("Meta+t");
+  const notTranslated = pane(page).getByText("このページは日本語なので、翻訳しません。");
+  await expect(notTranslated).toBeVisible();
+
+  // Page 3 has only a command and a line of code: Latin letters, but nothing to translate.
+  await pageNumber(page).fill("3");
+  await pageNumber(page).press("Enter");
+  await expect(pane(page).getByText("3 ページ")).toBeVisible();
+  await expect(notTranslated).toBeVisible();
+  await expect(pane(page).getByText("訳1。")).toHaveCount(0);
+
+  // The reader can still ask for a page.
+  await pageNumber(page).fill("4");
+  await pageNumber(page).press("Enter");
+  await expect(pane(page).getByText("4 ページ")).toBeVisible();
+  await pane(page).getByRole("button", { name: "それでも翻訳する" }).click();
+  await expect(pane(page).getByText("訳1。").first()).toBeVisible();
+});

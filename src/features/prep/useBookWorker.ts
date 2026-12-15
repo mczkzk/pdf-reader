@@ -14,7 +14,7 @@ import {
 } from "@/lib/api/translations";
 import { readerMessage } from "@/lib/errors";
 import { chapterKey, listChapters, type Chapter, type OutlineItem } from "@/lib/pdf/outline";
-import { isJapanese } from "@/lib/pdf/language";
+import { isJapanese, isJapaneseBook, pagesToSample } from "@/lib/pdf/language";
 import { segmentPage } from "@/lib/pdf/pageSegments";
 import type { PDFDocumentProxy } from "@/lib/pdf/pdfjs";
 import { getPageText } from "@/lib/pdf/textSearch";
@@ -193,6 +193,12 @@ export function useBookWorker({
     urgent.current = [];
     setSummaryWork(null);
 
+    // Looked up once per visit, when the first page is about to be translated. If the pages
+    // cannot be read, the book is taken for one to translate, as before.
+    let bookLanguage: Promise<boolean> | null = null;
+    const bookIsJapanese = () =>
+      (bookLanguage ??= Promise.all(pagesToSample(pdf.numPages).map((n) => getPageText(pdf, n))).then(isJapaneseBook, () => false));
+
     const translatePage = async (page: number, fresh: boolean, ai: Ai, job: AbortSignal, as?: PageLanguage) => {
       const shown = () => pagesRef.current.has(page) || page === currentPageRef.current;
       const saved = await getPageTranslation(documentId, page);
@@ -202,7 +208,11 @@ export function useBookWorker({
       const byReader: PageLanguage | undefined =
         as ?? (saved?.data.languageByReader ? (saved.data.alreadyJapanese ? "japanese" : "english") : undefined);
       // A page in Japanese is only marked as such: there is nothing to translate into Japanese.
-      const japanese = byReader ? byReader === "japanese" : isJapanese(await getPageText(pdf, page));
+      // In a Japanese book that is every page, also the ones that are all code; in any other
+      // book, the pages that are in Japanese themselves.
+      const japanese = byReader
+        ? byReader === "japanese"
+        : (await bookIsJapanese()) || isJapanese(await getPageText(pdf, page));
       if (job.aborted) return;
       if (!fresh) {
         // A "translation" of a Japanese page, from before the app could tell, is replaced.

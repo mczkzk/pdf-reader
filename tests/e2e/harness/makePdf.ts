@@ -1,11 +1,16 @@
 // Builds a PDF by hand, so the tests need no PDF files (test PDFs are often copyrighted).
-// Without `withOutline`: every page is a chapter heading and paragraphs of ordinary English.
+// A Japanese book (`japanese`): every page is Japanese, except page 3, which is only code and a
+// web address, as pages in books about programming are.
+// Without `outline`: every page is a chapter heading and paragraphs of ordinary English.
 // With it: each page shows its number in large type (page 3 is landscape), and there is a table
 // of contents covering nesting, a closed entry, a named destination and an entry that points
 // nowhere, plus links on page 2 and web addresses that are only printed on page 6. Page 8 has a
 // line of Japanese in a font that names its character table instead of carrying it, as
 // Japanese books often do.
-export function makePdf(pageCount: number, withOutline = false, info?: { title: string; author: string }): Uint8Array {
+export function makePdf(
+  pageCount: number,
+  { outline: withOutline = false, info, japanese: japaneseBook = false }: { outline?: boolean; info?: { title: string; author: string }; japanese?: boolean } = {},
+): Uint8Array {
   const objs: string[] = [];
   const kids: number[] = [];
   objs[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
@@ -31,7 +36,12 @@ export function makePdf(pageCount: number, withOutline = false, info?: { title: 
         : "";
     const stream = withOutline
       ? `BT /F1 72 Tf 100 ${h - 200} Td (Page ${i}) Tj ET BT /F1 24 Tf 100 100 Td (bottom of ${i}) Tj ET${printed}${i === 8 ? japanese : ""}`
-      : prose(i, h);
+      : japaneseBook
+        ? i === 3
+          ? "BT /F1 11 Tf 72 700 Td (curl https://api.example.com/v1/users?limit=10) Tj ET BT /F1 11 Tf 72 680 Td (const users = await response.json\\(\\);) Tj ET"
+          : ` BT /F2 12 Tf 72 700 Td <${codes("これは日本語で書かれた本のページです。")}> Tj ET` +
+            ` BT /F2 12 Tf 72 680 Td <${codes("プログラムの作り方を、やさしく説明しています。")}> Tj ET`
+        : prose(i, h);
     const annots = withOutline && i === 2 ? " /Annots LINKS" : "";
     objs[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentId} 0 R${annots} >>`;
     objs[contentId] = `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`;

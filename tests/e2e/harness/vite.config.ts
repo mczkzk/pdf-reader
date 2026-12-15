@@ -4,7 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-import { pdfjsAssets } from "../../../pdfjsAssets.vite";
+import { pdfjsAssets } from "../../../pdfjsAssets.vite.ts";
 
 const here = import.meta.dirname;
 export const HARNESS_PORT = 5199;
