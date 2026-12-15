@@ -32,6 +32,7 @@ import { ReadAloudButton, ReadAloudPlayer } from "@/features/speech/ReadAloudCon
 import { useReadAloud } from "@/features/speech/useReadAloud";
 import { PdfViewer, type PdfViewerHandle } from "@/features/viewer/PdfViewer";
 import type { Bookmark } from "@/lib/api/bookmarks";
+import { watchIncomingFiles } from "@/lib/api/incomingFiles";
 import { setDocumentLanguage, type BookLanguage, type DocumentEntry } from "@/lib/api/documents";
 import type { ReadingProgress } from "@/lib/api/readingProgress";
 import { useRememberedToggle } from "@/lib/useRememberedToggle";
@@ -50,6 +51,7 @@ function App() {
     error,
     refresh,
     addFromDialog,
+    addPaths,
     relinkFromDialog,
     removeWithConfirm,
     replaceDocument,
@@ -129,7 +131,9 @@ function App() {
     [],
   );
   const goToPage = useCallback((pageNumber: number) => viewerRef.current?.goToPage(pageNumber), []);
-  const readAloud = useReadAloud({ pdf, currentPage, goToPage });
+  // Reading aloud moves on page by page, which is not a jump to come back from.
+  const turnToPage = useCallback((pageNumber: number) => viewerRef.current?.turnToPage(pageNumber), []);
+  const readAloud = useReadAloud({ pdf, currentPage, goToPage: turnToPage });
   // The sentence being read aloud is marked like one pointed at, and comes first: it is what
   // the reader is following.
   const marked = readAloud.spoken ?? hovered;
@@ -238,6 +242,30 @@ function App() {
     if (lastRead.lastReadAt !== null && lastRead.fileExists) setSelectedId(lastRead.id);
   }, [documents]);
 
+  // PDFs given to the app from outside (opened with it from Finder, dropped on the window) are
+  // added like picked ones, and the last one is opened.
+  const [filesOverWindow, setFilesOverWindow] = useState(false);
+  const showLibraryRef = useRef(() => {});
+  showLibraryRef.current = () => {
+    setSidebarTab("library");
+    if (!leftOpen) toggleLeft();
+  };
+  useEffect(
+    () =>
+      watchIncomingFiles({
+        onHover: setFilesOverWindow,
+        onFiles: (paths) =>
+          void addPaths(paths).then((added) => {
+            // The file asked for is opened, not the book read last, also right at launch.
+            restoredRef.current = true;
+            if (added) setSelectedId(added.id);
+            // What could not be added is said in the library tab.
+            else showLibraryRef.current();
+          }),
+      }),
+    [addPaths],
+  );
+
   async function handleAdd() {
     const added = await addFromDialog();
     if (added) setSelectedId(added.id);
@@ -272,6 +300,17 @@ function App() {
 
   return (
     <div className="flex h-screen overflow-hidden">
+      {/* While files are held over the window: says that letting go here adds them. */}
+      {filesOverWindow && (
+        <div
+          role="status"
+          className="bg-background/80 pointer-events-none fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm"
+        >
+          <p className="border-foreground/40 rounded-xl border-2 border-dashed px-8 py-6 text-sm font-medium">
+            ここに置くと、PDF を本棚に追加して開きます
+          </p>
+        </div>
+      )}
       {/* With no book open the library is the only thing to show, so the sidebar stays open. */}
       <Sidebar
           open={leftOpen || selected === null}

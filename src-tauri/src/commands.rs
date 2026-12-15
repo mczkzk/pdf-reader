@@ -1,5 +1,6 @@
 use std::io::Read;
 use std::path::Path;
+use std::sync::Mutex;
 
 use serde::Serialize;
 use tauri::State;
@@ -42,6 +43,33 @@ pub fn list_documents(db: State<'_, Database>) -> AppResult<Vec<DocumentEntry>> 
         .into_iter()
         .map(Into::into)
         .collect())
+}
+
+/// Told to the window when files were opened with the app; it then calls `take_opened_files`.
+pub const FILES_OPENED_EVENT: &str = "files-opened";
+
+/// Files the system asked the app to open, kept until the window takes them. Paths only: a file
+/// becomes readable by the window when it is added to the library like any other.
+#[derive(Default)]
+pub struct OpenedFiles(Mutex<Vec<String>>);
+
+impl OpenedFiles {
+    pub fn add(&self, paths: impl Iterator<Item = String>) {
+        self.lock().extend(paths);
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Vec<String>> {
+        // The list is still whole if another thread panicked while holding it.
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+/// Hands over the files opened with the app since the last call, each only once.
+#[tauri::command]
+pub fn take_opened_files(opened: State<'_, OpenedFiles>) -> Vec<String> {
+    std::mem::take(&mut *opened.lock())
 }
 
 // `async` here and on the two commands below it: each reads a whole PDF to fingerprint it,

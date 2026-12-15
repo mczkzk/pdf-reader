@@ -21,6 +21,47 @@ test("a PDF picked in the dialog is added and opened", async ({ page }) => {
   await expect(pageNumber(page)).toHaveValue("1");
 });
 
+test("a PDF dropped on the window is added and opened, and the window says so while it is held over it", async ({ page }) => {
+  type Harness = { dragFiles: (type: "enter" | "drop" | "leave", paths?: string[]) => void };
+  const dragFiles = (type: "enter" | "drop" | "leave", paths: string[] = []) =>
+    page.evaluate(([t, p]) => (window as unknown as Harness).dragFiles(t, p), [type, paths] as const);
+  const hint = page.getByRole("status").filter({ hasText: "ここに置くと" });
+
+  await dragFiles("enter", ["/books/dropped.pdf"]);
+  await expect(hint).toBeVisible();
+  await dragFiles("leave");
+  await expect(hint).toHaveCount(0);
+
+  await dragFiles("enter", ["/books/dropped.pdf"]);
+  await dragFiles("drop", ["/books/dropped.pdf"]);
+  await expect(hint).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "dropped", exact: true })).toBeVisible();
+  await expect(pageNumber(page)).toHaveValue("1");
+
+  // Something that is not a PDF is refused, and the reader is told why, also with the list closed.
+  await page.keyboard.press("Meta+\\");
+  await dragFiles("drop", ["/books/notes.txt"]);
+  await expect(page.getByText("/books/notes.txt は PDF ファイルではありません")).toBeVisible();
+});
+
+test("a PDF opened with the app from Finder is added and opened, at launch and while running", async ({ page }) => {
+  type Harness = { openedFiles: string[]; sendAppEvent: (name: string) => void };
+  // Opened while the app is running: the app is told, and takes the file.
+  await page.evaluate(() => {
+    const harness = window as unknown as Harness;
+    harness.openedFiles = ["/books/from-finder.pdf"];
+    harness.sendAppEvent("files-opened");
+  });
+  await expect(page.getByRole("button", { name: "from-finder", exact: true })).toBeVisible();
+  await expect(pageNumber(page)).toHaveValue("1");
+
+  // The app started by opening a file: the file is waiting before the window is up.
+  await page.addInitScript(() => Object.assign(window, { openedFiles: ["/books/at-launch.pdf"] }));
+  await page.reload();
+  await expect(page.getByRole("button", { name: "at-launch", exact: true })).toBeVisible();
+  await expect(page.locator(".textLayer span").first()).toBeVisible();
+});
+
 test("a failure is explained in Japanese", async ({ page }) => {
   // Pointing the missing book at a file another entry already uses is refused.
   await page.getByRole("button", { name: "ファイルが見つかりません Moved book" }).click();

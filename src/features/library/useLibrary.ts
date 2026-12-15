@@ -29,19 +29,12 @@ export function useLibrary() {
     void refresh();
   }, [refresh]);
 
-  /** Returns the last added document, or null if the user canceled. */
-  const addFromDialog = useCallback(async (): Promise<DocumentEntry | null> => {
-    const selected = await open({
-      multiple: true,
-      directory: false,
-      filters: [{ name: "PDF", extensions: ["pdf"] }],
-    });
-    if (selected === null || selected.length === 0) return null;
-
+  /** Adds files by path. Returns the last one added, or null if none could be. */
+  const addPaths = useCallback(async (paths: string[]): Promise<DocumentEntry | null> => {
     let lastAdded: DocumentEntry | null = null;
     const failures: string[] = [];
     // One by one, so a single broken file does not stop the rest from being added.
-    for (const path of selected) {
+    for (const path of paths) {
       try {
         lastAdded = await addDocument(path);
       } catch (e) {
@@ -52,6 +45,17 @@ export function useLibrary() {
     if (failures.length > 0) setError(failures.join("\n"));
     return lastAdded;
   }, [refresh]);
+
+  /** Returns the last added document, or null if the user canceled. */
+  const addFromDialog = useCallback(async (): Promise<DocumentEntry | null> => {
+    const selected = await open({
+      multiple: true,
+      directory: false,
+      filters: [{ name: "PDF", extensions: ["pdf"] }],
+    });
+    if (selected === null || selected.length === 0) return null;
+    return addPaths(selected);
+  }, [addPaths]);
 
   /** Returns the updated entry, or null if the user canceled or it failed. */
   const relinkFromDialog = useCallback(async (doc: DocumentEntry): Promise<DocumentEntry | null> => {
@@ -119,6 +123,7 @@ export function useLibrary() {
     error,
     refresh,
     addFromDialog,
+    addPaths,
     relinkFromDialog,
     removeWithConfirm,
     replaceDocument,

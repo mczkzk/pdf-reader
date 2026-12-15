@@ -31,6 +31,58 @@ test("the table of contents and links inside the PDF lead to their pages", async
   await expect(pageNumber(page)).toHaveValue("5");
 });
 
+test("after a jump the reader can go back to where they were, and forward again", async ({ page }) => {
+  await openBook(page, "Book with contents");
+  const back = (n: number) => page.getByRole("button", { name: `${n} ページに戻る` });
+  const forward = (n: number) => page.getByRole("button", { name: `${n} ページに進む` });
+  await page.getByRole("button", { name: "1 ページずつ" }).click();
+
+  // Turning pages leaves nothing to go back to.
+  await page.getByRole("button", { name: "次のページ" }).click();
+  await expect(pageNumber(page)).toHaveValue("2");
+  await expect(page.getByRole("button", { name: /ページに戻る/ })).toHaveCount(0);
+
+  // A link, then the contents: two places left behind.
+  await page.getByRole("button", { name: "5 ページへ移動" }).click();
+  await expect(back(2)).toBeVisible();
+  await page.getByRole("tab", { name: "目次" }).click();
+  await page.getByRole("tree", { name: "目次" }).getByRole("button", { name: /Chapter 3 by name/ }).click();
+  await expect(pageNumber(page)).toHaveValue("30");
+
+  await back(5).click();
+  await expect(pageNumber(page)).toHaveValue("5");
+  await expect(forward(30)).toBeVisible();
+  await page.locator("main").click({ position: { x: 5, y: 300 } });
+  await page.keyboard.press("Meta+[");
+  await expect(pageNumber(page)).toHaveValue("2");
+  await expect(page.getByRole("button", { name: /ページに戻る/ })).toHaveCount(0);
+  await page.keyboard.press("Meta+]");
+  await expect(pageNumber(page)).toHaveValue("5");
+
+  // Reading on from where the jump landed, the offer leaves the screen; the key still works.
+  await page.getByRole("button", { name: "次のページ" }).click();
+  await page.getByRole("button", { name: "次のページ" }).click();
+  await expect(pageNumber(page)).toHaveValue("7");
+  await expect(back(2)).toHaveCount(0);
+  await page.keyboard.press("Meta+[");
+  await expect(pageNumber(page)).toHaveValue("2");
+});
+
+test("going back returns to the same spot of a page, not to its top", async ({ page }) => {
+  await openBook(page, "Book with contents");
+  await pageNumber(page).fill("2");
+  await pageNumber(page).press("Enter");
+  await pageArea(page).evaluate((el) => el.scrollBy(0, 300));
+  const before = await pageArea(page).evaluate((el) => el.scrollTop);
+  await page.getByRole("tab", { name: "目次" }).click();
+  await page.getByRole("tree", { name: "目次" }).getByRole("button", { name: /Chapter 3 by name/ }).click();
+  await expect(pageNumber(page)).toHaveValue("30");
+
+  await page.getByRole("button", { name: "2 ページに戻る" }).click();
+  await expect(pageNumber(page)).toHaveValue("2");
+  expect(Math.abs((await pageArea(page).evaluate((el) => el.scrollTop)) - before)).toBeLessThanOrEqual(2);
+});
+
 test("the summary of the chapter being read sits with the table of contents, written once and kept", async ({ page }) => {
   await openBook(page, "Book with contents");
   await page.getByRole("tab", { name: "目次" }).click();

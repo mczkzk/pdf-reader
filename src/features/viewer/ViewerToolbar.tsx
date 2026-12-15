@@ -24,7 +24,10 @@ type Props = {
   zoom: Zoom;
   /** The zoom actually on screen, also when a "fit" choice is selected. */
   percent: number;
+  /** To a page the reader names: a jump, which can be gone back from. */
   onGoToPage: (pageNumber: number) => void;
+  /** To the next or previous page, as reading does. */
+  onTurnToPage: (pageNumber: number) => void;
   onModeChange: (mode: ViewMode) => void;
   onZoomChange: (zoom: Zoom) => void;
   /** The annotation tools. */
@@ -44,6 +47,7 @@ export function ViewerToolbar({
   zoom,
   percent,
   onGoToPage,
+  onTurnToPage,
   onModeChange,
   onZoomChange,
   tools,
@@ -78,7 +82,7 @@ export function ViewerToolbar({
           aria-label="前のページ"
           title="前のページ (←)"
           disabled={currentPage <= 1}
-          onClick={() => onGoToPage(currentPage - 1)}
+          onClick={() => onTurnToPage(currentPage - 1)}
         >
           <ChevronLeft />
         </Button>
@@ -90,7 +94,7 @@ export function ViewerToolbar({
           aria-label="次のページ"
           title="次のページ (→)"
           disabled={currentPage >= pageCount}
-          onClick={() => onGoToPage(currentPage + 1)}
+          onClick={() => onTurnToPage(currentPage + 1)}
         >
           <ChevronRight />
         </Button>

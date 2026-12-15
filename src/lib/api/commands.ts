@@ -26,6 +26,7 @@ export type AutoBackupResult =
 export type Commands = {
   list_documents: { args: Record<string, never>; result: DocumentEntry[] };
   add_document: { args: { path: string }; result: DocumentEntry };
+  take_opened_files: { args: Record<string, never>; result: string[] };
   update_document_metadata: {
     args: { id: number; title: string | null; author: string | null; pageCount: number };
     result: DocumentEntry;

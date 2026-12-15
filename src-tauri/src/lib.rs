@@ -4,7 +4,7 @@ mod db;
 mod error;
 mod page_pictures;
 
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 use crate::db::{DB_FILE_NAME, Database};
 use crate::error::AppError;
@@ -15,6 +15,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
+        .manage(commands::OpenedFiles::default())
         .setup(|app| {
             let data_dir = app
                 .path()
@@ -30,6 +31,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::list_documents,
             commands::add_document,
+            commands::take_opened_files,
             commands::update_document_metadata,
             commands::read_document_file,
             commands::compare_document_file,
@@ -61,8 +63,25 @@ pub fn run() {
             commands::delete_annotation,
             commands::restore_annotation,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|app, event| {
+            // A PDF opened with this app from Finder ("Open With", a double click, a file
+            // dropped on the Dock icon), also while the app is already running.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = event {
+                let paths = urls
+                    .iter()
+                    .filter_map(|url| url.to_file_path().ok())
+                    .map(|path| path.to_string_lossy().into_owned());
+                app.state::<commands::OpenedFiles>().add(paths);
+                // The window may not be listening yet when the app is started by opening a
+                // file; it then asks for the files itself once it is up (`take_opened_files`).
+                let _ = app.emit(commands::FILES_OPENED_EVENT, ());
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app, event);
+        });
 }
 
 /// Sizes the window from the screen it opens on: wide enough for the page with its side columns,

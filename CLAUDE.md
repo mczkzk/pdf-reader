@@ -145,6 +145,14 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
       page and in the translation; starts at the first sentence in sight, a click on a sentence
       goes on from there, and the next page follows. The toolbar holds one button; the rest floats
       at the top of the pages while reading. Tests replace the voice with a stand-in
+- [x] Going back after a jump (`trail` in `PdfViewer.tsx`): a link, the contents, a search result,
+      a note or a typed page number leaves the place behind; Cmd+[ and Cmd+] retrace, and buttons
+      at the bottom of the pages offer it near where the jump landed. Turning pages, scrolling
+      and reading aloud leave nothing (`turnToPage`)
+- [x] PDFs given from outside (`src/lib/api/incomingFiles.ts`): dropped on the window, or opened
+      with the app from Finder (`RunEvent::Opened`, kept in `OpenedFiles` until the window takes
+      them; `fileAssociations` as an alternate viewer, so it never becomes the default by itself).
+      Not yet tried in the real app: both need `npm run tauri dev`, the second a built app
 - Not planned: the Markdown context of SPEC.md 12.1 (the page text and the reader's notes copied
   as text for an outside AI). Pages go to an outside AI as pictures now, which carry the text
   as well as figures, and the AI does not need the reader's notes to follow the book.

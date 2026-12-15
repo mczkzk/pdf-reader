@@ -10,6 +10,9 @@ import {
   type Ref,
 } from "react";
 import { flushSync } from "react-dom";
+import { ArrowLeft, ArrowRight } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
 
 import { readDocumentFile, setDocumentLanguage, updateDocumentMetadata, type DocumentEntry } from "@/lib/api/documents";
 import { isJapaneseBook, pagesToSample } from "@/lib/pdf/language";
@@ -64,6 +67,8 @@ export type PdfViewerHandle = {
   goToPage: (pageNumber: number) => void;
   /** Opens a page with the spot `y` (page points from its top) a little below the top of the screen. */
   goToPosition: (pageNumber: number, y: number) => void;
+  /** Moves on to a page as reading does, leaving no place to come back to. */
+  turnToPage: (pageNumber: number) => void;
   /** Switches to the tool that frames part of a page to ask an AI about. */
   startCapture: () => void;
   stopCapture: () => void;
@@ -449,16 +454,53 @@ function ReadyViewer({
     },
     [scrollEl, pageCount, scrollTo],
   );
-  const goToPage = useCallback((pageNumber: number) => reveal(pageNumber), [reveal]);
+  const turnToPage = useCallback((pageNumber: number) => reveal(pageNumber), [reveal]);
+
+  // The places the reader jumped away from (a link, the contents, a search result, a page
+  // number), so that looking something up does not cost them their place. Turning pages and
+  // scrolling leave nothing here. `landed` is the page the last jump or return ended on: the
+  // way back is offered on screen only around it, and by its keys for as long as the book is open.
+  const [trail, setTrail] = useState<{ back: Place[]; forward: Place[]; landed: number | null }>(NO_TRAIL);
+  const placeNow = useCallback((): Place | null => {
+    const now = latest.current;
+    if (now.layout === null || now.scale === null) return null;
+    const index = now.mode === "continuous" ? now.currentPage - 1 : 0;
+    // How far down the current page the top of the screen is, in page points.
+    return { page: now.currentPage, y: Math.max(0, (lastScrollRef.current.top - now.layout.tops[index]) / now.scale) };
+  }, []);
+  const jump = useCallback(
+    (pageNumber: number, spot?: RevealSpot) => {
+      const from = placeNow();
+      const target = clamp(pageNumber, 1, pageCount);
+      reveal(target, spot);
+      // A jump within the page leaves the place in sight: nothing to come back to.
+      if (from === null || from.page === target) return;
+      setTrail((t) => ({ back: [...t.back, from].slice(-TRAIL_LENGTH), forward: [], landed: target }));
+    },
+    [placeNow, reveal, pageCount],
+  );
+  const retrace = useCallback(
+    (direction: "back" | "forward") => {
+      const from = placeNow();
+      const places = trail[direction];
+      const to = places[places.length - 1];
+      if (from === null || to === undefined) return;
+      reveal(to.page, { y: to.y, aim: 0 });
+      const other = direction === "back" ? "forward" : "back";
+      setTrail({ ...trail, [direction]: places.slice(0, -1), [other]: [...trail[other], from], landed: to.page });
+    },
+    [placeNow, reveal, trail],
+  );
+  const goToPage = useCallback((pageNumber: number) => jump(pageNumber), [jump]);
   // Leaves some room above, so the mark is not stuck to the top edge.
-  const goToPosition = useCallback((pageNumber: number, y: number) => reveal(pageNumber, { y, aim: 0.25 }), [reveal]);
+  const goToPosition = useCallback((pageNumber: number, y: number) => jump(pageNumber, { y, aim: 0.25 }), [jump]);
 
   useImperativeHandle(
     ref,
-    () => ({ goToPage, goToPosition, startCapture: () => setTool("capture"),
+    () => ({ goToPage, goToPosition, turnToPage, startCapture: () => setTool("capture"),
       stopCapture: () => setTool((current) => (current === "capture" ? "select" : current)),
     }),
-    [goToPage, goToPosition],
+    [goToPage, goToPosition, turnToPage],
   );
 
   const onCurrentPageChangeRef = useRef(onCurrentPageChange);
@@ -473,6 +515,11 @@ function ReadyViewer({
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "d") {
         e.preventDefault();
         onToggleBookmark(currentPage);
+        return;
+      }
+      if (e.metaKey && (e.key === "[" || e.key === "]")) {
+        e.preventDefault();
+        retrace(e.key === "[" ? "back" : "forward");
         return;
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
@@ -512,11 +559,11 @@ function ReadyViewer({
       const target = keyToPage[e.key];
       if (target === undefined) return;
       e.preventDefault();
-      goToPage(target);
+      turnToPage(target);
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [currentPage, mode, pageCount, percent, goToPage, annotations, onToggleBookmark]);
+  }, [currentPage, mode, pageCount, percent, turnToPage, retrace, annotations, onToggleBookmark]);
 
   if (sizes === null) return <CenteredMessage>ページを並べています…</CenteredMessage>;
 
@@ -530,6 +577,7 @@ function ReadyViewer({
         zoom={zoom}
         percent={percent}
         onGoToPage={goToPage}
+        onTurnToPage={turnToPage}
         onModeChange={setMode}
         onZoomChange={setZoom}
         readAloud={readAloud}
@@ -613,9 +661,36 @@ function ReadyViewer({
             />
           ))}
       </div>
+      {/* The way back, at the bottom of the pages: a jump lands the reader somewhere new, and
+          nothing else on screen says where they came from. Only near where the jump landed, so
+          it is gone once they read on from there. */}
+      {trail.landed !== null && Math.abs(currentPage - trail.landed) <= 1 && (trail.back.length > 0 || trail.forward.length > 0) && (
+        <div className="relative z-40 h-0">
+          <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 gap-2">
+            {trail.back.length > 0 && (
+              <Button size="sm" variant="secondary" className="rounded-full shadow-lg" title="飛ぶ前の場所に戻る (⌘[)" onClick={() => retrace("back")}>
+                <ArrowLeft />
+                {trail.back[trail.back.length - 1].page} ページに戻る
+              </Button>
+            )}
+            {trail.forward.length > 0 && (
+              <Button size="sm" variant="secondary" className="rounded-full shadow-lg" title="戻る前の場所に進む (⌘])" onClick={() => retrace("forward")}>
+                {trail.forward[trail.forward.length - 1].page} ページに進む
+                <ArrowRight />
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
+
+/** A place in the book: a page, and how far down it the top of the screen was (page points). */
+type Place = { page: number; y: number };
+const NO_TRAIL = { back: [], forward: [], landed: null };
+// More places than anyone retraces; the oldest are let go.
+const TRAIL_LENGTH = 50;
 
 // How long the size must hold still before pages are fitted to it again.
 const RESIZE_SETTLE_MS = 120;

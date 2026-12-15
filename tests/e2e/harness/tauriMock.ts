@@ -97,6 +97,13 @@ type Handlers = { [K in keyof Commands]: (s: Store, args: Commands[K]["args"]) =
 
 const handlers: Handlers = {
   list_documents: (s) => sortLikeLibrary(s.docs.map((d) => entry(d, s))),
+  take_opened_files() {
+    // Tests put the paths "opened from Finder" on `window.openedFiles`. Each is handed over once.
+    const holder = window as unknown as { openedFiles?: string[] };
+    const paths = holder.openedFiles ?? [];
+    holder.openedFiles = [];
+    return paths;
+  },
   add_document(s, { path }) {
     ensurePdf(path);
     // Adding the same file twice gives the entry already there.
