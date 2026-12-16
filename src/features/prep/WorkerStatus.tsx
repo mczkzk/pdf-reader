@@ -11,7 +11,7 @@ import type { WorkerProgress } from "./useBookWorker";
  * are coming along is said where they are read, in the table of contents.
  */
 export function WorkerStatus({ progress, onPausedChange }: { progress: WorkerProgress; onPausedChange: (paused: boolean) => void }) {
-  const { translates, translatedPages, pageCount, summarizedChapters, chapterCount, working, paused, offline } = progress;
+  const { translates, translatedPages, pageCount, summarizedChapters, chapterCount, working, paused, unavailable } = progress;
   // Nothing to say for a Japanese book: it is not translated.
   if (pageCount === 0 || !translates) return null;
   const finished = translatedPages >= pageCount;
@@ -23,7 +23,7 @@ export function WorkerStatus({ progress, onPausedChange }: { progress: WorkerPro
     <Popover.Root>
       <Popover.Trigger asChild>
         <Button variant="ghost" size="xs" className="text-muted-foreground tabular-nums" title="この本の翻訳の進み具合">
-          {offline ? (
+          {unavailable ? (
             <WifiOff />
           ) : finished ? (
             <CircleCheck />
@@ -54,8 +54,8 @@ export function WorkerStatus({ progress, onPausedChange }: { progress: WorkerPro
             <p className="text-muted-foreground">先に章の要約を作っています (残り {summariesLeft} 章。目次タブで読めます)。</p>
           )}
           <p className="text-muted-foreground">
-            {offline
-              ? "Ollama が動いていません。起動すると続きから再開します。"
+            {unavailable
+              ? unavailable
               : finished
                 ? "全ページを翻訳しました。"
                 : paused

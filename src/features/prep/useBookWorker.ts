@@ -39,8 +39,8 @@ export type WorkerProgress = {
   /** What is being worked on now, for the status line. */
   working: string | null;
   paused: boolean;
-  /** Set when Ollama cannot be reached; the worker tries again every so often. */
-  offline: boolean;
+  /** Why the AI cannot be used, when it cannot; the worker tries again every so often. */
+  unavailable: string | null;
 };
 
 export type PageLanguage = "english" | "japanese";
@@ -107,7 +107,7 @@ export function useBookWorker({
     summarizedChapters: 0,
     chapterCount: 0,
     working: null,
-    offline: false,
+    unavailable: null,
   });
 
   // For the summary shown with the table of contents: which chapter is being written, or why
@@ -151,13 +151,13 @@ export function useBookWorker({
     });
   }, []);
 
-  const countProgress = useCallback((working: string | null, offline = false) => {
+  const countProgress = useCallback((working: string | null, unavailable: string | null = null) => {
     setProgress((prev) => ({
       ...prev,
       translatedPages: translated.current.size,
       summarizedChapters: chapters.current.filter((c) => summarized.current.has(chapterKey(c))).length,
       working,
-      offline,
+      unavailable,
     }));
   }, []);
 
@@ -378,14 +378,17 @@ export function useBookWorker({
         let ai: Ai;
         try {
           ai = await chooseModel();
-        } catch {
+        } catch (e) {
           // The book was closed while waiting: its jobs must not reach the next book's queue.
           if (signal.aborted) break;
           if (fromReader) urgent.current.unshift(fromReader);
-          if (task.kind === "translate" && fromReader) {
-            setPage(task.page, { status: "error", message: "Ollama が動いていません。起動すると続きから翻訳します。" });
-          }
-          countProgress(null, true);
+          const message = whyUnavailable(e);
+          if (task.kind === "translate" && fromReader) setPage(task.page, { status: "error", message });
+          // A summary asked for with a button, also one still behind other work, would otherwise
+          // look as if it were being written. (The screen shows one at a time: the last asked for.)
+          const summary = urgent.current.filter((t) => t.kind === "summary").pop();
+          if (summary) setSummaryWork({ chapter: chapterKey(summary.chapter), status: "error", message });
+          countProgress(null, message);
           await idle(OFFLINE_RETRY_MS);
           continue;
         }
@@ -569,6 +572,16 @@ async function chooseModel(): Promise<Ai> {
   const model = pickModel(await listModels(AbortSignal.timeout(3000)));
   if (!model) throw new OllamaError("noModel", "no model installed");
   return { model, skipThinking: await canThink(model) };
+}
+
+/** Why no model could be chosen, and what gets the work going again. */
+function whyUnavailable(error: unknown): string {
+  // Ollama is running here: saying that it is not would send the reader looking in the wrong place.
+  if (error instanceof OllamaError && error.kind === "noModel") {
+    return "Ollama に AI モデルが入っていません。ターミナルで入れると (例: ollama pull qwen3:8b)、続きから再開します。";
+  }
+  if (error instanceof OllamaError) return readerMessage(error);
+  return "Ollama が動いていません。起動すると続きから再開します。";
 }
 
 function taskKey(task: Task): string {

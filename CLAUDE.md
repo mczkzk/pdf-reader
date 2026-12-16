@@ -100,7 +100,7 @@ The `sqlite3` CLI does not enable foreign keys by default, so `ON DELETE CASCADE
 
 ## Status
 
-Phase 1 (basic viewer) is feature complete, but not yet usable day to day. Order changed from SPEC.md:
+Phase 1 (basic viewer) is complete and the app is usable day to day. Order changed from SPEC.md:
 viewer basics first, then annotations (sticky notes and pen are a must), then the rest.
 
 - [x] Text selection and copy (PDF.js text layer, `src/lib/pdf/textLayer.css`)
