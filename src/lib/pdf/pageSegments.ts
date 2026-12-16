@@ -11,8 +11,8 @@ type Line = { start: number; end: number; top: number; height: number; left: num
 /**
  * Splits a page into paragraphs and sentences, for translating sentence by sentence.
  * PDFs store only positioned pieces of text, so paragraphs are found from the layout: a new one
- * starts where the gap between lines grows, the text size changes, or the text jumps up (a new
- * column).
+ * starts where the gap between lines grows, the text size changes, the text jumps up (a new
+ * column), or an item of a list begins.
  */
 export async function segmentPage(pdf: PDFDocumentProxy, pageNumber: number): Promise<ParagraphSpan[]> {
   const { text, pieces } = await getPageContent(pdf, pageNumber);
@@ -44,6 +44,7 @@ export async function segmentPage(pdf: PDFDocumentProxy, pageNumber: number): Pr
     const gap = previous ? previous.top - current.top : 0;
     const startsNew =
       !previous ||
+      startsListItem(text.slice(current.start, current.end), text.slice(paragraph[0].start, previous.end)) ||
       gap <= 0 ||
       gap > previous.height * 1.6 ||
       Math.abs(current.height - previous.height) > previous.height * 0.15;
@@ -54,6 +55,20 @@ export async function segmentPage(pdf: PDFDocumentProxy, pageNumber: number): Pr
   return paragraphs.map((paragraphLines) => ({
     sentences: splitSentences(text, paragraphLines[0].start, paragraphLines[paragraphLines.length - 1].end),
   }));
+}
+
+const BULLET = /^\s*[•◦▪▫‣●○■□∙]/;
+const ITEM_NUMBER = /^\s*\(?\d{1,2}[.)]\s/;
+
+/**
+ * Whether a line begins an item of a list. Items often follow each other without a wider gap and
+ * without periods, so nothing else tells them apart.
+ */
+function startsListItem(line: string, paragraph: string): boolean {
+  if (BULLET.test(line)) return true;
+  // A number can also just be where a sentence was broken ("... as in version / 2. Then ..."), so
+  // it only counts after the end of a sentence, after a colon, or within a numbered list.
+  return ITEM_NUMBER.test(line) && (/[.!?:;。！？：]["'”’)\]]?\s*$/.test(paragraph) || ITEM_NUMBER.test(paragraph));
 }
 
 // Words that end with a period but do not end a sentence.
@@ -68,7 +83,9 @@ function splitSentences(text: string, from: number, to: number): SentenceSpan[] 
   let sentenceStart = 0;
   for (const match of paragraph.matchAll(boundary)) {
     const end = match.index + match[0].length;
-    if (ABBREVIATIONS.test(paragraph.slice(sentenceStart, end))) continue;
+    const sentence = paragraph.slice(sentenceStart, end);
+    // "2." alone is the number of a list item, and belongs to the words after it.
+    if (ABBREVIATIONS.test(sentence) || /^\s*\(?\d+\.$/.test(sentence)) continue;
     push(sentenceStart, end);
     sentenceStart = end;
   }

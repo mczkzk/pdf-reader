@@ -254,3 +254,89 @@ test("in an open book both pages are translated, the left one above the right on
   await expect(left).toHaveCount(0);
   await expect(right).toBeVisible();
 });
+
+test("in an open Japanese book both pages say that they are not translated", async ({ page }) => {
+  // The right page stayed at "not translated yet, starting soon" for good.
+  await page.evaluate(() => Object.assign(window, { nextPick: "/books/japanese.pdf" }));
+  await page.getByRole("tab", { name: "本棚 (登録した本)" }).click();
+  await page.getByRole("button", { name: "PDF を追加…" }).click();
+  await page.getByRole("button", { name: "見開き (2 ページ並べて)" }).click();
+  await pageNumber(page).fill("4");
+  await pageNumber(page).press("Enter");
+  await page.keyboard.press("Meta+t");
+  await expect(pane(page).getByText("5 ページ", { exact: true })).toBeVisible();
+  await expect(pane(page).getByText("日本語の本なので、翻訳しません。")).toHaveCount(2);
+});
+
+test("a translation without notes stays hidden once the book is said to be Japanese", async ({ page }) => {
+  await page.keyboard.press("Meta+t");
+  await expect(pane(page).locator("dl[aria-label='英語の表現']").first()).toBeVisible({ timeout: 15_000 });
+  // As the background leaves pages it translated ahead: without notes.
+  await page.evaluate(() => {
+    const store = JSON.parse(localStorage.getItem("store")!);
+    const first = store.translations.find((t: { pageNumber: number }) => t.pageNumber === 1);
+    store.translations.push({ ...first, pageNumber: 10, data: { paragraphs: first.data.paragraphs } });
+    localStorage.setItem("store", JSON.stringify(store));
+  });
+  await pane(page).getByRole("button", { name: "翻訳の操作" }).click();
+  await page.getByRole("menuitemradio", { name: "日本語の本: 翻訳しない" }).click();
+  await pageNumber(page).fill("10");
+  await pageNumber(page).press("Enter");
+  await expect(pane(page).getByText("10 ページ", { exact: true })).toBeVisible();
+  const notTranslated = pane(page).getByText("日本語の本なので、翻訳しません。");
+  await expect(notTranslated).toBeVisible();
+  // It came back when its notes were written, right after.
+  await page.waitForTimeout(1500);
+  await expect(notTranslated).toBeVisible();
+  await expect(pane(page).getByText("訳1。")).toHaveCount(0);
+});
+
+test("each item of a list is a paragraph of its own, with its number", async ({ page }) => {
+  await page.evaluate(() => Object.assign(window, { nextPick: "/books/lists.pdf" }));
+  await page.getByRole("tab", { name: "本棚 (登録した本)" }).click();
+  await page.getByRole("button", { name: "PDF を追加…" }).click();
+  await page.keyboard.press("Meta+t");
+  await expect(pane(page).getByText("訳1。").first()).toBeVisible();
+  const sources = () =>
+    page.evaluate(() =>
+      (JSON.parse(localStorage.getItem("store")!).translations as { pageNumber: number; data: { paragraphs: { sentences: { source: string }[] }[] } }[])
+        .find((t) => t.pageNumber === 1)
+        ?.data.paragraphs.map((p) => p.sentences.map((s) => s.source)),
+    );
+  await expect.poll(sources).toEqual([
+    ["Key features"],
+    ["• Fast startup on any machine"],
+    ["• Low memory use, also with a large library of books"],
+    // Nothing on the page tells this line from the end of the item above it.
+    ["• Works offline To install it:"],
+    ["1. Download the app."],
+    ["2. Open the file."],
+    ["3. Drag it to Applications."],
+  ]);
+});
+
+test("clicking a translation brings its sentence into view sideways too", async ({ page }) => {
+  // In a zoomed open book the right page is beside the screen, at a height that is on it.
+  await page.getByRole("button", { name: "見開き (2 ページ並べて)" }).click();
+  await pageNumber(page).fill("4");
+  await pageNumber(page).press("Enter");
+  await page.keyboard.press("Meta+t");
+  const right = pane(page).locator("p.text-sm span", { hasText: "訳1。" });
+  await expect(right).toHaveCount(8);
+  await page.locator("main .textLayer").first().click({ position: { x: 5, y: 5 } });
+  for (let i = 0; i < 6; i++) await page.keyboard.press("Meta+=");
+  const area = page.locator("main .overflow-auto").first();
+  await page.waitForTimeout(300);
+  await area.evaluate((el) => el.scrollTo(0, 0));
+  await right.nth(5).click();
+  await expect
+    .poll(() =>
+      area.evaluate((el) => {
+        const mark = ([...(CSS.highlights.get("translation-hover") ?? [])][0] as Range | undefined)?.getBoundingClientRect();
+        const view = el.getBoundingClientRect();
+        return mark !== undefined && mark.left < view.right && mark.right > view.left && mark.top >= view.top && mark.bottom <= view.bottom;
+      }),
+    )
+    .toBe(true);
+  expect(await area.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+});

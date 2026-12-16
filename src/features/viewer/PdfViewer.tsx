@@ -445,10 +445,12 @@ function ReadyViewer({
     (pageNumber: number, spot?: RevealSpot) => {
       if (!scrollEl) return;
       const target = clamp(pageNumber, 1, pageCount);
-      // In single-page mode another page has to be swapped in before its layout is known. (Only
+      // When turning pages, another page has to be swapped in before its layout is known. (Only
       // then: a forced render is not allowed while React is already rendering, which is when
       // pages ask to show a spot of their own.)
-      if (latest.current.mode !== "continuous" && target !== latest.current.currentPage) {
+      const before = latest.current;
+      const onScreenNow = before.mode === "spread" ? spreadOf(before.currentPage, pageCount) : [before.currentPage];
+      if (before.mode !== "continuous" && !onScreenNow.includes(target)) {
         flushSync(() => setCurrentPage(target));
       } else {
         setCurrentPage(target);
@@ -471,8 +473,10 @@ function ReadyViewer({
       } else {
         const yPx = spot.y * now.scale;
         const onScreen = now.layout.tops[index] + yPx - scrollEl.scrollTop;
-        if (spot.onlyIfHidden && onScreen >= 24 && onScreen <= viewHeight - 24) return;
-        scrollTo(scrollTopForSpot(now.layout, index, yPx, viewHeight, spot.aim), left);
+        const heightInView = spot.onlyIfHidden && onScreen >= 24 && onScreen <= viewHeight - 24;
+        // In view up and down, it can still be off to the side of a zoomed-in page.
+        if (heightInView && left === lastScrollRef.current.left) return;
+        scrollTo(heightInView ? scrollEl.scrollTop : scrollTopForSpot(now.layout, index, yPx, viewHeight, spot.aim), left);
       }
       jumpedToRef.current = { top: scrollEl.scrollTop };
     },

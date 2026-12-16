@@ -181,7 +181,11 @@ export const TranslationPane = memo(function TranslationPane({
             <div key={p} className="mb-3">
               <p className="text-sm leading-relaxed">
                 {paragraph.sentences.map((s) => {
-                  const active = activeKey === s.start;
+                  // A translation saved before the page was split more finely can hold several of the
+                  // sentences that are read aloud one by one, so anywhere inside it counts.
+                  const active =
+                    activeKey !== null &&
+                    (hovered?.from === "page" ? activeKey >= s.start && activeKey < s.end : activeKey === s.start);
                   const sentence: HoveredSentence = { pageNumber, start: s.start, end: s.end, from: "translation" };
                   return (
                     <span

@@ -101,9 +101,7 @@ function App() {
     bookLanguage: selected?.language ?? null,
     translateEveryPage: selected?.language === "english" && selected.languageByReader,
     outline,
-    // The first of the pages on screen: the worker translates it and the one after it, which
-    // in an open book is the page beside it.
-    currentPage: shownPages[0],
+    shownPages,
     translationOpen,
     isChatBusy: () => assistantWritingRef.current,
   });

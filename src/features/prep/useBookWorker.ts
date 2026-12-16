@@ -77,7 +77,7 @@ export function useBookWorker({
   bookLanguage,
   translateEveryPage,
   outline,
-  currentPage,
+  shownPages,
   translationOpen,
   isChatBusy,
 }: {
@@ -91,10 +91,14 @@ export function useBookWorker({
    */
   translateEveryPage: boolean;
   outline: OutlineItem[] | null;
-  currentPage: number;
+  /** The pages on screen together: one, or the two of an open book. */
+  shownPages: number[];
   translationOpen: boolean;
   isChatBusy: () => boolean;
 }) {
+  // The first page on screen: it is translated with the one after it, which in an open book is
+  // the page beside it.
+  const currentPage = shownPages[0];
   const [pages, setPages] = useState<Map<number, PageTranslationState>>(() => new Map());
   const [paused, setPausedState] = useState(() => localStorage.getItem(PAUSED_KEY) === "true");
   const [progress, setProgress] = useState<Omit<WorkerProgress, "paused" | "translates">>({
@@ -126,6 +130,8 @@ export function useBookWorker({
   pausedRef.current = paused;
   const currentPageRef = useRef(currentPage);
   currentPageRef.current = currentPage;
+  const shownPagesRef = useRef(shownPages);
+  shownPagesRef.current = shownPages;
   const isChatBusyRef = useRef(isChatBusy);
   isChatBusyRef.current = isChatBusy;
   const pagesRef = useRef(pages);
@@ -212,7 +218,7 @@ export function useBookWorker({
     setSummaryWork(null);
 
     const translatePage = async (page: number, fresh: boolean, ai: Ai, job: AbortSignal, as?: PageLanguage) => {
-      const shown = () => pagesRef.current.has(page) || page === currentPageRef.current;
+      const shown = () => pagesRef.current.has(page) || shownPagesRef.current.includes(page);
       const saved = await getPageTranslation(documentId, page);
       if (job.aborted) return;
       // What the reader said about this page's language stands, now and when it is done again.
@@ -224,7 +230,7 @@ export function useBookWorker({
       // book, the pages that are in Japanese themselves.
       const japanese = byReader
         ? byReader === "japanese"
-        : bookLanguage === "japanese" || (!translateEveryPage && isJapanese(await getPageText(pdf, page)));
+        : await takenForJapanese(pdf, page, { bookLanguage, translateEveryPage });
       if (job.aborted) return;
       if (!fresh) {
         // What was saved under another idea of the page's language is not shown as it is: a
@@ -275,6 +281,10 @@ export function useBookWorker({
     const writeNotes = async (page: number, ai: Ai, job: AbortSignal) => {
       const saved = await getPageTranslation(documentId, page);
       if (!saved || saved.data.notes || job.aborted) return;
+      // A translation kept from before the page was taken for Japanese is not shown, so it gets
+      // no notes either: writing them would put it back on screen.
+      if (!saved.data.languageByReader && (await takenForJapanese(pdf, page, { bookLanguage, translateEveryPage }))) return;
+      if (job.aborted) return;
       setPage(page, { status: "done", data: saved.data, model: saved.model, writingNotes: true });
       const pageText = await getPageText(pdf, page);
       const sentences = saved.data.paragraphs.flatMap((p) => p.sentences);
@@ -463,7 +473,7 @@ export function useBookWorker({
             saved !== null &&
             !saved.data.languageByReader &&
             !saved.data.alreadyJapanese &&
-            (bookLanguage === "japanese" || (!translateEveryPage && isJapanese(await getPageText(pdf, page).catch(() => ""))));
+            (await takenForJapanese(pdf, page, { bookLanguage, translateEveryPage }).catch(() => false));
           if (cancelled) return;
           if (saved && !outdated) {
             state = { status: "done", data: saved.data, model: saved.model, writingNotes: false };
@@ -537,6 +547,19 @@ export function useBookWorker({
     summariesSaved,
     writeChapterSummary,
   };
+}
+
+/**
+ * Whether the app, on its own, takes a page for Japanese and so leaves it untranslated. What the
+ * reader said about the page itself goes before this.
+ */
+async function takenForJapanese(
+  pdf: PDFDocumentProxy,
+  page: number,
+  { bookLanguage, translateEveryPage }: { bookLanguage: BookLanguage; translateEveryPage: boolean },
+): Promise<boolean> {
+  if (bookLanguage === "japanese") return true;
+  return !translateEveryPage && isJapanese(await getPageText(pdf, page));
 }
 
 type Ai = { model: string; skipThinking: boolean };

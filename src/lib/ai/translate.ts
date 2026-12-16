@@ -46,10 +46,21 @@ export async function translateParagraph({
     content: `Translate these ${sentences.length} sentences from one paragraph into Japanese. Return JSON {"translations": [...]} with exactly ${sentences.length} strings, translation i for sentence i.\n\n${numbered}`,
   })) as { translations?: unknown };
   const raw = Array.isArray(parsed.translations) ? parsed.translations.map(String) : [];
-  if (raw.length === sentences.length) return raw.map((t) => t.replace(/^\d+\.\s*/, "").trim());
+  if (raw.length === sentences.length) return raw.map((t, i) => withoutLabel(t, i + 1, sentences[i]).trim());
   // The model did not keep one per sentence. Keep the meaning, even if the pairing is lost:
   // the whole paragraph's translation goes with its first sentence.
   return sentences.map((_, i) => (i === 0 ? raw.join("") : ""));
+}
+
+/**
+ * Takes off the number a sentence was sent under, which the model sometimes repeats. A number of
+ * the sentence's own ("1. Open the file", "3.14 is ...") stays.
+ */
+function withoutLabel(translation: string, number: number, source: string): string {
+  const label = new RegExp(`^\\s*${number}\\.(?!\\d)\\s*`);
+  const rest = translation.replace(label, "");
+  // The sentence itself starts with this number, and it is there only once: it is its own.
+  return label.test(source) && !label.test(rest) ? translation : rest;
 }
 
 /**

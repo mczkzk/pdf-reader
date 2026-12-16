@@ -130,3 +130,49 @@ test("reading starts at what is in sight, and a click on a sentence goes on from
   await expect.poll(async () => (await last(page))?.text).toContain("In this chapter we look");
   await expect.poll(() => highlighted(page, "translation-hover").then((h) => h[0])).toContain("In this chapter we look");
 });
+
+test("a click at the very end of a sentence reads that sentence, and one beside the words changes nothing", async ({ page }) => {
+  await fakeVoice(page, { finishes: false });
+  await page.goto("/");
+  await openBook(page, "Plain book");
+  await page.getByRole("button", { name: "読み上げる" }).click();
+  await expect.poll(async () => (await said(page)).length).toBe(1);
+  // The right half of the last character: the voice fell silent while the buttons said it was reading.
+  const end = await page.locator("main .textLayer span", { hasText: "reshuffle of data." }).first().boundingBox();
+  await page.mouse.click(end!.x + end!.width - 1, end!.y + end!.height / 2);
+  await expect.poll(async () => (await last(page))?.text).toContain("reshuffle of data.");
+  const speaking = () => page.evaluate(() => window.speechSynthesis.speaking);
+  expect(await speaking()).toBe(true);
+
+  await page.locator("main .textLayer").first().click({ position: { x: 5, y: 5 } });
+  await page.waitForTimeout(300);
+  expect(await speaking()).toBe(true);
+  expect((await last(page))?.text).toContain("reshuffle of data.");
+});
+
+test("a translation saved as one long sentence stays marked while its parts are read", async ({ page }) => {
+  // Saved before lists were split into items: the mark went out after the first item.
+  await fakeVoice(page, { finishes: false });
+  await page.goto("/");
+  await openBook(page, "Plain book");
+  await page.keyboard.press("Meta+t");
+  const pane = page.locator("aside", { has: page.getByRole("separator", { name: "翻訳の幅を変える" }) });
+  await expect(pane.locator("dl[aria-label='英語の表現']").first()).toBeVisible({ timeout: 15_000 });
+  await page.evaluate(() => {
+    const store = JSON.parse(localStorage.getItem("store")!);
+    const { data } = store.translations.find((t: { pageNumber: number }) => t.pageNumber === 1);
+    const sentences = data.paragraphs[1].sentences;
+    data.paragraphs[1].sentences = [{ ...sentences[0], end: sentences[sentences.length - 1].end, translation: "まとめた訳。" }];
+    localStorage.setItem("store", JSON.stringify(store));
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Plain book", exact: true }).click();
+  const joined = pane.getByText("まとめた訳。");
+  await expect(joined).toBeVisible();
+  await page.getByRole("button", { name: "読み上げる" }).click();
+  for (const text of ["open-ended", "special kind"]) {
+    await page.getByRole("button", { name: "次の文" }).click();
+    await expect.poll(async () => (await last(page))?.text).toContain(text);
+    await expect(joined).toHaveClass(/bg-blue-500/);
+  }
+});

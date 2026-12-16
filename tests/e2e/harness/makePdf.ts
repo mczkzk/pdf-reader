@@ -1,6 +1,8 @@
 // Builds a PDF by hand, so the tests need no PDF files (test PDFs are often copyrighted).
 // A Japanese book (`japanese`): every page is Japanese, except page 3, which is only code and a
 // web address, as pages in books about programming are.
+// With `lists`: every page has a bulleted and a numbered list with nothing but the marks to tell
+// the items apart.
 // Without `outline`: every page is a chapter heading and paragraphs of ordinary English.
 // With it: each page shows its number in large type (page 3 is landscape), and there is a table
 // of contents covering nesting, a closed entry, a named destination and an entry that points
@@ -14,11 +16,12 @@ export function makePdf(
     info,
     japanese: japaneseBook = false,
     printedNumbers = false,
-  }: { outline?: boolean; info?: { title: string; author: string }; japanese?: boolean; printedNumbers?: boolean } = {},
+    lists = false,
+  }: { outline?: boolean; info?: { title: string; author: string }; japanese?: boolean; printedNumbers?: boolean; lists?: boolean } = {},
 ): Uint8Array {
   const objs: string[] = [];
   const kids: number[] = [];
-  objs[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
+  objs[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
   // The text goes in as UTF-16 codes; which glyph each code means is in the table "UniJIS-UTF16-H".
   objs[4] = "<< /Type /Font /Subtype /Type0 /BaseFont /HeiseiMin-W3 /Encoding /UniJIS-UTF16-H /DescendantFonts [5 0 R] >>";
   objs[5] =
@@ -46,7 +49,9 @@ export function makePdf(
           ? "BT /F1 11 Tf 72 700 Td (curl https://api.example.com/v1/users?limit=10) Tj ET BT /F1 11 Tf 72 680 Td (const users = await response.json\\(\\);) Tj ET"
           : ` BT /F2 12 Tf 72 700 Td <${codes("これは日本語で書かれた本のページです。")}> Tj ET` +
             ` BT /F2 12 Tf 72 680 Td <${codes("プログラムの作り方を、やさしく説明しています。")}> Tj ET`
-        : prose(i, h);
+        : lists
+          ? listPage()
+          : prose(i, h);
     const annots = withOutline && i === 2 ? " /Annots LINKS" : "";
     objs[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentId} 0 R${annots} >>`;
     objs[contentId] = `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`;
@@ -87,6 +92,24 @@ export function makePdf(
   for (let i = 1; i < objs.length; i++) out += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
   out += `trailer\n<< /Size ${objs.length} /Root 1 0 R${infoId ? ` /Info ${infoId} 0 R` : ""} >>\nstartxref\n${xref}\n%%EOF`;
   return new TextEncoder().encode(out);
+}
+
+// Lines at one size and one distance, as many books set their lists. The second item is broken
+// over two lines. (\\225 is a bullet in the font's own encoding.)
+function listPage(): string {
+  return [
+    "Key features",
+    "\\225 Fast startup on any machine",
+    "\\225 Low memory use, also with a large",
+    "library of books",
+    "\\225 Works offline",
+    "To install it:",
+    "1. Download the app.",
+    "2. Open the file.",
+    "3. Drag it to Applications.",
+  ]
+    .map((line, i) => `BT /F1 11 Tf 72 ${700 - i * 14} Td (${line}) Tj ET`)
+    .join(" ");
 }
 
 // A page of ordinary book text: a heading, then wrapped paragraphs with a gap between them.

@@ -71,6 +71,8 @@ export function useReadAloud({ pdf, currentPage, goToPage }: Options): ReadAloud
   // Goes up whenever the reading is stopped or moved, so a sentence that ends (or is cut off)
   // after that does not carry on from where it was.
   const run = useRef(0);
+  // Goes up with every click on a sentence, so of two quick ones only the last counts.
+  const jump = useRef(0);
   const jumpKey = useRef(0);
 
   const speakFrom = useCallback(
@@ -172,16 +174,23 @@ export function useReadAloud({ pdf, currentPage, goToPage }: Options): ReadAloud
   const jumpTo = useCallback(
     (page: number, offset: number) => {
       if (!pdf || !place.current) return;
-      const mine = ++run.current;
-      window.speechSynthesis.cancel();
-      void segmentPage(pdf, page).then((paragraphs) => {
-        if (run.current !== mine) return;
-        const sentences = paragraphs.flatMap((p) => p.sentences);
-        const index = sentences.findIndex((s) => offset >= s.start && offset < s.end);
-        if (index === -1) return;
-        place.current = { page, sentences, index, selection: false };
-        speakFrom(index);
-      });
+      const mine = ++jump.current;
+      // The voice goes on until the sentence is found: a click between sentences, or on a page
+      // that cannot be read, must not silence it.
+      void segmentPage(pdf, page).then(
+        (paragraphs) => {
+          // Stopped in the meantime: the click no longer means anything.
+          if (jump.current !== mine || !place.current) return;
+          const sentences = paragraphs.flatMap((p) => p.sentences);
+          let index = sentences.findIndex((s) => offset >= s.start && offset < s.end);
+          // The right half of a sentence's last character counts as the spot just after it.
+          if (index === -1) index = sentences.findIndex((s) => offset === s.end);
+          if (index === -1) return;
+          place.current = { page, sentences, index, selection: false };
+          speakFrom(index);
+        },
+        (e: unknown) => console.error("Could not read the page that was clicked", e),
+      );
     },
     [pdf, speakFrom],
   );
