@@ -29,7 +29,7 @@ The interface is in Japanese.
 
 ## Setup
 
-**Requirements**: macOS, [Rust](https://rustup.rs/) 1.85+, [Node.js](https://nodejs.org/) 22.13+
+**Requirements**: macOS, [Rust](https://rustup.rs/) (the version in `src-tauri/rust-toolchain.toml`, installed by rustup on first build), [Node.js](https://nodejs.org/) (the version in `.node-version`)
 
 ```bash
 npm install
@@ -63,7 +63,7 @@ Add a PDF with "PDF を追加…" in the library, by dropping it on the window, 
 | Cmd+J | AI column |
 | Cmd+[ / Cmd+] | Back / forward after a jump |
 | Cmd++ / Cmd+- / Cmd+0 | Zoom in / out / 100% |
-| Cmd+Z | Undo an annotation |
+| Cmd+Z / Cmd+Shift+Z | Undo / redo an annotation |
 | C | Frame a part of the page for an outside AI |
 
 ## Tech Stack
