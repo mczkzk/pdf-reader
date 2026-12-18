@@ -19,6 +19,11 @@ cd src-tauri && cargo clippy --all-targets
 cd src-tauri && cargo fmt
 ```
 
+**Version**: raise it before every `npm run tauri build`, in all three places at once
+(`package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, the last being what the
+About window shows), as its own commit. Before 1.0: a new feature raises the middle number
+(0.2.0 → 0.3.0), only fixes or dependency updates raise the last one (0.2.0 → 0.2.1).
+
 Dev database: `~/Library/Application Support/io.github.mczkzk.pdf-reader/library.db`
 The `sqlite3` CLI does not enable foreign keys by default, so `ON DELETE CASCADE` does not fire there.
 
