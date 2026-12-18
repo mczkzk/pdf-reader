@@ -1,6 +1,5 @@
 name: CI
 
-# Every branch, so a branch Renovate pushes is checked before its pull request opens.
 on:
   push:
   workflow_dispatch:
