@@ -1,0 +1,38 @@
+name: CI
+
+# Every branch, so a branch Renovate pushes is checked before its pull request opens.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # The app is macOS only, and its macOS-only Rust code does not build elsewhere.
+    runs-on: macos-latest
+    steps:
+      # Actions are pinned to a commit, because a tag can be moved to other code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build
+
+      - run: npx playwright install webkit
+      - run: npm run test:e2e
+
+      # Installs the version in rust-toolchain.toml.
+      - run: rustup toolchain install
+        working-directory: src-tauri
+      - run: cargo fmt --check
+        working-directory: src-tauri
+      - run: cargo clippy --all-targets -- -D warnings
+        working-directory: src-tauri
+      - run: cargo test
+        working-directory: src-tauri
