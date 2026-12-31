@@ -6,7 +6,21 @@ type Line = RecognizedLine & { right: number; middle: number };
 // Kindle's own words around the page: its name in the title bar,
 // "Page 12 of 300", "Location 1234", "35%", "5 mins left in chapter".
 const KINDLE_FURNITURE = /^(?:kindle\b.{0,3}|(?:page|loc(?:ation)?\.?)\s+[\d,]+(?:\s+of\s+[\d,]+)?|\d{1,3}\s?%|.{0,24}\bleft in (?:chapter|book))(?:\s*[•·|-]?\s*\d{1,3}\s?%)?$/i;
-const ENDS_SENTENCE = /[.!?:。！？]["'”’)\]]?$/;
+export const ENDS_SENTENCE = /[.!?:。！？]["'”’)\]]?$/;
+
+/** Where in the book Kindle says the page is, if it is set to show that. */
+export type Position = { unit: "page" | "location"; number: number };
+
+export function positionOf(page: RecognizedPage): Position | null {
+  for (const line of page.lines) {
+    const text = line.text.trim();
+    const [, unit, number] = /^(page|loc(?:ation)?\.?)\s+([\d,]+)/i.exec(text) ?? [];
+    if (unit && KINDLE_FURNITURE.test(text)) {
+      return { unit: unit.toLowerCase() === "page" ? "page" : "location", number: Number(number.replace(/,/g, "")) };
+    }
+  }
+  return null;
+}
 
 /**
  * Puts the lines read from a picture of a page back together into paragraphs.
@@ -130,7 +144,7 @@ function splitRun(run: Line[], height: number): Line[][] {
 }
 
 /** Adds the next line, putting a word broken across the two back together. */
-function join(text: string, line: string): string {
+export function join(text: string, line: string): string {
   if (text === "") return line;
   if (/\p{Ll}-$/u.test(text) && /^\p{Ll}/u.test(line)) return text.slice(0, -1) + line;
   return `${text} ${line}`;

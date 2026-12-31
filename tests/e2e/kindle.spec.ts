@@ -389,3 +389,57 @@ test("a sentence whose number came out wrong is translated again, and marked if 
   await openWatching(page, pageOf(line("There are 200 million shops.", 0, { right: 900 }), line("It stores 500 million photos.", 5)));
   await expect(paragraphs(page)).toHaveText(["2億の店があります。", "50億枚の写真があります。(数字は原文で確認)"]);
 });
+
+test("a sentence that runs over to the next page is made whole on both", async ({ page }) => {
+  const english = page.locator("button[aria-expanded] + p");
+  const fromPrevious = page.getByText(/前のページから続く文/);
+  const intoNext = page.getByText(/次のページへ続く文/);
+  const first = pageOf(line("This page is finished here. But the idea sheds some", 0));
+  const second = pageOf(line("light on the design. A new sentence follows it.", 0, { right: 900 }), line("The end of the sec-", 5));
+  const third = pageOf(line("Here a page begins with a capital.", 0));
+
+  await openWatching(page, first);
+  await expect(english).toHaveText(["This page is finished here. But the idea sheds some"]);
+  await expect(intoNext).toHaveCount(0);
+
+  await turnTo(page, second);
+  await expect(english).toHaveText([
+    "But the idea sheds some light on the design. A new sentence follows it.",
+    "The end of the sec-",
+  ]);
+  await expect(paragraphs(page).first()).toHaveText("訳1。訳2。");
+  await expect(fromPrevious).toBeVisible();
+
+  // Back again: known to come before, although Kindle does not say so.
+  await turnTo(page, first);
+  await expect(english).toHaveText(["This page is finished here. But the idea sheds some light on the design."]);
+  await expect(intoNext).toBeVisible();
+  await expect(fromPrevious).toHaveCount(0);
+
+  // A menu over it is still the same page.
+  await turnTo(page, pageOf(...first.lines, line("Aa Search", 20, { left: 1500 })));
+  await page.waitForTimeout(400);
+  await expect(english).toHaveCount(1);
+
+  // A capital may as well begin something new.
+  await turnTo(page, second);
+  await turnTo(page, third);
+  await expect(english).toHaveText(["Here a page begins with a capital."]);
+  await expect(fromPrevious).toHaveCount(0);
+});
+
+test("pages are joined in the order Kindle gives, and not across a jump", async ({ page }) => {
+  const english = page.locator("button[aria-expanded] + p");
+  // Both begin and end in the middle of a sentence, so only the page number tells the order.
+  const at = (number: number, text: string) => pageOf(line(text, 0), line(`Page ${number} of 300 • 4%`, 25, { right: 500 }));
+  const eleven = "goes on from page ten. This one runs over to";
+  const twelve = "the page after it. That one runs over to";
+  await openWatching(page, at(12, twelve));
+  await expect(english).toHaveText([twelve]);
+  await turnTo(page, at(11, eleven));
+  await expect(english).toHaveText([`${eleven} the page after it.`]);
+  await turnTo(page, at(12, twelve));
+  await expect(english).toHaveText([`This one runs over to ${twelve}`]);
+  await turnTo(page, at(80, "another chapter is here."));
+  await expect(english).toHaveText(["another chapter is here."]);
+});

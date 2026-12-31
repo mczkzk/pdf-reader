@@ -19,22 +19,22 @@ import type { TranslatedParagraph } from "@/lib/api/translations";
 import { readerMessage } from "@/lib/errors";
 import { splitSentences } from "@/lib/pdf/pageSegments";
 
-import { paragraphsOf } from "./paragraphs";
+import { keyOf, PageEdges, type ReadPage, type WholePage } from "./acrossPages";
+import { paragraphsOf, positionOf } from "./paragraphs";
 
 export type Watching = { status: "off" } | { status: "choosing" } | { status: "on"; title: string };
 
 export type KindlePage =
   | { status: "reading" }
-  | { status: "translating"; paragraphs: TranslatedParagraph[]; done: number }
-  | { status: "done"; paragraphs: TranslatedParagraph[] };
+  | ({ status: "translating"; paragraphs: TranslatedParagraph[]; done: number } & Edges)
+  | ({ status: "done"; paragraphs: TranslatedParagraph[] } & Edges);
+/** Whether the first sentence begins on the page before, and the last one ends on the next. */
+type Edges = Omit<WholePage, "texts">;
 
 // For one paragraph; a whole page gets up to 8.
 const MAX_NOTES = 3;
 // Headings and labels have nothing to explain, and each would take the AI several seconds.
 const FEWEST_WORDS = 6;
-
-/** What tells a paragraph from others. Spaces and marks are read a little differently each time. */
-const keyOf = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
 /** A paragraph cut into sentences, with what is known of their translations. */
 function withTranslations(text: string, translations: string[]): TranslatedParagraph {
@@ -53,8 +53,7 @@ function withTranslations(text: string, translations: string[]): TranslatedParag
 }
 
 /** Whether nearly all of what was read is on the page already shown: only a menu came or went. */
-function isSamePage(texts: string[], shown: string[] | null): boolean {
-  if (shown === null) return false;
+function isSamePage(texts: string[], shown: string[]): boolean {
   const known = new Set(shown.map(keyOf));
   const length = (list: string[]) => list.reduce((sum, text) => sum + text.length, 0);
   const kept = length(texts.filter((text) => known.has(keyOf(text))));
@@ -80,8 +79,13 @@ export function useKindle() {
   const [notesMessage, setNotesMessage] = useState<string | null>(null);
   const job = useRef<AbortController | null>(null);
   const lastLook = useRef(0);
-  /** The paragraphs of the page on screen, as they were read. `null`: none, or it failed. */
+  /** The paragraphs on screen. `null`: none, or it failed. */
   const shownTexts = useRef<string[] | null>(null);
+  /** The page they are of, without what was added from the pages around it. */
+  const lastRead = useRef<ReadPage | null>(null);
+  const edges = useRef(new PageEdges());
+  /** A page may have gone by unread, so the next one read need not follow the last. */
+  const missedOne = useRef(false);
 
   useEffect(
     () =>
@@ -135,7 +139,7 @@ export function useKindle() {
     }
   }, []);
 
-  const translate = useCallback(async (texts: string[], fresh: boolean) => {
+  const translate = useCallback(async ({ texts, ...around }: WholePage, fresh: boolean) => {
     job.current?.abort();
     const { signal } = (job.current = new AbortController());
     shownTexts.current = texts;
@@ -151,7 +155,7 @@ export function useKindle() {
     try {
       let done = texts.length - waiting.length;
       if (waiting.length > 0) {
-        setPage({ status: "translating", paragraphs: [...paragraphs], done });
+        setPage({ status: "translating", paragraphs: [...paragraphs], done, ...around });
         for (const i of waiting) {
           const sentences = paragraphs[i].sentences.map((s) => s.source);
           const { translations, model } = await translateFast(sentences, signal);
@@ -159,17 +163,17 @@ export function useKindle() {
           paragraphs[i] = withTranslations(texts[i], translations);
           keepKindleTranslation(texts[i], model, translations).catch((e) => console.error("Could not save a translation", e));
           done++;
-          setPage({ status: "translating", paragraphs: [...paragraphs], done });
+          setPage({ status: "translating", paragraphs: [...paragraphs], done, ...around });
         }
       }
       if (signal.aborted) return;
-      setPage({ status: "done", paragraphs });
+      setPage({ status: "done", paragraphs, ...around });
       void explain(texts, signal);
     } catch (e) {
       if (signal.aborted) return;
       // What was translated before it failed stays readable, and the rest can be tried again.
       shownTexts.current = null;
-      setPage({ status: "done", paragraphs });
+      setPage({ status: "done", paragraphs, ...around });
       setMessage(readerMessage(e));
     }
   }, [explain]);
@@ -179,12 +183,25 @@ export function useKindle() {
     const mine = ++lastLook.current;
     setPage((shown) => shown ?? { status: "reading" });
     try {
-      const texts = paragraphsOf(await readKindlePage());
+      const picture = await readKindlePage();
       // Turned again in the meantime: the later look is the one that counts.
-      if (mine !== lastLook.current) return;
-      if (!fresh && isSamePage(texts, shownTexts.current)) setMessage(null);
-      else await translate(texts, fresh);
+      if (mine !== lastLook.current) {
+        missedOne.current = true;
+        return;
+      }
+      const read: ReadPage = { texts: paragraphsOf(picture), position: positionOf(picture) };
+      const before = lastRead.current;
+      const same = before !== null && isSamePage(read.texts, before.texts);
+      if (before && !same && !missedOne.current) edges.current.turned(before, read);
+      missedOne.current = false;
+      if (same && !fresh && shownTexts.current !== null) {
+        setMessage(null);
+        return;
+      }
+      lastRead.current = read;
+      await translate(edges.current.whole(read), fresh);
     } catch (e) {
+      missedOne.current = true;
       if (mine !== lastLook.current) return;
       setPage((shown) => (shown?.status === "reading" ? null : shown));
       setMessage(readerMessage(e));
@@ -196,6 +213,7 @@ export function useKindle() {
   const choose = useCallback(async () => {
     setMessage(null);
     setWatching({ status: "choosing" });
+    missedOne.current = true;
     try {
       const title = await pickKindleWindow();
       setWatching(title === null ? { status: "off" } : { status: "on", title });

@@ -192,7 +192,8 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
       closes both). Work the main
       window does ahead with the AI stops while a Kindle page is translated, because the AI takes
       one request at a time. Translating was tried with the real Kindle 7.72, following and going
-      back not yet. Next, if wanted: sentences that run over to the next page, a button
+      back not yet. A sentence that runs over to the next page is translated whole on both, once
+      both were seen since the window was opened (`acrossPages.ts`). Next, if wanted: a button
       that asks an outside AI about a paragraph (its text only, no pictures of pages), leaving out the words inside figures
 - Built on 2026-12-15 and 16 and only tried in the test harness, not yet in the real app with
   a real book. Take an entry out when it has been tried:

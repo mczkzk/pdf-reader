@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Loader2, RefreshCw, ScanText, Square } from "lucide-react";
 
 import { NumberMark } from "@/components/NumberMark";
@@ -80,10 +80,23 @@ export function KindleWindow() {
         {page?.status === "done" && page.paragraphs.length === 0 && (
           <p className="text-muted-foreground text-sm">このページには、読み取れる文字がありませんでした。</p>
         )}
-        {page && page.status !== "reading" && page.paragraphs.map((paragraph, i) => <Paragraph key={`${turn}-${i}`} paragraph={paragraph} notesOf={notesOf} />)}
+        {page &&
+          page.status !== "reading" &&
+          page.paragraphs.map((paragraph, i) => (
+          <Fragment key={`${turn}-${i}`}>
+            {/* Otherwise the reader would look for these words on the page in vain. */}
+            {i === 0 && page.fromPrevious && <Edge>↑ 前のページから続く文を、つなげて訳しています</Edge>}
+            <Paragraph paragraph={paragraph} notesOf={notesOf} />
+            {i === page.paragraphs.length - 1 && page.intoNext && <Edge>↓ 次のページへ続く文を、つなげて訳しています</Edge>}
+          </Fragment>
+        ))}
       </div>
     </div>
   );
+}
+
+function Edge({ children }: { children: ReactNode }) {
+  return <p className="text-muted-foreground mb-1 text-xs">{children}</p>;
 }
 
 /** The notes on a paragraph, or `null` while there are none and none are being written. */
