@@ -4,6 +4,9 @@
 
 <h1 align="center">PDF Reader</h1>
 
+> [!NOTE]
+> This app is no longer developed. [Page Reader](https://github.com/mczkzk/page-reader), written anew in Swift, takes its place.
+
 A local-first PDF reader for macOS, made for reading English books beside their Japanese translation. Translation, summaries and quick questions run on your own Mac, so the book never leaves the machine unless you press a button to ask an outside AI.
 
 The interface is in Japanese.
