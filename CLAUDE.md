@@ -200,9 +200,8 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
   - Marks (marker, search) ran past the ends of lines and sat beside the words in the test
     books. Taken to come from those books' font (Helvetica that is not embedded, the text layer
     16% wider than the drawn line); if a real book shows it too, it is a bug of its own
-  - `ai.spec.ts` "a question about a few selected words…" fails now and then: 11 of 50 runs on
-    2026-12-31, the same on `main` and on the Kindle branch. The selection then holds more than the
-    words dragged over ("Page 1 bottom of 1"). No cause found. Watch selecting text in the app
+  - Selecting text past the ends of lines (`src/lib/pdf/selectionEnd.ts`): it used to take
+    everything down to the end of the page. Try it on a page with two columns too
   - Cmd+[ and Cmd+] on a Japanese keyboard; the buttons at the bottom of the pages
   - The box for the printed page number, on a real book whose numbers differ from the PDF's
   - The open book and its two translations, with real page lengths

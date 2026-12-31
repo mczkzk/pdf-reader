@@ -48,6 +48,23 @@ export function offsetOf({ pieces }: TextLayerMap, node: Node, offset: number): 
   return piece ? piece.start + offset : null;
 }
 
+/**
+ * The position of a selection's edge. Dragged into the empty part of the page, it is not in a
+ * text but between two pieces: then the end is where the text before it ends, and the start
+ * where the text after it begins.
+ */
+export function edgeOf(map: TextLayerMap, range: Range, edge: "start" | "end"): number | null {
+  const inText =
+    edge === "start"
+      ? offsetOf(map, range.startContainer, range.startOffset)
+      : offsetOf(map, range.endContainer, range.endOffset);
+  if (inText !== null) return inText;
+  const selected = map.pieces.filter((p) => range.intersectsNode(p.node));
+  const piece = edge === "start" ? selected[0] : selected[selected.length - 1];
+  if (!piece) return null;
+  return edge === "start" ? piece.start : piece.start + piece.node.data.length;
+}
+
 /** The text spot under a screen point, using whichever method the browser offers. */
 export function caretAt(x: number, y: number): { node: Node; offset: number } | null {
   const withPosition = document as Document & {
