@@ -193,15 +193,16 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
       window does ahead with the AI stops while a Kindle page is translated, because the AI takes
       one request at a time. Translating was tried with the real Kindle 7.72, following and going
       back not yet. A sentence that runs over to the next page is translated whole on both, once
-      both were seen since the window was opened (`acrossPages.ts`). Next, if wanted: a button
-      that asks an outside AI about a paragraph (its text only, no pictures of pages), leaving out the words inside figures
+      both were seen since the window was opened (`acrossPages.ts`). Next, if wanted: leaving
+      out the words inside figures. Not wanted: asking an outside AI from the Kindle window
 - Built on 2026-12-15 and 16 and only tried in the test harness, not yet in the real app with
   a real book. Take an entry out when it has been tried:
   - Marks (marker, search) ran past the ends of lines and sat beside the words in the test
     books. Taken to come from those books' font (Helvetica that is not embedded, the text layer
     16% wider than the drawn line); if a real book shows it too, it is a bug of its own
-  - `ai.spec.ts` "a question about a few selected words…" failed 2 times in about 220 runs with
-    the open-book change in, 0 in 120 without. No cause found. Watch selecting text in the app
+  - `ai.spec.ts` "a question about a few selected words…" fails now and then: 11 of 50 runs on
+    2026-12-31, the same on `main` and on the Kindle branch. The selection then holds more than the
+    words dragged over ("Page 1 bottom of 1"). No cause found. Watch selecting text in the app
   - Cmd+[ and Cmd+] on a Japanese keyboard; the buttons at the bottom of the pages
   - The box for the printed page number, on a real book whose numbers differ from the PDF's
   - The open book and its two translations, with real page lengths
