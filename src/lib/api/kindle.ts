@@ -2,8 +2,9 @@ import { emit, listen } from "@tauri-apps/api/event";
 
 import { call } from "./commands";
 
-// Mirrors `ENDED_EVENT` in src-tauri/src/kindle/mod.rs.
+// Mirror `ENDED_EVENT` and `TURNED_EVENT` in src-tauri/src/kindle/mod.rs.
 const ENDED_EVENT = "kindle-ended";
+const TURNED_EVENT = "kindle-turned";
 
 // Mirrors `TRANSLATING_EVENT` there. Rust sends it too, when the window is closed halfway.
 const TRANSLATING_EVENT = "kindle-translating";
@@ -35,6 +36,12 @@ export async function stopKindle(): Promise<void> {
 /** Calls back when the watching ended by itself: Kindle was closed, or it was stopped from the menu bar. */
 export function watchKindleEnd(onEnd: () => void): () => void {
   const listening = listen(ENDED_EVENT, onEnd);
+  return () => void listening.then((stop) => stop());
+}
+
+/** Calls back when Kindle shows something else: another page, or only a menu over the same one. */
+export function watchKindleTurns(onTurn: () => void): () => void {
+  const listening = listen(TURNED_EVENT, onTurn);
   return () => void listening.then((stop) => stop());
 }
 

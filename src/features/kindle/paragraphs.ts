@@ -87,7 +87,8 @@ function joinRows(pieces: Line[], height: number): Line[] {
 
 function splitColumn(lines: Line[], height: number): Line[][] {
   // Line to line, measured between middles: tops and heights vary with the letters in the line.
-  const pitch = median(lines.slice(1).map((l, i) => l.middle - lines[i].middle)) || height * 1.4;
+  // On a page with only a few lines, set far apart, that would be the gap between paragraphs.
+  const pitch = Math.min(median(lines.slice(1).map((l, i) => l.middle - lines[i].middle)) || Infinity, height * 2);
   // Runs of lines with no wider gap between them. How far a line could have gone is told from its
   // own run: a list or a box beside a figure can be narrower than the rest of the column.
   const runs: Line[][] = [];

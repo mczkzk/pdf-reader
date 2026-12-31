@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Languages, Loader2, ScanText, Square } from "lucide-react";
+import { Loader2, RefreshCw, ScanText, Square } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { TranslatedParagraph } from "@/lib/api/translations";
@@ -9,32 +9,28 @@ import { useKindle } from "./useKindle";
 
 /** A narrow window to stand beside Kindle, with the translation of the page Kindle shows. */
 export function KindleWindow() {
-  const { watching, page, message, choose, stop, translate } = useKindle();
+  const { watching, page, message, choose, stop, again, turn } = useKindle();
   const top = useRef<HTMLDivElement>(null);
   const busy = page?.status === "reading" || page?.status === "translating";
 
   // A new page is read from its beginning.
-  useEffect(() => {
-    if (page?.status === "reading") top.current?.scrollTo({ top: 0 });
-  }, [page?.status]);
+  useEffect(() => top.current?.scrollTo({ top: 0 }), [turn]);
 
   return (
     <div className="bg-background text-foreground flex h-screen flex-col">
       {watching.status === "on" && (
-        <header className="flex flex-col gap-2 border-b px-3 py-2">
-          <div className="flex items-center gap-2 text-xs">
-            <span aria-hidden className="size-2 shrink-0 rounded-full bg-green-600" />
-            <span role="status" className="text-muted-foreground min-w-0 flex-1 truncate" title={watching.title}>
-              接続中: {watching.title || "Kindle"}
-            </span>
-            <Button variant="outline" size="xs" onClick={() => void stop()}>
-              <Square />
-              停止
-            </Button>
-          </div>
-          <Button onClick={() => void translate()}>
-            <Languages />
-            今のページを訳す
+        <header className="flex items-center gap-2 border-b px-3 py-2 text-xs">
+          <span aria-hidden className="size-2 shrink-0 rounded-full bg-green-600" />
+          <span role="status" className="text-muted-foreground min-w-0 flex-1 truncate" title={watching.title}>
+            接続中: {watching.title || "Kindle"}
+          </span>
+          <Button variant="ghost" size="xs" title="今のページを読み取り直して、訳し直す" disabled={busy} onClick={() => void again()}>
+            <RefreshCw />
+            訳し直す
+          </Button>
+          <Button variant="outline" size="xs" title="Kindle の読み取りをやめる" onClick={() => void stop()}>
+            <Square />
+            停止
           </Button>
         </header>
       )}
@@ -49,7 +45,7 @@ export function KindleWindow() {
         <div className={cn("flex flex-col gap-3 px-3 py-4 text-sm", page && "border-b")}>
           {!page && (
             <p className="text-muted-foreground leading-relaxed">
-              Kindle for Mac で開いている英語のページを読み取り、このウィンドウに訳を出します。読み取るのは、選んだ Kindle
+              Kindle for Mac で開いている英語のページを読み取り、このウィンドウに訳を出します。ページをめくると、続けて訳します。読み取るのは、選んだ Kindle
               のウィンドウだけです。画像も訳も保存せず、この Mac の外にも送りません。
             </p>
           )}
@@ -61,11 +57,6 @@ export function KindleWindow() {
       )}
 
       <div ref={top} className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
-        {watching.status === "on" && !page && (
-          <p className="text-muted-foreground text-sm leading-relaxed">
-            Kindle で読みたいページを開いて、「今のページを訳す」を押してください。
-          </p>
-        )}
         {busy && (
           <p className="text-muted-foreground mb-3 flex items-center gap-1.5 text-xs">
             <Loader2 className="size-3 shrink-0 animate-spin" />
@@ -77,7 +68,7 @@ export function KindleWindow() {
         {page?.status === "done" && page.paragraphs.length === 0 && (
           <p className="text-muted-foreground text-sm">このページには、読み取れる文字がありませんでした。</p>
         )}
-        {page && page.status !== "reading" && page.paragraphs.map((paragraph, i) => <Paragraph key={i} paragraph={paragraph} />)}
+        {page && page.status !== "reading" && page.paragraphs.map((paragraph, i) => <Paragraph key={`${turn}-${i}`} paragraph={paragraph} />)}
       </div>
     </div>
   );

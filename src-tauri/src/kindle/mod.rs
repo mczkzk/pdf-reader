@@ -6,6 +6,7 @@
 mod capture;
 mod error;
 mod recognize;
+mod turns;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -21,6 +22,8 @@ use recognize::RecognizedPage;
 pub const WINDOW_LABEL: &str = "kindle";
 /// Sent to that window when the watching ends by itself.
 const ENDED_EVENT: &str = "kindle-ended";
+/// Sent to that window when Kindle shows something else, most often another page.
+const TURNED_EVENT: &str = "kindle-turned";
 /// Tells the main window whether a page is being translated (`true` comes from the translation
 /// window itself), so that its own work with the AI makes room.
 const TRANSLATING_EVENT: &str = "kindle-translating";
@@ -34,10 +37,13 @@ const FIRST_PICTURE_WAIT: Duration = Duration::from_millis(100);
 type Watched = Arc<KindleWindow>;
 
 pub fn setup(app: &AppHandle) {
-    let handle = app.clone();
-    app.manage(KindleWindow::new(move || {
-        let _ = handle.emit_to(WINDOW_LABEL, ENDED_EVENT, ());
-    }));
+    let tell = |event: &'static str| {
+        let app = app.clone();
+        move || {
+            let _ = app.emit_to(WINDOW_LABEL, event, ());
+        }
+    };
+    app.manage(KindleWindow::new(tell(ENDED_EVENT), tell(TURNED_EVENT)));
 }
 
 /// The translation window is gone: nothing goes on looking at Kindle, or waiting for it.

@@ -175,10 +175,13 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
       time, not scrolled. The translation column shows both pages, the left above the right; the AI
       follows one page, the one last turned to or touched. Not done: two pages side by side
       while scrolling
-- [x] Translating the page shown in Kindle for Mac, on a button press (library tab, "Kindle の画面を
-      翻訳…"). Reading the window was tried with the real Kindle 7.72, the app's own window not yet.
-      Next, if wanted: following page turns by itself, sentences that run over to the next page,
-      notes on hard English
+- [x] Translating the page shown in Kindle for Mac (library tab, "Kindle の画面を翻訳…"), following
+      it as pages are turned (`src-tauri/src/kindle/turns.rs`). Paragraphs already translated are
+      remembered while the window is open, so turning back shows a page at once. Work the main
+      window does ahead with the AI stops while a Kindle page is translated, because the AI takes
+      one request at a time. Translating was tried with the real Kindle 7.72, following and going
+      back not yet. Next, if wanted: sentences that run over to the next page, notes on hard
+      English, leaving out the words inside figures
 - Built on 2026-12-15 and 16 and only tried in the test harness, not yet in the real app with
   a real book. Take an entry out when it has been tried:
   - Marks (marker, search) ran past the ends of lines and sat beside the words in the test

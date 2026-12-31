@@ -21,7 +21,15 @@ async function openWatching(page: Page, read?: FakeKindle["page"]) {
   await expect(page.getByRole("status")).toHaveText(`接続中: ${TITLE}`);
 }
 
-const translate = (page: Page) => page.getByRole("button", { name: "今のページを訳す" }).click();
+/** What the app hears from Rust when Kindle shows something else. */
+const turnTo = (page: Page, shown: RecognizedPage) =>
+  page.evaluate(
+    (kindle) => {
+      Object.assign(window, { kindle });
+      (window as unknown as { sendAppEvent: (name: string) => void }).sendAppEvent("kindle-turned");
+    },
+    { picks: TITLE, page: shown } satisfies FakeKindle,
+  );
 const paragraphs = (page: Page) => page.locator("button[aria-expanded]");
 
 /** The English each paragraph was put together from, in order. */
@@ -47,7 +55,6 @@ test("the page is translated paragraph by paragraph, and a click shows the Engli
       line("A second queue removed the delay.", 2, { left: 150, right: 900 }),
     ),
   );
-  await translate(page);
   await expect(paragraphs(page)).toHaveText(["訳1。訳2。", "訳1。"]);
   expect(await sources(page, 2)).toEqual([
     "The scheduler keeps a queue. It takes the next task when a worker is idle.",
@@ -68,7 +75,6 @@ test("paragraphs come from indents and not from uneven line heights", async ({ p
       line("paragraph of the book.", 6, { right: 600 }),
     ),
   );
-  await translate(page);
   const read = await sources(page, 2);
   expect(read[0]).toContain("and a broken word is put back");
   expect(read[1]).toBe("Only the indent says that this line begins a new paragraph of the book.");
@@ -91,7 +97,6 @@ test("a list keeps its items apart and each item whole, also where a bullet was 
       line("than anywhere else.", 13, { right: 500 }),
     ),
   );
-  await translate(page);
   expect(await sources(page, 6)).toEqual([
     "• The first item is long enough to need a second line, which stands under its words.",
     "The bullet of this item was not read, and it goes on as well.",
@@ -114,7 +119,6 @@ test("a line read in two pieces stays one line, and Kindle's own words are left 
       line("Location 1234", 21, { left: 100, right: 300 }),
     ),
   );
-  await translate(page);
   expect(await sources(page, 1)).toEqual([
     "which most readers would notice. It removed almost all of it, and the implementation needed fewer lines.",
   ]);
@@ -136,7 +140,6 @@ test("two columns are read one after the other, with a sentence joined across th
       line("until the page is over.", 3, { ...right, right: 1300 }),
     ),
   );
-  await translate(page);
   expect(await sources(page, 1)).toEqual([
     "The left column has a first line and a second one, and its last sentence goes on at the top. " +
       "This one has no end yet but the words of the right column finish that sentence. The rest " +
@@ -160,11 +163,10 @@ test("a window that is not Kindle's is turned down, and a closed chooser says no
 test("the reader can stop, and closing Kindle ends it with the translation still there", async ({ page }) => {
   await openWatching(page, pageOf(line("One sentence to read.", 0)));
   await page.getByRole("button", { name: "停止" }).click();
-  await expect(page.getByRole("button", { name: "今のページを訳す" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as { calls: string[] }).calls)).toContain("stop_kindle");
 
   await page.getByRole("button", { name: "Kindle のウィンドウを選ぶ…" }).click();
-  await translate(page);
   await expect(paragraphs(page)).toHaveText(["訳1。"]);
   await page.evaluate(() => (window as unknown as { sendAppEvent: (name: string) => void }).sendAppEvent("kindle-ended"));
   await expect(page.getByRole("alert")).toContainText("読み取りを終えました");
@@ -175,19 +177,76 @@ test("the reader can stop, and closing Kindle ends it with the translation still
 test("a hidden window and a page without words are explained", async ({ page }) => {
   const refused = "Kindle の画面が届いていません。";
   await openWatching(page, { refused });
-  await translate(page);
   await expect(page.getByRole("alert")).toHaveText(refused);
-  await page.evaluate((title) => Object.assign(window, { kindle: { picks: title } }), TITLE);
-  await translate(page);
+  await turnTo(page, pageOf());
   await expect(page.getByText("読み取れる文字がありませんでした")).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
 test("nothing read from Kindle is saved", async ({ page }) => {
   await openWatching(page, pageOf(line("A private sentence.", 0)));
-  await translate(page);
   await expect(paragraphs(page)).toHaveText(["訳1。"]);
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("private sentence");
   const calls = await page.evaluate(() => (window as unknown as { calls: string[] }).calls);
   expect(calls.filter((c) => c.startsWith("save_"))).toEqual([]);
+});
+
+test("the translation follows the page, and a page seen before comes back without the AI", async ({ page }) => {
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/chat")) asked.push(request.postData() ?? "");
+  });
+  const first = pageOf(line("The first page has one sentence.", 0));
+  const second = pageOf(line("The second page has two. This is the other.", 0));
+  await openWatching(page, first);
+  await expect(paragraphs(page)).toHaveText(["訳1。"]);
+  await turnTo(page, second);
+  await expect(paragraphs(page)).toHaveText(["訳1。訳2。"]);
+  expect(asked).toHaveLength(2);
+
+  // Read with a comma more this time, as happens between two pictures of one page.
+  await turnTo(page, pageOf(line("The first page, has one sentence.", 0)));
+  await expect(paragraphs(page)).toHaveText(["訳1。"]);
+  await page.waitForTimeout(500);
+  expect(asked).toHaveLength(2);
+
+  // Asked for by the reader, it is translated anew.
+  await page.getByRole("button", { name: "訳し直す" }).click();
+  await expect.poll(() => asked.length).toBe(3);
+});
+
+test("a menu over the same page changes nothing on screen", async ({ page }) => {
+  const text = line("A long enough sentence that fills the only line of this page.", 5);
+  await openWatching(page, pageOf(text));
+  await paragraphs(page).first().click();
+  await turnTo(page, pageOf(line("Aa Search", 0, { left: 1500 }), text));
+  await page.waitForTimeout(500);
+  await expect(paragraphs(page)).toHaveCount(1);
+  // The English the reader had opened is still open.
+  await expect(paragraphs(page).first()).toHaveAttribute("aria-expanded", "true");
+});
+
+test("turning the page drops the one being translated, and turning back takes it up where it was", async ({ page }) => {
+  let hold = false;
+  const asked: string[] = [];
+  await page.route("**/api/chat", async (route) => {
+    const prompt = route.request().postData() ?? "";
+    asked.push(prompt);
+    // The second paragraph takes long.
+    if (hold && prompt.includes("Paragraph two")) return;
+    await route.continue();
+  });
+  hold = true;
+  const first = pageOf(line("Paragraph one is here.", 0, { right: 500 }), line("Paragraph two is here.", 5, { right: 500 }));
+  await openWatching(page, first);
+  await expect(page.getByText("1/2 段落")).toBeVisible();
+  await expect.poll(() => asked.length).toBe(2);
+  await turnTo(page, pageOf(line("Another page is here.", 0)));
+  await expect(paragraphs(page)).toHaveCount(1);
+  await expect(page.getByText("訳しています…")).toHaveCount(0);
+
+  hold = false;
+  await turnTo(page, first);
+  await expect(paragraphs(page)).toHaveCount(2);
+  expect(asked.filter((prompt) => prompt.includes("Paragraph one"))).toHaveLength(1);
 });

@@ -17,7 +17,12 @@ use objc2::runtime::{NSObject, NSObjectProtocol, ProtocolObject};
 use objc2::{AllocAnyThread, DefinedClass, define_class, msg_send};
 use objc2_core_foundation::CFRetained;
 use objc2_core_media::{CMSampleBuffer, CMTime};
-use objc2_core_video::CVPixelBuffer;
+use objc2_core_video::{
+    CVPixelBuffer, CVPixelBufferGetBaseAddress, CVPixelBufferGetBytesPerRow,
+    CVPixelBufferGetHeight, CVPixelBufferGetWidth, CVPixelBufferLockBaseAddress,
+    CVPixelBufferLockFlags, CVPixelBufferUnlockBaseAddress, kCVPixelFormatType_32BGRA,
+    kCVReturnSuccess,
+};
 use objc2_foundation::{NSError, NSOperatingSystemVersion, NSProcessInfo};
 use objc2_screen_capture_kit::{
     SCContentFilter, SCContentSharingPicker, SCContentSharingPickerConfiguration,
@@ -26,6 +31,7 @@ use objc2_screen_capture_kit::{
 };
 
 use super::error::KindleError;
+use super::turns::{Sketch, Turns};
 
 /// Kindle for Mac, as macOS identifies it. A window of any other app is turned down.
 const KINDLE_BUNDLE_ID: &str = "com.amazon.Lassen";
@@ -44,6 +50,7 @@ struct Running {
     frame: Option<Frame>,
     /// When the stream last gave any sign of life, with a new picture or without.
     last_sign: Instant,
+    turns: Turns,
 }
 
 #[derive(Default)]
@@ -61,13 +68,19 @@ pub struct KindleWindow {
     /// Called when the watching ends without the reader having stopped it here: Kindle was
     /// closed, or it was stopped from the menu bar.
     on_end: Box<dyn Fn() + Send + Sync>,
+    /// Called when the window shows something else, most often another page.
+    on_turn: Box<dyn Fn() + Send + Sync>,
 }
 
 impl KindleWindow {
-    pub fn new(on_end: impl Fn() + Send + Sync + 'static) -> Arc<Self> {
+    pub fn new(
+        on_end: impl Fn() + Send + Sync + 'static,
+        on_turn: impl Fn() + Send + Sync + 'static,
+    ) -> Arc<Self> {
         Arc::new(Self {
             state: Mutex::default(),
             on_end: Box::new(on_end),
+            on_turn: Box::new(on_turn),
         })
     }
 
@@ -164,6 +177,8 @@ impl KindleWindow {
             config.setWidth((size.width * scale) as usize);
             config.setHeight((size.height * scale) as usize);
             config.setShowsCursor(false);
+            // As `Sketch` expects it.
+            config.setPixelFormat(kCVPixelFormatType_32BGRA);
             // Twice a second at most: a page of a book does not change faster than it is read.
             config.setMinimumFrameInterval(CMTime::new(1, 2));
             let stream = SCStream::initWithFilter_configuration_delegate(
@@ -185,6 +200,7 @@ impl KindleWindow {
             stream: stream.clone(),
             frame: None,
             last_sign: Instant::now(),
+            turns: Turns::default(),
         });
         if let Some(earlier) = earlier {
             end(&earlier.stream);
@@ -209,6 +225,8 @@ impl KindleWindow {
     }
 
     fn received(&self, stream: &SCStream, picture: Option<CFRetained<CVPixelBuffer>>) {
+        // Made before taking the lock, which the rest of the app may be waiting for.
+        let sketch = picture.as_deref().and_then(sketch);
         let mut state = self.lock();
         // A stream just replaced or stopped may still deliver what it had under way.
         let Some(running) = state.running.as_mut().filter(|r| *r.stream == *stream) else {
@@ -217,6 +235,11 @@ impl KindleWindow {
         running.last_sign = Instant::now();
         if let Some(picture) = picture {
             running.frame = Some(Frame(picture));
+        }
+        let turned = running.turns.next(sketch);
+        drop(state);
+        if turned {
+            (self.on_turn)();
         }
     }
 
@@ -234,6 +257,29 @@ impl KindleWindow {
         }
         put_chooser_away();
         (self.on_end)();
+    }
+}
+
+fn sketch(picture: &CVPixelBuffer) -> Option<Sketch> {
+    // SAFETY: the pixels are only read between locking and unlocking, within the size that the
+    // buffer itself gives.
+    unsafe {
+        let flags = CVPixelBufferLockFlags::ReadOnly;
+        if CVPixelBufferLockBaseAddress(picture, flags) != kCVReturnSuccess {
+            return None;
+        }
+        let (width, height) = (
+            CVPixelBufferGetWidth(picture),
+            CVPixelBufferGetHeight(picture),
+        );
+        let stride = CVPixelBufferGetBytesPerRow(picture);
+        let start = CVPixelBufferGetBaseAddress(picture).cast::<u8>();
+        let sketch = (!start.is_null()).then(|| {
+            let pixels = std::slice::from_raw_parts(start, stride * height);
+            Sketch::new(pixels, width, height, stride)
+        });
+        CVPixelBufferUnlockBaseAddress(picture, flags);
+        sketch
     }
 }
 
