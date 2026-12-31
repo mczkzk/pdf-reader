@@ -183,7 +183,7 @@ test("a hidden window and a page without words are explained", async ({ page }) 
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
-test("nothing read from Kindle is saved", async ({ page }) => {
+test("neither the English nor anything in the library is saved from Kindle", async ({ page }) => {
   await openWatching(page, pageOf(line("A private sentence.", 0)));
   await expect(paragraphs(page)).toHaveText(["訳1。"]);
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("private sentence");
@@ -213,6 +213,24 @@ test("the translation follows the page, and a page seen before comes back withou
   // Asked for by the reader, it is translated anew.
   await page.getByRole("button", { name: "訳し直す" }).click();
   await expect.poll(() => asked.length).toBe(3);
+});
+
+test("translations are still there after stopping, and after the window was closed", async ({ page }) => {
+  let asked = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/chat")) asked++;
+  });
+  const shown = pageOf(line("The first page has one sentence.", 0));
+  await openWatching(page, shown);
+  await expect(paragraphs(page)).toHaveText(["訳1。"]);
+  await page.getByRole("button", { name: "停止" }).click();
+  await expect(page.getByRole("button", { name: "Kindle のウィンドウを選ぶ…" })).toBeVisible();
+  await expect(paragraphs(page)).toHaveText(["訳1。"]);
+
+  // Opened again: everything the window itself held is gone.
+  await openWatching(page, shown);
+  await expect(paragraphs(page)).toHaveText(["訳1。"]);
+  expect(asked).toBe(1);
 });
 
 test("a menu over the same page changes nothing on screen", async ({ page }) => {

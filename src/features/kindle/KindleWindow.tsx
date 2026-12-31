@@ -46,7 +46,8 @@ export function KindleWindow() {
           {!page && (
             <p className="text-muted-foreground leading-relaxed">
               Kindle for Mac で開いている英語のページを読み取り、このウィンドウに訳を出します。ページをめくると、続けて訳します。読み取るのは、選んだ Kindle
-              のウィンドウだけです。画像も訳も保存せず、この Mac の外にも送りません。
+              のウィンドウだけです。画像と英文は保存しません。訳はこの
+              Mac に残し、同じページをまた開いたときに使います。外には何も送りません。
             </p>
           )}
           <Button disabled={watching.status === "choosing"} onClick={() => void choose()}>

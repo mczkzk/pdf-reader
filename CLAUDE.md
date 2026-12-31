@@ -73,9 +73,10 @@ The `sqlite3` CLI does not enable foreign keys by default, so `ON DELETE CASCADE
   a second window (label `kindle`), and shares only the sentence splitting and the AI with the PDF
   side. The window is picked in macOS's own chooser and watched as a stream, which needs no Screen
   Recording permission; never ask for that permission, which would open the whole screen to the
-  app. Only a window of Kindle is taken, nothing read from it is saved (the database is backed up
-  into a folder of the reader's choice), and if Kindle ever hides its pages from capture, that is
-  not to be worked around.
+  app. Only a window of Kindle is taken. Pictures and the English are never saved; translations
+  are, by a fingerprint of their paragraph, in `kindle-translations.db` beside the library, because
+  the library is backed up into a folder of the reader's choice. If Kindle ever hides its pages
+  from capture, that is not to be worked around.
 - Two kinds of AI, on purpose: the local one for work that runs unattended and free (translation,
   chapter summaries), outside services for studying a passage in depth (fast, read pictures, build
   interactive demos). How each service takes a question differs and is not all official; see the
@@ -177,7 +178,7 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
       while scrolling
 - [x] Translating the page shown in Kindle for Mac (library tab, "Kindle の画面を翻訳…"), following
       it as pages are turned (`src-tauri/src/kindle/turns.rs`). Paragraphs already translated are
-      remembered while the window is open, so turning back shows a page at once. Work the main
+      saved, so a page seen before is shown at once. Work the main
       window does ahead with the AI stops while a Kindle page is translated, because the AI takes
       one request at a time. Translating was tried with the real Kindle 7.72, following and going
       back not yet. Next, if wanted: sentences that run over to the next page, notes on hard

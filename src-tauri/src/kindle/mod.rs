@@ -1,13 +1,15 @@
 //! Reading the page shown in Kindle for Mac, in a window of its own beside Kindle.
 //!
-//! Kept apart from the PDF side: nothing here touches the library or the database, and neither
-//! the pictures nor the words read from them are saved.
+//! Kept apart from the PDF side: nothing here touches the library. Neither the pictures nor the
+//! words read from them are saved, only the translations (`memory`).
 
 mod capture;
 mod error;
+mod memory;
 mod recognize;
 mod turns;
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,6 +18,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder
 use crate::error::{AppError, AppResult};
 use capture::{Frame, KindleWindow};
 pub use error::KindleError;
+use memory::Memory;
 use recognize::RecognizedPage;
 
 /// The window showing the translation. Mirrored in src/main.tsx.
@@ -36,7 +39,8 @@ const FIRST_PICTURE_WAIT: Duration = Duration::from_millis(100);
 
 type Watched = Arc<KindleWindow>;
 
-pub fn setup(app: &AppHandle) {
+pub fn setup(app: &AppHandle, data_dir: &Path) -> AppResult<()> {
+    app.manage(Memory::open(&data_dir.join(memory::FILE_NAME))?);
     let tell = |event: &'static str| {
         let app = app.clone();
         move || {
@@ -44,6 +48,7 @@ pub fn setup(app: &AppHandle) {
         }
     };
     app.manage(KindleWindow::new(tell(ENDED_EVENT), tell(TURNED_EVENT)));
+    Ok(())
 }
 
 /// The translation window is gone: nothing goes on looking at Kindle, or waiting for it.
@@ -112,6 +117,25 @@ pub async fn read_kindle_page(watched: State<'_, Watched>) -> AppResult<Recogniz
 #[tauri::command]
 pub fn stop_kindle(watched: State<'_, Watched>) {
     watched.stop();
+}
+
+/// For each paragraph its saved translations, one per sentence, or `None`.
+#[tauri::command]
+pub fn recall_kindle_translations(
+    memory: State<'_, Memory>,
+    paragraphs: Vec<String>,
+) -> AppResult<Vec<Option<Vec<String>>>> {
+    paragraphs.iter().map(|p| memory.recall(p)).collect()
+}
+
+#[tauri::command]
+pub fn keep_kindle_translation(
+    memory: State<'_, Memory>,
+    paragraph: String,
+    model: String,
+    translations: Vec<String>,
+) -> AppResult<()> {
+    memory.keep(&paragraph, &model, &translations)
 }
 
 fn newest_frame(window: &KindleWindow) -> Result<Frame, KindleError> {

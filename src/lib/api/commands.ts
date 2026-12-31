@@ -80,6 +80,8 @@ export type Commands = {
   pick_kindle_window: { args: Record<string, never>; result: string | null };
   read_kindle_page: { args: Record<string, never>; result: RecognizedPage };
   stop_kindle: { args: Record<string, never>; result: null };
+  recall_kindle_translations: { args: { paragraphs: string[] }; result: (string[] | null)[] };
+  keep_kindle_translation: { args: { paragraph: string; model: string; translations: string[] }; result: null };
 
   export_backup: { args: { path: string }; result: null };
   import_backup: { args: { path: string }; result: string };

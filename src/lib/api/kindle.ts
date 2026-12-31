@@ -33,6 +33,16 @@ export async function stopKindle(): Promise<void> {
   await call("stop_kindle", {});
 }
 
+/** For each paragraph its saved translations, one per sentence, or `null`. */
+export function recallKindleTranslations(paragraphs: string[]): Promise<(string[] | null)[]> {
+  return call("recall_kindle_translations", { paragraphs });
+}
+
+/** Saves a paragraph's translations. Of the English itself only a fingerprint is saved. */
+export async function keepKindleTranslation(paragraph: string, model: string, translations: string[]): Promise<void> {
+  await call("keep_kindle_translation", { paragraph, model, translations });
+}
+
 /** Calls back when the watching ended by itself: Kindle was closed, or it was stopped from the menu bar. */
 export function watchKindleEnd(onEnd: () => void): () => void {
   const listening = listen(ENDED_EVENT, onEnd);

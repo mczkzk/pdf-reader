@@ -2,7 +2,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { chooseModel } from "@/lib/ai/ollama";
 import { translateParagraph } from "@/lib/ai/translate";
-import { pickKindleWindow, readKindlePage, stopKindle, tellKindleTranslating, watchKindleEnd, watchKindleTurns } from "@/lib/api/kindle";
+import {
+  keepKindleTranslation,
+  pickKindleWindow,
+  readKindlePage,
+  recallKindleTranslations,
+  stopKindle,
+  tellKindleTranslating,
+  watchKindleEnd,
+  watchKindleTurns,
+} from "@/lib/api/kindle";
 import type { TranslatedParagraph } from "@/lib/api/translations";
 import { readerMessage } from "@/lib/errors";
 import { splitSentences } from "@/lib/pdf/pageSegments";
@@ -19,6 +28,22 @@ export type KindlePage =
 /** What tells a paragraph from others. Spaces and marks are read a little differently each time. */
 const keyOf = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
+/** A paragraph cut into sentences, with what is known of their translations. */
+function withTranslations(text: string, translations: string[]): TranslatedParagraph {
+  const sentences = splitSentences(text);
+  // Read a little differently this time, it can fall into other sentences than when it was
+  // translated. The whole translation then goes with the first one.
+  const paired = translations.length === sentences.length;
+  return {
+    sentences: sentences.map((s, i) => ({
+      start: s.start,
+      end: s.end,
+      source: s.text,
+      translation: paired ? translations[i] : i === 0 ? translations.join("") : "",
+    })),
+  };
+}
+
 /** Whether nearly all of what was read is on the page already shown: only a menu came or went. */
 function isSamePage(texts: string[], shown: string[] | null): boolean {
   if (shown === null) return false;
@@ -30,8 +55,9 @@ function isSamePage(texts: string[], shown: string[] | null): boolean {
 
 /**
  * The Kindle window being watched, and the translation of the page it shows, page after page.
- * Kept only as long as this window is open, never saved: the library's database is backed up into a folder of the reader's choice,
- * and the words of a Kindle book have no place there.
+ * Translations are saved by paragraph and not by page (Kindle's pages change with the size of the
+ * window and the letters), so a page seen before is shown at once, and one left halfway goes on
+ * where it was.
  */
 export function useKindle() {
   const [watching, setWatching] = useState<Watching>({ status: "off" });
@@ -43,9 +69,6 @@ export function useKindle() {
   const lastLook = useRef(0);
   /** The paragraphs of the page on screen, as they were read. `null`: none, or it failed. */
   const shownTexts = useRef<string[] | null>(null);
-  // By paragraph and not by page, so turning back shows a page at once even where a word or a
-  // menu was read differently, and a page left halfway goes on where it was.
-  const translated = useRef(new Map<string, TranslatedParagraph>());
 
   useEffect(
     () =>
@@ -62,30 +85,28 @@ export function useKindle() {
   const busy = page?.status === "reading" || page?.status === "translating";
   useEffect(() => tellKindleTranslating(busy), [busy]);
 
-  const translate = useCallback(async (texts: string[]) => {
+  const translate = useCallback(async (texts: string[], fresh: boolean) => {
     job.current?.abort();
     const { signal } = (job.current = new AbortController());
     shownTexts.current = texts;
+    // Not being able to look them up only means translating again.
+    const saved = fresh ? [] : await recallKindleTranslations(texts).catch(() => []);
+    if (signal.aborted) return;
+    const paragraphs = texts.map((text, i) => withTranslations(text, saved[i] ?? []));
+    const waiting = texts.flatMap((_, i) => (saved[i] ? [] : [i]));
     setMessage(null);
     setTurn((n) => n + 1);
-    const paragraphs = texts.map(
-      (text): TranslatedParagraph =>
-        translated.current.get(keyOf(text)) ?? {
-          sentences: splitSentences(text).map((s) => ({ start: s.start, end: s.end, source: s.text, translation: "" })),
-        },
-    );
-    const waiting = texts.flatMap((text, i) => (translated.current.has(keyOf(text)) ? [] : [i]));
     try {
       let done = texts.length - waiting.length;
       if (waiting.length > 0) {
         setPage({ status: "translating", paragraphs: [...paragraphs], done });
         const ai = await chooseModel();
         for (const i of waiting) {
-          const { sentences } = paragraphs[i];
-          const translations = await translateParagraph({ ...ai, sentences: sentences.map((s) => s.source), signal });
+          const sentences = paragraphs[i].sentences.map((s) => s.source);
+          const translations = await translateParagraph({ ...ai, sentences, signal });
           if (signal.aborted) return;
-          paragraphs[i] = { sentences: sentences.map((s, j) => ({ ...s, translation: translations[j] ?? "" })) };
-          translated.current.set(keyOf(texts[i]), paragraphs[i]);
+          paragraphs[i] = withTranslations(texts[i], translations);
+          keepKindleTranslation(texts[i], ai.model, translations).catch((e) => console.error("Could not save a translation", e));
           done++;
           setPage({ status: "translating", paragraphs: [...paragraphs], done });
         }
@@ -101,15 +122,15 @@ export function useKindle() {
   }, []);
 
   /** Reads what Kindle shows now, and translates it if it is another page than the one shown. */
-  const look = useCallback(async () => {
+  const look = useCallback(async (fresh = false) => {
     const mine = ++lastLook.current;
     setPage((shown) => shown ?? { status: "reading" });
     try {
       const texts = paragraphsOf(await readKindlePage());
       // Turned again in the meantime: the later look is the one that counts.
       if (mine !== lastLook.current) return;
-      if (isSamePage(texts, shownTexts.current)) setMessage(null);
-      else await translate(texts);
+      if (!fresh && isSamePage(texts, shownTexts.current)) setMessage(null);
+      else await translate(texts, fresh);
     } catch (e) {
       if (mine !== lastLook.current) return;
       setPage((shown) => (shown?.status === "reading" ? null : shown));
@@ -147,9 +168,7 @@ export function useKindle() {
 
   /** Translates the page again, also what was translated before. After a failure, only the rest. */
   const again = useCallback(async () => {
-    shownTexts.current?.forEach((text) => translated.current.delete(keyOf(text)));
-    shownTexts.current = null;
-    await look();
+    await look(shownTexts.current !== null);
   }, [look]);
 
   return { watching, page, message, choose, stop, again, turn };

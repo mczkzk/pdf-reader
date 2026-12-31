@@ -28,7 +28,7 @@ pub fn run() {
             app.manage(settings::Settings::at(
                 data_dir.join(settings::SETTINGS_FILE_NAME),
             ));
-            kindle::setup(app.handle());
+            kindle::setup(app.handle(), &data_dir)?;
             if let Some(window) = app.get_webview_window("main") {
                 fit_to_screen(&window);
             }
@@ -76,6 +76,8 @@ pub fn run() {
             kindle::pick_kindle_window,
             kindle::read_kindle_page,
             kindle::stop_kindle,
+            kindle::recall_kindle_translations,
+            kindle::keep_kindle_translation,
             commands::export_backup,
             commands::import_backup,
             commands::auto_backup,
