@@ -30,11 +30,19 @@ tauri-plugin-clipboard-manager = "2"
 sha2 = "0.11"
 
 
-# Copying several picture files at once, which the clipboard plugin cannot do.
+# Copying several picture files at once, which the clipboard plugin cannot do, and reading the
+# Kindle window (src/kindle): Apple's ScreenCaptureKit for its picture, Vision for the words in it.
 [target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+dispatch2 = "0.3"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", features = ["NSPasteboard"] }
-objc2-foundation = { version = "0.3", features = ["NSArray", "NSString", "NSURL"] }
+objc2-core-foundation = "0.3"
+objc2-core-media = { version = "0.3", default-features = false, features = ["std", "CMSampleBuffer", "CMTime", "objc2-core-video"] }
+objc2-core-video = { version = "0.3", default-features = false, features = ["std", "CVBuffer", "CVImageBuffer", "CVPixelBuffer"] }
+objc2-foundation = { version = "0.3", features = ["NSArray", "NSDictionary", "NSError", "NSProcessInfo", "NSString", "NSURL"] }
+objc2-screen-capture-kit = "0.3"
+objc2-vision = { version = "0.3", default-features = false, features = ["std", "VNObservation", "VNRecognizeTextRequest", "VNRequest", "VNRequestHandler", "VNTypes", "objc2-core-foundation", "objc2-core-video"] }
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

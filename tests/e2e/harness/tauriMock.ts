@@ -11,6 +11,7 @@ import type { Commands } from "@/lib/api/commands";
 import { sortLikeLibrary, type DocumentEntry } from "@/lib/api/documents";
 import type { ReadingProgress } from "@/lib/api/readingProgress";
 import type { Cover } from "@/lib/api/covers";
+import type { RecognizedPage } from "@/lib/api/kindle";
 import type { Summary } from "@/lib/api/summaries";
 import type { PageTranslation } from "@/lib/api/translations";
 
@@ -36,6 +37,12 @@ const backedUp = new Map<string, number>();
 const SETTINGS_FILE = "settings-file";
 const settingsFile = (): { autoBackup?: { folder: string | null } } => JSON.parse(localStorage.getItem(SETTINGS_FILE) ?? "{}");
 const testWindow = window as unknown as { calls: string[]; copiedPictures: number[] };
+// What the reader picks in macOS's window chooser and what is then read from the window. Tests set
+// it as `window.kindle`: `picks` is the title of the window, `null` for a closed chooser, or the
+// error of a refused pick.
+export type FakeKindle = { picks: string | null | { refused: string }; page?: RecognizedPage | { refused: string } };
+const kindle = () => (window as unknown as { kindle?: FakeKindle }).kindle ?? { picks: null };
+let kindleWatched = false;
 // The sizes in bytes of the page pictures saved for copying.
 const pictures: number[] = [];
 testWindow.calls = [];
@@ -269,6 +276,24 @@ const handlers: Handlers = {
   copy_page_pictures() {
     testWindow.copiedPictures = [...pictures];
     return pictures.length;
+  },
+
+  open_kindle_window: () => null,
+  pick_kindle_window() {
+    const { picks } = kindle();
+    if (picks !== null && typeof picks === "object") throw picks.refused;
+    if (picks !== null) kindleWatched = true;
+    return picks;
+  },
+  read_kindle_page() {
+    if (!kindleWatched) throw "Kindle のウィンドウが選ばれていません";
+    const { page } = kindle();
+    if (page && "refused" in page) throw page.refused;
+    return page ?? { width: 1800, height: 1200, lines: [] };
+  },
+  stop_kindle() {
+    kindleWatched = false;
+    return null;
   },
 
   // No real files here: the tests only check that these are called, and with what.

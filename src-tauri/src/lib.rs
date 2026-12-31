@@ -2,6 +2,7 @@ mod commands;
 mod content_hash;
 mod db;
 mod error;
+mod kindle;
 mod page_pictures;
 mod settings;
 
@@ -27,10 +28,24 @@ pub fn run() {
             app.manage(settings::Settings::at(
                 data_dir.join(settings::SETTINGS_FILE_NAME),
             ));
+            kindle::setup(app.handle());
             if let Some(window) = app.get_webview_window("main") {
                 fit_to_screen(&window);
             }
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if !matches!(event, tauri::WindowEvent::Destroyed) {
+                return;
+            }
+            let app = window.app_handle();
+            if window.label() == kindle::WINDOW_LABEL {
+                // Nothing goes on looking at Kindle once its translation window is gone.
+                kindle::stop(app);
+            } else if let Some(kindle) = app.get_webview_window(kindle::WINDOW_LABEL) {
+                // Left alone, it would keep the app running with no way back to the library.
+                let _ = kindle.close();
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::list_documents,
@@ -58,6 +73,10 @@ pub fn run() {
             page_pictures::clear_page_pictures,
             page_pictures::save_page_picture,
             page_pictures::copy_page_pictures,
+            kindle::open_kindle_window,
+            kindle::pick_kindle_window,
+            kindle::read_kindle_page,
+            kindle::stop_kindle,
             commands::export_backup,
             commands::import_backup,
             commands::auto_backup,

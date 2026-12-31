@@ -1,0 +1,36 @@
+import { listen } from "@tauri-apps/api/event";
+
+import { call } from "./commands";
+
+// Mirrors `ENDED_EVENT` in src-tauri/src/kindle/mod.rs.
+const ENDED_EVENT = "kindle-ended";
+
+// These mirror the structs in src-tauri/src/kindle/recognize.rs.
+/** A piece of a line, in pixels from the top left of the picture. */
+export type RecognizedLine = { text: string; left: number; top: number; width: number; height: number };
+export type RecognizedPage = { width: number; height: number; lines: RecognizedLine[] };
+
+/** Opens the window that translates what Kindle shows, or brings it to the front. */
+export async function openKindleWindow(): Promise<void> {
+  await call("open_kindle_window", {});
+}
+
+/** Lets the reader pick the Kindle window. Its title, or `null` when they closed the chooser. */
+export function pickKindleWindow(): Promise<string | null> {
+  return call("pick_kindle_window", {});
+}
+
+/** The words on the page Kindle shows now. */
+export function readKindlePage(): Promise<RecognizedPage> {
+  return call("read_kindle_page", {});
+}
+
+export async function stopKindle(): Promise<void> {
+  await call("stop_kindle", {});
+}
+
+/** Calls back when the watching ended by itself: Kindle was closed, or it was stopped from the menu bar. */
+export function watchKindleEnd(onEnd: () => void): () => void {
+  const listening = listen(ENDED_EVENT, onEnd);
+  return () => void listening.then((stop) => stop());
+}

@@ -69,6 +69,13 @@ The `sqlite3` CLI does not enable foreign keys by default, so `ON DELETE CASCADE
   machine only when the reader presses a button in "外部の AI に聞く" (`src/features/ask/`): the app
   then opens Claude, ChatGPT or Gemini with the question, and copies a picture for the reader to
   paste. No API keys, no requests of its own.
+- **Kindle for Mac** (`src-tauri/src/kindle/`, `src/features/kindle/`) is a way in of its own, in
+  a second window (label `kindle`), and shares only the sentence splitting and the AI with the PDF
+  side. The window is picked in macOS's own chooser and watched as a stream, which needs no Screen
+  Recording permission; never ask for that permission, which would open the whole screen to the
+  app. Only a window of Kindle is taken, nothing read from it is saved (the database is backed up
+  into a folder of the reader's choice), and if Kindle ever hides its pages from capture, that is
+  not to be worked around.
 - Two kinds of AI, on purpose: the local one for work that runs unattended and free (translation,
   chapter summaries), outside services for studying a passage in depth (fast, read pictures, build
   interactive demos). How each service takes a question differs and is not all official; see the
@@ -168,6 +175,10 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
       time, not scrolled. The translation column shows both pages, the left above the right; the AI
       follows one page, the one last turned to or touched. Not done: two pages side by side
       while scrolling
+- [x] Translating the page shown in Kindle for Mac, on a button press (library tab, "Kindle の画面を
+      翻訳…"). Reading the window was tried with the real Kindle 7.72, the app's own window not yet.
+      Next, if wanted: following page turns by itself, sentences that run over to the next page,
+      notes on hard English
 - Built on 2026-12-15 and 16 and only tried in the test harness, not yet in the real app with
   a real book. Take an entry out when it has been tried:
   - Marks (marker, search) ran past the ends of lines and sat beside the words in the test

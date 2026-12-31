@@ -1,0 +1,127 @@
+//! Reading the page shown in Kindle for Mac, in a window of its own beside Kindle.
+//!
+//! Kept apart from the PDF side: nothing here touches the library or the database, and neither
+//! the pictures nor the words read from them are saved.
+
+mod capture;
+mod error;
+mod recognize;
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+
+use crate::error::{AppError, AppResult};
+use capture::{Frame, KindleWindow};
+pub use error::KindleError;
+use recognize::RecognizedPage;
+
+/// The window showing the translation. Mirrored in src/main.tsx.
+pub const WINDOW_LABEL: &str = "kindle";
+/// Sent to that window when the watching ends by itself.
+const ENDED_EVENT: &str = "kindle-ended";
+
+/// While a window is in sight, word of it comes about every half second even if nothing changes
+/// (measured). Longer than this, and the last picture may no longer be what the reader sees.
+const TOO_SILENT: Duration = Duration::from_secs(3);
+const FIRST_PICTURE_TRIES: u32 = 20;
+const FIRST_PICTURE_WAIT: Duration = Duration::from_millis(100);
+
+type Watched = Arc<KindleWindow>;
+
+pub fn setup(app: &AppHandle) {
+    let handle = app.clone();
+    app.manage(KindleWindow::new(move || {
+        let _ = handle.emit_to(WINDOW_LABEL, ENDED_EVENT, ());
+    }));
+}
+
+/// Stops watching, also when the translation window is closed.
+pub fn stop(app: &AppHandle) {
+    app.state::<Watched>().stop();
+}
+
+/// Opens the translation window, or brings it to the front.
+#[tauri::command]
+pub async fn open_kindle_window(app: AppHandle) -> AppResult<()> {
+    if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
+        window.unminimize()?;
+        window.set_focus()?;
+        return Ok(());
+    }
+    // Narrow, to stand beside Kindle.
+    WebviewWindowBuilder::new(&app, WINDOW_LABEL, WebviewUrl::default())
+        .title("Kindle の翻訳")
+        .inner_size(440.0, 820.0)
+        .min_inner_size(320.0, 360.0)
+        .build()?;
+    Ok(())
+}
+
+/// Lets the reader pick the Kindle window. Answers its title, or `None` if they changed their mind.
+#[tauri::command]
+pub async fn pick_kindle_window(
+    app: AppHandle,
+    watched: State<'_, Watched>,
+) -> AppResult<Option<String>> {
+    let (send, receive) = std::sync::mpsc::channel();
+    let window = watched.inner().clone();
+    app.run_on_main_thread(move || {
+        window.pick(Box::new(move |result| {
+            let _ = send.send(result);
+        }));
+    })?;
+    let title = blocking(move || {
+        receive
+            .recv()
+            .unwrap_or_else(|e| Err(KindleError::Picker(e.to_string())))
+    })
+    .await?;
+
+    if title.is_some() {
+        // The first reading after an install takes macOS half a minute to get ready for, so it
+        // is done now, while the reader is finding their page. What it reads is thrown away.
+        let window = watched.inner().clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            if let Ok(frame) = newest_frame(&window) {
+                let _ = recognize::recognize(&frame.0);
+            }
+        });
+    }
+    Ok(title)
+}
+
+/// The words on the page Kindle shows now.
+#[tauri::command]
+pub async fn read_kindle_page(watched: State<'_, Watched>) -> AppResult<RecognizedPage> {
+    let window = watched.inner().clone();
+    blocking(move || recognize::recognize(&newest_frame(&window)?.0)).await
+}
+
+#[tauri::command]
+pub fn stop_kindle(app: AppHandle) {
+    stop(&app);
+}
+
+fn newest_frame(window: &KindleWindow) -> Result<Frame, KindleError> {
+    for _ in 0..FIRST_PICTURE_TRIES {
+        let frame = window.frame()?;
+        if window.silence().is_some_and(|silence| silence > TOO_SILENT) {
+            return Err(KindleError::NotShown);
+        }
+        if let Some(frame) = frame {
+            return Ok(frame);
+        }
+        std::thread::sleep(FIRST_PICTURE_WAIT);
+    }
+    Err(KindleError::NotShown)
+}
+
+/// Runs work that takes a while where it does not hold up the rest of the app.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, KindleError> + Send + 'static,
+) -> AppResult<T> {
+    let result = tauri::async_runtime::spawn_blocking(work).await?;
+    result.map_err(AppError::from)
+}

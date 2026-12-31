@@ -54,6 +54,7 @@ function App() {
     addPaths,
     relinkFromDialog,
     removeWithConfirm,
+    openKindle,
     replaceDocument,
     markRead,
     dismissError,
@@ -366,6 +367,7 @@ function App() {
                 error={error}
                 onSelect={setSelectedId}
                 onAdd={() => void handleAdd()}
+                onOpenKindle={() => void openKindle()}
                 onLocate={(doc) => void handleLocate(doc)}
                 onRemove={(doc) => void handleRemove(doc)}
                 onDismissError={dismissError}

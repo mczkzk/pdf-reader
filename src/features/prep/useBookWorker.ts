@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { canThink, listModels, OllamaError, pickModel } from "@/lib/ai/ollama";
+import { chooseModel, OllamaError, type Ai } from "@/lib/ai/ollama";
 import { explainExpressions, translateParagraph } from "@/lib/ai/translate";
 import { listSummaries } from "@/lib/api/summaries";
 import {
@@ -563,15 +563,6 @@ async function takenForJapanese(
 ): Promise<boolean> {
   if (bookLanguage === "japanese") return true;
   return !translateEveryPage && isJapanese(await getPageText(pdf, page));
-}
-
-type Ai = { model: string; skipThinking: boolean };
-
-/** The model chosen in the AI column if it is still installed, otherwise the first one. */
-async function chooseModel(): Promise<Ai> {
-  const model = pickModel(await listModels(AbortSignal.timeout(3000)));
-  if (!model) throw new OllamaError("noModel", "no model installed");
-  return { model, skipThinking: await canThink(model) };
 }
 
 /** Why no model could be chosen, and what gets the work going again. */

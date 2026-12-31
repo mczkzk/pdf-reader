@@ -64,7 +64,7 @@ const ITEM_NUMBER = /^\s*\(?\d{1,2}[.)]\s/;
  * Whether a line begins an item of a list. Items often follow each other without a wider gap and
  * without periods, so nothing else tells them apart.
  */
-function startsListItem(line: string, paragraph: string): boolean {
+export function startsListItem(line: string, paragraph: string): boolean {
   if (BULLET.test(line)) return true;
   // A number can also just be where a sentence was broken ("... as in version / 2. Then ..."), so
   // it only counts after the end of a sentence, after a colon, or within a numbered list.
@@ -74,7 +74,7 @@ function startsListItem(line: string, paragraph: string): boolean {
 // Words that end with a period but do not end a sentence.
 const ABBREVIATIONS = /(?:\b(?:e\.g|i\.e|etc|vs|Mr|Mrs|Ms|Dr|Prof|Fig|Eq|No|Vol|al|cf|approx)|\b[A-Z])\.$/;
 
-function splitSentences(text: string, from: number, to: number): SentenceSpan[] {
+export function splitSentences(text: string, from = 0, to = text.length): SentenceSpan[] {
   const sentences: SentenceSpan[] = [];
   // A sentence ends at . ! ? (or their Japanese forms), maybe followed by a quote or bracket,
   // then a space, and the next one starts with a capital, digit or opening quote.

@@ -1,4 +1,4 @@
-import { BookText, Ellipsis, FileWarning, Plus } from "lucide-react";
+import { BookText, Ellipsis, FileWarning, Plus, ScanText } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ type Props = {
   error: string | null;
   onSelect: (id: number) => void;
   onAdd: () => void;
+  onOpenKindle: () => void;
   onLocate: (doc: DocumentEntry) => void;
   onRemove: (doc: DocumentEntry) => void;
   /** The reader says which language a book is in, which decides whether it is translated. */
@@ -28,6 +29,7 @@ export function LibraryPanel({
   error,
   onSelect,
   onAdd,
+  onOpenKindle,
   onLocate,
   onRemove,
   onDismissError,
@@ -39,6 +41,10 @@ export function LibraryPanel({
         <Button variant="ghost" size="sm" onClick={onAdd} className="text-muted-foreground w-full justify-start">
           <Plus />
           PDF を追加…
+        </Button>
+        <Button variant="ghost" size="sm" onClick={onOpenKindle} className="text-muted-foreground w-full justify-start">
+          <ScanText />
+          Kindle の画面を翻訳…
         </Button>
       </div>
 

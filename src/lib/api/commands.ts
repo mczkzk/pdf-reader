@@ -5,6 +5,7 @@ import type { Bookmark } from "./bookmarks";
 import type { Cover } from "./covers";
 import type { BookLanguage, DocumentEntry, FileMatch } from "./documents";
 import type { ReadingPosition, ReadingProgress } from "./readingProgress";
+import type { RecognizedPage } from "./kindle";
 import type { Summary } from "./summaries";
 import type { PageTranslation, TranslationData } from "./translations";
 
@@ -73,6 +74,12 @@ export type Commands = {
   clear_page_pictures: { args: Record<string, never>; result: null };
   save_page_picture: { args: Uint8Array; result: null };
   copy_page_pictures: { args: Record<string, never>; result: number };
+
+  // Reading the page shown in Kindle for Mac (src-tauri/src/kindle).
+  open_kindle_window: { args: Record<string, never>; result: null };
+  pick_kindle_window: { args: Record<string, never>; result: string | null };
+  read_kindle_page: { args: Record<string, never>; result: RecognizedPage };
+  stop_kindle: { args: Record<string, never>; result: null };
 
   export_backup: { args: { path: string }; result: null };
   import_backup: { args: { path: string }; result: string };
