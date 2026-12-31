@@ -78,15 +78,16 @@ The `sqlite3` CLI does not enable foreign keys by default, so `ON DELETE CASCADE
   the library is backed up into a folder of the reader's choice. If Kindle ever hides its pages
   from capture, that is not to be worked around.
 - **The Mac's own translation** (`src-tauri/src/mac_translation.rs`, Apple's Translation framework,
-  macOS 26 or later) translates Kindle pages, about four times as fast as qwen3:8b and about as
-  well; the PDF side still uses the AI. It can only be called from Swift, so `build.rs` compiles
+  macOS 26 or later) translates PDF and Kindle pages (`src/lib/ai/fastTranslate.ts`), about four
+  times as fast as qwen3:8b and about as well. It can only be called from Swift, so `build.rs` compiles
   `swift/translation.swift` in. It answers only while the main thread handles events, so its test
   has a `main` of its own (`tests/mac_translation.rs`). Both it and the AI now and then get large
   numbers wrong ("100 million" as 1000万), so every sentence is checked (`src/lib/ai/numbers.ts`),
   translated again another way, and marked if the number is still wrong. The languages are never
-  downloaded by the app; without them the AI translates.
-- Two kinds of AI, on purpose: the local one for work that runs unattended and free (translation,
-  chapter summaries), outside services for studying a passage in depth (fast, read pictures, build
+  downloaded by the app; without them the AI translates. Without Ollama, translating goes on and
+  only notes and summaries wait.
+- Two kinds of AI, on purpose: the local one for work that runs unattended and free (notes on hard
+  English, chapter summaries, translation where the Mac cannot), outside services for studying a passage in depth (fast, read pictures, build
   interactive demos). How each service takes a question differs and is not all official; see the
   comments in `src/features/ask/services.ts` before changing it.
 
@@ -188,8 +189,7 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
       it as pages are turned (`src-tauri/src/kindle/turns.rs`). Paragraphs already translated are
       saved, so a page seen before is shown at once. Every paragraph has its English below it,
       with notes on hard expressions, written one paragraph at a time from the top (a click
-      closes both). The Mac translates, not the
-      AI (not yet tried in the real app); if it does well, the PDF side is to follow. Work the main
+      closes both). Work the main
       window does ahead with the AI stops while a Kindle page is translated, because the AI takes
       one request at a time. Translating was tried with the real Kindle 7.72, following and going
       back not yet. Next, if wanted: sentences that run over to the next page, a button

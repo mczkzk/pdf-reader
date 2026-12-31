@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Loader2, RefreshCw, ScanText, Square } from "lucide-react";
 
+import { NumberMark } from "@/components/NumberMark";
 import { Button } from "@/components/ui/button";
-import { numbersAgree } from "@/lib/ai/numbers";
 import type { ModelNote } from "@/lib/ai/translate";
 import type { TranslatedParagraph } from "@/lib/api/translations";
 import { cn } from "@/lib/utils";
@@ -133,11 +133,7 @@ function Paragraph({ paragraph, notesOf }: { paragraph: TranslatedParagraph; not
         {sentences.map((s, i) => [
           sentence(i, s.translation),
           // Without a translation of its own, it is in the one of the first sentence.
-          paired && !numbersAgree(s.source, s.translation) && (
-            <span key={`${i}-number`} className="mx-1 text-xs text-amber-700 select-none dark:text-amber-400">
-              (数字は原文で確認)
-            </span>
-          ),
+          paired && <NumberMark key={`${i}-number`} source={s.source} translation={s.translation} />,
         ])}
       </button>
       {open && (

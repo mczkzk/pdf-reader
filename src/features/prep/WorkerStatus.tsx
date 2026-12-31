@@ -45,7 +45,7 @@ export function WorkerStatus({ progress, onPausedChange }: { progress: WorkerPro
           sideOffset={6}
           className="bg-popover text-popover-foreground z-50 flex w-72 flex-col gap-2 rounded-md border p-3 text-xs shadow-lg"
         >
-          <p className="text-sm font-medium">この本の翻訳 (この Mac の AI で)</p>
+          <p className="text-sm font-medium">この本の翻訳 (この Mac の中で)</p>
           <p className="tabular-nums">
             {translatedPages} / {pageCount} ページ
           </p>
@@ -63,7 +63,7 @@ export function WorkerStatus({ progress, onPausedChange }: { progress: WorkerPro
                   : (working ?? "待機中")}
           </p>
           <p className="text-muted-foreground leading-relaxed">
-            アプリを開いている間だけ進み、次に開いたときは続きから進めます。AI との会話中は会話を優先します。動いている間は GPU を使うので、電池が気になるときは止めてください。
+            アプリを開いている間だけ進み、次に開いたときは続きから進めます。AI との会話中は会話を優先します。動いている間は電力を多く使うので、電池が気になるときは止めてください。
           </p>
           {!finished && (
             <Button size="xs" variant="outline" className="self-start" onClick={() => onPausedChange(!paused)}>

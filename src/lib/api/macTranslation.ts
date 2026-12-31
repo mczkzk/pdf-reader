@@ -7,3 +7,7 @@ import { call } from "./commands";
 export function translateWithMac(sentences: string[]): Promise<string[] | null> {
   return call("translate_with_mac", { sentences });
 }
+
+export async function macCanTranslate(): Promise<boolean> {
+  return (await translateWithMac([])) !== null;
+}

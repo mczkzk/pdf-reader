@@ -4,7 +4,7 @@
 
 <h1 align="center">PDF Reader</h1>
 
-A local-first PDF reader for macOS, made for reading English books beside their Japanese translation. Translation, summaries and quick questions run on an AI model on your own Mac, so the book never leaves the machine unless you press a button to ask an outside AI.
+A local-first PDF reader for macOS, made for reading English books beside their Japanese translation. Translation, summaries and quick questions run on your own Mac, so the book never leaves the machine unless you press a button to ask an outside AI.
 
 The interface is in Japanese.
 
@@ -36,7 +36,7 @@ The interface is in Japanese.
 npm install
 ```
 
-Translation, summaries and questions need [Ollama](https://ollama.com/) with at least one model pulled. Reading, searching and annotating work without it.
+Translation uses macOS itself (macOS 26 or later, with English and Japanese downloaded under System Settings > General > Language & Region > Translation Languages). Summaries, notes on hard expressions and questions need [Ollama](https://ollama.com/) with at least one model pulled, which also translates where macOS cannot. Reading, searching and annotating work without either.
 
 ```bash
 ollama pull qwen3:8b    # the model the app was built with; any other can be chosen in the AI column

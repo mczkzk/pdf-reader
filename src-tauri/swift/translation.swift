@@ -38,8 +38,17 @@ func macTranslate(_ input: UnsafePointer<CChar>, _ context: UnsafeMutableRawPoin
 private func translate(_ sentences: [String]) async throws -> [String]? {
     let english = Locale.Language(identifier: "en")
     let japanese = Locale.Language(identifier: "ja")
-    guard await LanguageAvailability().status(from: english, to: japanese) == .installed else { return nil }
-    let session = TranslationSession(installedSource: english, target: japanese)
+    let availability: LanguageAvailability
+    let session: TranslationSession
+    if #available(macOS 26.4, *) {
+        // What it does by itself now, said so that it stays that way.
+        availability = LanguageAvailability(preferredStrategy: .highFidelity)
+        session = TranslationSession(installedSource: english, target: japanese, preferredStrategy: .highFidelity)
+    } else {
+        availability = LanguageAvailability()
+        session = TranslationSession(installedSource: english, target: japanese)
+    }
+    guard await availability.status(from: english, to: japanese) == .installed else { return nil }
     var translations: [String] = []
     for sentence in sentences {
         do {

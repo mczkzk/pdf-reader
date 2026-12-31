@@ -88,3 +88,26 @@ test("work done ahead makes room at once while a Kindle page is translated, and 
   await tellTranslating(false);
   await expect.poll(() => started).toBeGreaterThan(1);
 });
+
+test("with the Mac translating, the whole book is translated without Ollama, and what needs it follows once it runs", async ({ page }) => {
+  let running = false;
+  await page.route(/\/api\/(tags|show|chat)$/, (route) => (running ? route.continue() : route.abort()));
+  await page.addInitScript(() => Object.assign(window, { macTranslation: {} }));
+  await openBook(page, "Book with contents", { background: true });
+  await page.keyboard.press("Meta+t");
+  const pane = page.locator("aside", { has: page.getByRole("separator", { name: "翻訳の幅を変える" }) });
+  await expect(pane.getByText("Mac の訳。").first()).toBeVisible();
+  await expect(pane.getByText(/解説は、まだ作れません。Ollama が動いていません/)).toBeVisible();
+  // Neither the summaries nor the notes that come first in line hold up the pages.
+  await expect(page.getByTitle("この本の翻訳の進み具合")).toContainText("翻訳完了", { timeout: 20_000 });
+
+  // The button tries at once, not after the wait.
+  await page.getByRole("tab", { name: /目次/ }).click();
+  const summary = page.getByRole("region", { name: "この章の要約" });
+  await summary.getByRole("button", { name: "今作る" }).click();
+  await expect(summary.getByText(/Ollama が動いていません/)).toBeVisible();
+  running = true;
+  await summary.getByRole("button", { name: "今作る" }).or(summary.getByRole("button", { name: "もう一度試す" })).first().click();
+  await expect(summary.getByText(/章の要約です/)).toBeVisible();
+  await expect(pane.getByText(/解説は、まだ作れません/)).toHaveCount(0);
+});
