@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { chooseModel } from "@/lib/ai/ollama";
-import { translateParagraph } from "@/lib/ai/translate";
+import { explainExpressions, translateParagraph, type ModelNote } from "@/lib/ai/translate";
 import {
   keepKindleTranslation,
   pickKindleWindow,
@@ -24,6 +24,9 @@ export type KindlePage =
   | { status: "reading" }
   | { status: "translating"; paragraphs: TranslatedParagraph[]; done: number }
   | { status: "done"; paragraphs: TranslatedParagraph[] };
+
+// For one paragraph; a whole page gets up to 8.
+const MAX_NOTES = 3;
 
 /** What tells a paragraph from others. Spaces and marks are read a little differently each time. */
 const keyOf = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
@@ -65,8 +68,11 @@ export function useKindle() {
   const [message, setMessage] = useState<string | null>(null);
   /** Goes up with every page put on screen. */
   const [turn, setTurn] = useState(0);
+  const [explaining, setExplaining] = useState(0);
   const job = useRef<AbortController | null>(null);
   const lastLook = useRef(0);
+  // Not saved with the translations: they quote the book's English.
+  const notes = useRef(new Map<string, ModelNote[]>());
   /** The paragraphs of the page on screen, as they were read. `null`: none, or it failed. */
   const shownTexts = useRef<string[] | null>(null);
 
@@ -82,7 +88,7 @@ export function useKindle() {
   );
   useEffect(() => () => job.current?.abort(), []);
 
-  const busy = page?.status === "reading" || page?.status === "translating";
+  const busy = page?.status === "reading" || page?.status === "translating" || explaining > 0;
   useEffect(() => tellKindleTranslating(busy), [busy]);
 
   const translate = useCallback(async (texts: string[], fresh: boolean) => {
@@ -171,5 +177,25 @@ export function useKindle() {
     await look(shownTexts.current !== null);
   }, [look]);
 
-  return { watching, page, message, choose, stop, again, turn };
+  /**
+   * The expressions in a paragraph that are hard for a learner. Only for a paragraph the reader
+   * opened: for a whole page they take most of a minute, and the next page is not known ahead.
+   */
+  const explain = useCallback(async (text: string, signal: AbortSignal): Promise<ModelNote[]> => {
+    const known = notes.current.get(keyOf(text));
+    if (known) return known;
+    setExplaining((n) => n + 1);
+    try {
+      const ai = await chooseModel();
+      const found = await explainExpressions({ ...ai, text, max: MAX_NOTES, signal });
+      // The AI was told to copy the expression from the text, so one that is not there was made up.
+      const real = found.filter((note) => text.toLowerCase().includes(note.expression.trim().toLowerCase()));
+      notes.current.set(keyOf(text), real);
+      return real;
+    } finally {
+      setExplaining((n) => n - 1);
+    }
+  }, []);
+
+  return { explain, watching, page, message, choose, stop, again, turn };
 }

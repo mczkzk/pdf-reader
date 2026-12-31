@@ -268,3 +268,50 @@ test("turning the page drops the one being translated, and turning back takes it
   await expect(paragraphs(page)).toHaveCount(2);
   expect(asked.filter((prompt) => prompt.includes("Paragraph one"))).toHaveLength(1);
 });
+
+test("an opened paragraph has its sentences paired and notes on its hard English, written once", async ({ page }) => {
+  let notesAsked = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/chat") && request.postData()?.includes('"notes"')) notesAsked++;
+  });
+  await openWatching(page, pageOf(line("This is an open-ended question. You should watch out for it.", 0), line("Plain words.", 5)));
+  await expect(paragraphs(page)).toHaveCount(2);
+  // Nothing is written for a paragraph that is only read in translation.
+  await page.waitForTimeout(300);
+  expect(notesAsked).toBe(0);
+
+  await paragraphs(page).first().click();
+  const english = page.locator("button[aria-expanded] + p").first();
+  await paragraphs(page).first().locator("span").nth(1).hover();
+  await expect(english.locator("span.bg-blue-500\\/20")).toHaveText("You should watch out for it.");
+  await english.locator("span").first().hover();
+  await expect(paragraphs(page).first().locator("span.bg-blue-500\\/20")).toHaveText("訳1。");
+
+  const notes = page.locator("dl[aria-label='英語の表現'] > div");
+  await expect(notes).toHaveCount(2);
+  await notes.filter({ hasText: "答えが決まっていない" }).hover();
+  await expect(english.locator("mark")).toHaveText("open-ended");
+
+  // Closed and opened again, they are still there.
+  await paragraphs(page).first().click();
+  await expect(notes).toHaveCount(0);
+  await paragraphs(page).first().click();
+  await expect(notes).toHaveCount(2);
+  expect(notesAsked).toBe(1);
+
+  await paragraphs(page).nth(1).click();
+  await expect(page.getByText("解説するほど難しい表現はありませんでした。")).toBeVisible();
+});
+
+test("notes that cannot be written say why and can be tried again", async ({ page }) => {
+  let fail = true;
+  await page.route("**/api/chat", (route) =>
+    fail && route.request().postData()?.includes('"notes"') ? route.fulfill({ status: 500, body: "broken", headers: { "Access-Control-Allow-Origin": "*" } }) : route.continue(),
+  );
+  await openWatching(page, pageOf(line("An open-ended question.", 0)));
+  await paragraphs(page).first().click();
+  await expect(page.getByText(/Ollama がエラーを返しました/)).toBeVisible();
+  fail = false;
+  await page.getByRole("button", { name: "もう一度試す" }).click();
+  await expect(page.locator("dl[aria-label='英語の表現'] > div")).toHaveCount(1);
+});
