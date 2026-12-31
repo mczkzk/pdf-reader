@@ -15,7 +15,7 @@ The interface is in Japanese.
 - **Chapter summaries** - Written in the background and shown at the top of the table of contents
 - **Ask about the page** - Quick questions to the local AI about selected words or the page
 - **Ask an outside AI** - Hand a page, a framed part or several pages to Claude, ChatGPT or Gemini as pictures. Only when you press the button
-- **Kindle for Mac** - Translates the page Kindle shows, in a narrow window beside it, and follows as you turn pages. You pick the Kindle window in macOS's own chooser, so the app needs no Screen Recording permission. The text is read on your Mac. Only the translations are saved, not the pictures or the English. Needs macOS 15.2 or later
+- **Kindle for Mac** - Translates the page Kindle shows, in a narrow window beside it, and follows as you turn pages. You pick the Kindle window in macOS's own chooser, so the app needs no Screen Recording permission. The text is read on your Mac. Only the translations and the notes on hard expressions are saved, not the pictures or the English text. Needs macOS 15.2 or later
 - **Annotations** - Highlighter, pen, sticky notes, eraser, undo and redo, bookmarks, and a list of everything you marked
 - **Reading aloud** - Sentence by sentence with the Mac's own voices, the sentence being read marked on the page
 - **Getting around** - Search, thumbnails, table of contents, links, going back after a jump, and the page numbers printed in the book

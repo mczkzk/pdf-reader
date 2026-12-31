@@ -5,6 +5,8 @@ import type { Bookmark } from "./bookmarks";
 import type { Cover } from "./covers";
 import type { BookLanguage, DocumentEntry, FileMatch } from "./documents";
 import type { ReadingPosition, ReadingProgress } from "./readingProgress";
+import type { ModelNote } from "@/lib/ai/translate";
+
 import type { RecognizedPage } from "./kindle";
 import type { Summary } from "./summaries";
 import type { PageTranslation, TranslationData } from "./translations";
@@ -84,6 +86,8 @@ export type Commands = {
   stop_kindle: { args: Record<string, never>; result: null };
   recall_kindle_translations: { args: { paragraphs: string[] }; result: (string[] | null)[] };
   keep_kindle_translation: { args: { paragraph: string; model: string; translations: string[] }; result: null };
+  recall_kindle_notes: { args: { paragraphs: string[] }; result: (ModelNote[] | null)[] };
+  keep_kindle_notes: { args: { paragraph: string; model: string; notes: ModelNote[] }; result: null };
 
   export_backup: { args: { path: string }; result: null };
   import_backup: { args: { path: string }; result: string };

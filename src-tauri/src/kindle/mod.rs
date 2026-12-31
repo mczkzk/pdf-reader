@@ -1,7 +1,8 @@
 //! Reading the page shown in Kindle for Mac, in a window of its own beside Kindle.
 //!
 //! Kept apart from the PDF side: nothing here touches the library. Neither the pictures nor the
-//! words read from them are saved, only the translations (`memory`).
+//! words read from them are saved, only the translations and
+//! the notes (`memory`).
 
 mod capture;
 mod error;
@@ -18,7 +19,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder
 use crate::error::{AppError, AppResult};
 use capture::{Frame, KindleWindow};
 pub use error::KindleError;
-use memory::Memory;
+use memory::{Memory, Note};
 use recognize::RecognizedPage;
 
 /// The window showing the translation. Mirrored in src/main.tsx.
@@ -136,6 +137,25 @@ pub fn keep_kindle_translation(
     translations: Vec<String>,
 ) -> AppResult<()> {
     memory.keep(&paragraph, &model, &translations)
+}
+
+/// For each paragraph its saved notes, or `None` if none were written yet.
+#[tauri::command]
+pub fn recall_kindle_notes(
+    memory: State<'_, Memory>,
+    paragraphs: Vec<String>,
+) -> AppResult<Vec<Option<Vec<Note>>>> {
+    paragraphs.iter().map(|p| memory.recall_notes(p)).collect()
+}
+
+#[tauri::command]
+pub fn keep_kindle_notes(
+    memory: State<'_, Memory>,
+    paragraph: String,
+    model: String,
+    notes: Vec<Note>,
+) -> AppResult<()> {
+    memory.keep_notes(&paragraph, &model, &notes)
 }
 
 fn newest_frame(window: &KindleWindow) -> Result<Frame, KindleError> {

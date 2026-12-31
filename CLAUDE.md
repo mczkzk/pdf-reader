@@ -74,7 +74,7 @@ The `sqlite3` CLI does not enable foreign keys by default, so `ON DELETE CASCADE
   side. The window is picked in macOS's own chooser and watched as a stream, which needs no Screen
   Recording permission; never ask for that permission, which would open the whole screen to the
   app. Only a window of Kindle is taken. Pictures and the English are never saved; translations
-  are, by a fingerprint of their paragraph, in `kindle-translations.db` beside the library, because
+  and notes (which quote a few words) are, by a fingerprint of their paragraph, in `kindle-translations.db` beside the library, because
   the library is backed up into a folder of the reader's choice. If Kindle ever hides its pages
   from capture, that is not to be worked around.
 - **The Mac's own translation** (`src-tauri/src/mac_translation.rs`, Apple's Translation framework,

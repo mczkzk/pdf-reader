@@ -4,9 +4,11 @@ import { translateFast } from "@/lib/ai/fastTranslate";
 import { chooseModel } from "@/lib/ai/ollama";
 import { explainExpressions, type ModelNote } from "@/lib/ai/translate";
 import {
+  keepKindleNotes,
   keepKindleTranslation,
   pickKindleWindow,
   readKindlePage,
+  recallKindleNotes,
   recallKindleTranslations,
   stopKindle,
   tellKindleTranslating,
@@ -71,7 +73,6 @@ export function useKindle() {
   const [message, setMessage] = useState<string | null>(null);
   /** Goes up with every page put on screen. */
   const [turn, setTurn] = useState(0);
-  // Not saved with the translations: they quote the book's English.
   const [notes, setNotes] = useState<ReadonlyMap<string, ModelNote[]>>(new Map());
   const knownNotes = useRef(notes);
   /** The paragraph whose notes are being written. */
@@ -105,7 +106,15 @@ export function useKindle() {
   const explain = useCallback(async (texts: string[], signal: AbortSignal) => {
     const waiting = texts.filter((text) => text.split(/\s+/).length >= FEWEST_WORDS);
     setNotesMessage(null);
+    const add = (found: [string, ModelNote[]][]) => {
+      knownNotes.current = new Map([...knownNotes.current, ...found]);
+      setNotes(knownNotes.current);
+    };
     try {
+      // Not being able to look them up only means writing them again.
+      const saved = await recallKindleNotes(waiting).catch(() => []);
+      if (signal.aborted) return;
+      add(saved.flatMap((list, i) => (list ? [[keyOf(waiting[i]), list]] : [])));
       for (const text of waiting) {
         const key = keyOf(text);
         if (knownNotes.current.has(key)) continue;
@@ -115,8 +124,8 @@ export function useKindle() {
         if (signal.aborted) return;
         // The AI was told to copy the expression from the text, so one that is not there was made up.
         const real = found.filter((note) => text.toLowerCase().includes(note.expression.trim().toLowerCase()));
-        knownNotes.current = new Map(knownNotes.current).set(key, real);
-        setNotes(knownNotes.current);
+        add([[key, real]]);
+        keepKindleNotes(text, ai.model, real).catch((e) => console.error("Could not save notes", e));
       }
     } catch (e) {
       if (!signal.aborted) setNotesMessage(readerMessage(e));

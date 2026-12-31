@@ -1,5 +1,7 @@
 import { emit, listen } from "@tauri-apps/api/event";
 
+import type { ModelNote } from "@/lib/ai/translate";
+
 import { call } from "./commands";
 
 // Mirror `ENDED_EVENT` and `TURNED_EVENT` in src-tauri/src/kindle/mod.rs.
@@ -41,6 +43,16 @@ export function recallKindleTranslations(paragraphs: string[]): Promise<(string[
 /** Saves a paragraph's translations. Of the English itself only a fingerprint is saved. */
 export async function keepKindleTranslation(paragraph: string, model: string, translations: string[]): Promise<void> {
   await call("keep_kindle_translation", { paragraph, model, translations });
+}
+
+/** For each paragraph its saved notes, or `null` if none were written yet. */
+export function recallKindleNotes(paragraphs: string[]): Promise<(ModelNote[] | null)[]> {
+  return call("recall_kindle_notes", { paragraphs });
+}
+
+/** Saves the notes on a paragraph, also when there was nothing to explain. */
+export async function keepKindleNotes(paragraph: string, model: string, notes: ModelNote[]): Promise<void> {
+  await call("keep_kindle_notes", { paragraph, model, notes });
 }
 
 /** Calls back when the watching ended by itself: Kindle was closed, or it was stopped from the menu bar. */

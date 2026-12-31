@@ -48,7 +48,7 @@ export function KindleWindow() {
           {!page && (
             <p className="text-muted-foreground leading-relaxed">
               Kindle for Mac で開いている英語のページを読み取り、このウィンドウに訳を出します。ページをめくると、続けて訳します。読み取るのは、選んだ Kindle
-              のウィンドウだけです。画像と英文は保存しません。訳はこの
+              のウィンドウだけです。画像と英文は保存しません。訳と英語の解説はこの
               Mac に残し、同じページをまた開いたときに使います。外には何も送りません。
             </p>
           )}

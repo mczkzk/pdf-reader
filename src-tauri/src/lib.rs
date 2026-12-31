@@ -82,6 +82,8 @@ pub fn run() {
             kindle::stop_kindle,
             kindle::recall_kindle_translations,
             kindle::keep_kindle_translation,
+            kindle::recall_kindle_notes,
+            kindle::keep_kindle_notes,
             commands::export_backup,
             commands::import_backup,
             commands::auto_backup,

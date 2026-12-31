@@ -11,6 +11,7 @@ import type { Commands } from "@/lib/api/commands";
 import { sortLikeLibrary, type DocumentEntry } from "@/lib/api/documents";
 import type { ReadingProgress } from "@/lib/api/readingProgress";
 import type { Cover } from "@/lib/api/covers";
+import type { ModelNote } from "@/lib/ai/translate";
 import type { RecognizedPage } from "@/lib/api/kindle";
 import type { Summary } from "@/lib/api/summaries";
 import type { PageTranslation } from "@/lib/api/translations";
@@ -45,6 +46,8 @@ const kindle = () => (window as unknown as { kindle?: FakeKindle }).kindle ?? { 
 let kindleWatched = false;
 const KINDLE_FILE = "kindle-file";
 const kindleFile = (): Record<string, string[]> => JSON.parse(localStorage.getItem(KINDLE_FILE) ?? "{}");
+const KINDLE_NOTES = "kindle-notes";
+const kindleNotes = (): Record<string, ModelNote[]> => JSON.parse(localStorage.getItem(KINDLE_NOTES) ?? "{}");
 function kindleFingerprint(paragraph: string): string {
   const words = paragraph.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
   return `${words.length}-${[...words].reduce((sum, ch, i) => (sum * 31 + ch.charCodeAt(0) + i) % 1_000_000_007, 7)}`;
@@ -306,6 +309,14 @@ const handlers: Handlers = {
   },
   stop_kindle() {
     kindleWatched = false;
+    return null;
+  },
+  recall_kindle_notes(_s, { paragraphs }) {
+    const saved = kindleNotes();
+    return paragraphs.map((p) => saved[kindleFingerprint(p)] ?? null);
+  },
+  keep_kindle_notes(_s, { paragraph, notes }) {
+    localStorage.setItem(KINDLE_NOTES, JSON.stringify({ ...kindleNotes(), [kindleFingerprint(paragraph)]: notes }));
     return null;
   },
   // Stands in for the file of its own beside the library. Rust saves a fingerprint made of the

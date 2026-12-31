@@ -334,6 +334,19 @@ test("notes are written one at a time, and turning the page gives up the rest", 
   expect(asked).toEqual([first, next]);
 });
 
+test("notes are still there after the window was closed, also that there were none", async ({ page }) => {
+  const asked = notesAsked(page);
+  const shown = pageOf(line("This is quite an open-ended question.", 0, { right: 600 }), line("There is nothing hard in this one.", 5));
+  await openWatching(page, shown);
+  await expect.poll(() => asked.length).toBe(2);
+  await expect(page.getByText("解説を作っています…")).toHaveCount(0);
+
+  await openWatching(page, shown);
+  await expect(notes(page)).toHaveCount(1);
+  await page.waitForTimeout(300);
+  expect(asked).toHaveLength(2);
+});
+
 test("notes that cannot be written say why once and can be tried again", async ({ page }) => {
   let fail = true;
   await page.route("**/api/chat", (route) =>
