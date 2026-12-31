@@ -74,6 +74,34 @@ test("paragraphs come from indents and not from uneven line heights", async ({ p
   expect(read[1]).toBe("Only the indent says that this line begins a new paragraph of the book.");
 });
 
+test("a list keeps its items apart and each item whole, also where a bullet was not read", async ({ page }) => {
+  await openWatching(
+    page,
+    pageOf(
+      { ...line("A SAMPLE BOOK: VOLUME 2", 0, { left: 700, right: 1100 }), height: 18 },
+      line("• The first item is long enough to need a second", 4, { left: 120 }),
+      line("line, which stands under its words.", 5, { left: 150, right: 900 }),
+      line("The bullet of this item was not read, and it goes", 6, { left: 125 }),
+      line("on as well.", 7, { left: 150, right: 350 }),
+      line("• A short one", 8, { left: 120, right: 400 }),
+      line("Text right after the list, which fills its line and", 9),
+      line("ends on the next.", 10, { right: 450 }),
+      line("A heading", 11, { right: 300 }),
+      line("The text under the heading, with no wider gap there", 12),
+      line("than anywhere else.", 13, { right: 500 }),
+    ),
+  );
+  await translate(page);
+  expect(await sources(page, 6)).toEqual([
+    "• The first item is long enough to need a second line, which stands under its words.",
+    "The bullet of this item was not read, and it goes on as well.",
+    "• A short one",
+    "Text right after the list, which fills its line and ends on the next.",
+    "A heading",
+    "The text under the heading, with no wider gap there than anywhere else.",
+  ]);
+});
+
 test("a line read in two pieces stays one line, and Kindle's own words are left out", async ({ page }) => {
   await openWatching(
     page,
@@ -99,7 +127,7 @@ test("two columns are read one after the other, with a sentence joined across th
     page,
     pageOf(
       line("The left column has a first line", 0, left),
-      line("The words of the right column", 0, right),
+      line("the words of the right column", 0, right),
       line("and a second one, and its last", 1, left),
       line("finish that sentence. The rest", 1, right),
       line("sentence goes on at the top.", 2, { ...left, right: 840 }),
@@ -111,7 +139,7 @@ test("two columns are read one after the other, with a sentence joined across th
   await translate(page);
   expect(await sources(page, 1)).toEqual([
     "The left column has a first line and a second one, and its last sentence goes on at the top. " +
-      "This one has no end yet but The words of the right column finish that sentence. The rest " +
+      "This one has no end yet but the words of the right column finish that sentence. The rest " +
       "follows below, line after line until the page is over.",
   ]);
 });

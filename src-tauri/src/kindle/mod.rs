@@ -21,6 +21,9 @@ use recognize::RecognizedPage;
 pub const WINDOW_LABEL: &str = "kindle";
 /// Sent to that window when the watching ends by itself.
 const ENDED_EVENT: &str = "kindle-ended";
+/// Tells the main window whether a page is being translated (`true` comes from the translation
+/// window itself), so that its own work with the AI makes room.
+const TRANSLATING_EVENT: &str = "kindle-translating";
 
 /// While a window is in sight, word of it comes about every half second even if nothing changes
 /// (measured). Longer than this, and the last picture may no longer be what the reader sees.
@@ -37,9 +40,10 @@ pub fn setup(app: &AppHandle) {
     }));
 }
 
-/// Stops watching, also when the translation window is closed.
-pub fn stop(app: &AppHandle) {
+/// The translation window is gone: nothing goes on looking at Kindle, or waiting for it.
+pub fn window_closed(app: &AppHandle) {
     app.state::<Watched>().stop();
+    let _ = app.emit(TRANSLATING_EVENT, false);
 }
 
 /// Opens the translation window, or brings it to the front.
@@ -100,8 +104,8 @@ pub async fn read_kindle_page(watched: State<'_, Watched>) -> AppResult<Recogniz
 }
 
 #[tauri::command]
-pub fn stop_kindle(app: AppHandle) {
-    stop(&app);
+pub fn stop_kindle(watched: State<'_, Watched>) {
+    watched.stop();
 }
 
 fn newest_frame(window: &KindleWindow) -> Result<Frame, KindleError> {

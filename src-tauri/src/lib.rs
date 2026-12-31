@@ -40,8 +40,7 @@ pub fn run() {
             }
             let app = window.app_handle();
             if window.label() == kindle::WINDOW_LABEL {
-                // Nothing goes on looking at Kindle once its translation window is gone.
-                kindle::stop(app);
+                kindle::window_closed(app);
             } else if let Some(kindle) = app.get_webview_window(kindle::WINDOW_LABEL) {
                 // Left alone, it would keep the app running with no way back to the library.
                 let _ = kindle.close();

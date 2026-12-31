@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { chooseModel } from "@/lib/ai/ollama";
 import { translateParagraph } from "@/lib/ai/translate";
-import { pickKindleWindow, readKindlePage, stopKindle, watchKindleEnd } from "@/lib/api/kindle";
+import { pickKindleWindow, readKindlePage, stopKindle, tellKindleTranslating, watchKindleEnd } from "@/lib/api/kindle";
 import type { TranslatedParagraph } from "@/lib/api/translations";
 import { readerMessage } from "@/lib/errors";
 import { splitSentences } from "@/lib/pdf/pageSegments";
@@ -36,6 +36,10 @@ export function useKindle() {
     [],
   );
   useEffect(() => () => job.current?.abort(), []);
+
+  // From the press of the button on, so the AI is free by the time the words have been read.
+  const busy = page?.status === "reading" || page?.status === "translating";
+  useEffect(() => tellKindleTranslating(busy), [busy]);
 
   const choose = useCallback(async () => {
     setMessage(null);

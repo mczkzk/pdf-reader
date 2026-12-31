@@ -80,6 +80,7 @@ export function useBookWorker({
   shownPages,
   translationOpen,
   isChatBusy,
+  kindleTranslating,
 }: {
   pdf: PDFDocumentProxy | null;
   documentId: number | null;
@@ -95,6 +96,11 @@ export function useBookWorker({
   shownPages: number[];
   translationOpen: boolean;
   isChatBusy: () => boolean;
+  /**
+   * A Kindle page is being translated in the other window. The AI takes one request at a time, so
+   * each paragraph there would wait behind a job here (a chapter summary: about a minute).
+   */
+  kindleTranslating: boolean;
 }) {
   // The first page on screen: it is translated with the one after it, which in an open book is
   // the page beside it.
@@ -134,6 +140,8 @@ export function useBookWorker({
   shownPagesRef.current = shownPages;
   const isChatBusyRef = useRef(isChatBusy);
   isChatBusyRef.current = isChatBusy;
+  const kindleTranslatingRef = useRef(kindleTranslating);
+  kindleTranslatingRef.current = kindleTranslating;
   const pagesRef = useRef(pages);
   pagesRef.current = pages;
 
@@ -363,6 +371,12 @@ export function useBookWorker({
 
       while (!signal.aborted) {
         const fromReader = urgent.current.shift();
+        // Everything but a page or summary waited for here gives way to the page in Kindle.
+        if (kindleTranslatingRef.current && (!fromReader || fromReader.kind === "notes")) {
+          if (fromReader) urgent.current.unshift(fromReader);
+          await idle(BUSY_CHECK_MS);
+          continue;
+        }
         // Background work gives way to the reader's own questions to the AI.
         if (!fromReader && isChatBusyRef.current()) {
           await idle(BUSY_CHECK_MS);
@@ -395,6 +409,11 @@ export function useBookWorker({
 
         // The book was closed while the model was looked up: nothing of it may run any more.
         if (signal.aborted) break;
+        // Kindle began in the meantime: back to the top, where the task waits its turn.
+        if (kindleTranslatingRef.current && (!fromReader || fromReader.kind === "notes")) {
+          if (fromReader) urgent.current.unshift(fromReader);
+          continue;
+        }
 
         countProgress(describe(task));
         const job = new AbortController();
@@ -416,6 +435,8 @@ export function useBookWorker({
             if (task.kind === "notes") {
               const state = pagesRef.current.get(task.page);
               if (state?.status === "done") setPage(task.page, { ...state, writingNotes: false });
+              // The reader has not left this page: its notes only make room for the one in Kindle.
+              if (kindleTranslatingRef.current) urgent.current.push(task);
             } else if (task.kind === "translate") {
               // Half a translation would otherwise stay on the page, counted as under way.
               if (pagesRef.current.get(task.page)?.status === "translating") forgetPage(task.page);
@@ -441,6 +462,11 @@ export function useBookWorker({
 
     return () => controller.abort();
   }, [pdf, documentId, bookLanguage, translateEveryPage, setPage, forgetPage, countProgress]);
+
+  // What is under way and can be done later makes room at once.
+  useEffect(() => {
+    if (kindleTranslating) droppable.current?.stop();
+  }, [kindleTranslating]);
 
   // The table of contents arrives a moment after the book opens. It only adds chapters to
   // summarize, so the work already under way goes on.

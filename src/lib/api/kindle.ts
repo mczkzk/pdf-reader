@@ -1,9 +1,12 @@
-import { listen } from "@tauri-apps/api/event";
+import { emit, listen } from "@tauri-apps/api/event";
 
 import { call } from "./commands";
 
 // Mirrors `ENDED_EVENT` in src-tauri/src/kindle/mod.rs.
 const ENDED_EVENT = "kindle-ended";
+
+// Mirrors `TRANSLATING_EVENT` there. Rust sends it too, when the window is closed halfway.
+const TRANSLATING_EVENT = "kindle-translating";
 
 // These mirror the structs in src-tauri/src/kindle/recognize.rs.
 /** A piece of a line, in pixels from the top left of the picture. */
@@ -32,5 +35,15 @@ export async function stopKindle(): Promise<void> {
 /** Calls back when the watching ended by itself: Kindle was closed, or it was stopped from the menu bar. */
 export function watchKindleEnd(onEnd: () => void): () => void {
   const listening = listen(ENDED_EVENT, onEnd);
+  return () => void listening.then((stop) => stop());
+}
+
+/** Tells the main window whether a Kindle page is being translated, so it leaves the AI to it. */
+export function tellKindleTranslating(translating: boolean): void {
+  void emit(TRANSLATING_EVENT, translating);
+}
+
+export function watchKindleTranslating(onChange: (translating: boolean) => void): () => void {
+  const listening = listen<boolean>(TRANSLATING_EVENT, ({ payload }) => onChange(payload));
   return () => void listening.then((stop) => stop());
 }

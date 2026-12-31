@@ -56,3 +56,35 @@ test("with Ollama not running, the reader is told to start it", async ({ page })
   await page.keyboard.press("Meta+t");
   await expect(page.getByText("Ollama が動いていません。起動すると続きから再開します。")).toBeVisible();
 });
+
+test("work done ahead makes room at once while a Kindle page is translated, and goes on afterwards", async ({ page }) => {
+  // The bug: the AI takes one request at a time, so every paragraph of the Kindle page waited
+  // behind a chapter summary, about a minute each.
+  let started = 0;
+  let hold = true;
+  await page.route("**/api/chat", async (route) => {
+    started++;
+    if (!hold) return route.continue();
+    // Never answered, like a summary that takes long. It ends only when the app gives it up.
+  });
+  let givenUp = 0;
+  page.on("requestfailed", (request) => {
+    if (request.url().endsWith("/api/chat")) givenUp++;
+  });
+  const tellTranslating = (translating: boolean) =>
+    page.evaluate(
+      (value) => (window as unknown as { sendAppEvent: (name: string, payload: unknown) => void }).sendAppEvent("kindle-translating", value),
+      translating,
+    );
+  await openBook(page, "Book with contents", { background: true });
+  await expect.poll(() => started).toBe(1);
+
+  await tellTranslating(true);
+  await expect.poll(() => givenUp).toBe(1);
+  await page.waitForTimeout(1500);
+  expect(started).toBe(1);
+
+  hold = false;
+  await tellTranslating(false);
+  await expect.poll(() => started).toBeGreaterThan(1);
+});

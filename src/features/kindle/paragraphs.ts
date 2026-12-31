@@ -3,8 +3,9 @@ import { startsListItem } from "@/lib/pdf/pageSegments";
 
 type Line = RecognizedLine & { right: number; middle: number };
 
-// Kindle's own words around the page: "Page 12 of 300", "Location 1234", "35%", "5 mins left in chapter".
-const KINDLE_FURNITURE = /^(?:(?:page|loc(?:ation)?\.?)\s+[\d,]+(?:\s+of\s+[\d,]+)?|\d{1,3}\s?%|.{0,24}\bleft in (?:chapter|book))(?:\s*[•·|-]?\s*\d{1,3}\s?%)?$/i;
+// Kindle's own words around the page: its name in the title bar,
+// "Page 12 of 300", "Location 1234", "35%", "5 mins left in chapter".
+const KINDLE_FURNITURE = /^(?:kindle\b.{0,3}|(?:page|loc(?:ation)?\.?)\s+[\d,]+(?:\s+of\s+[\d,]+)?|\d{1,3}\s?%|.{0,24}\bleft in (?:chapter|book))(?:\s*[•·|-]?\s*\d{1,3}\s?%)?$/i;
 const ENDS_SENTENCE = /[.!?:。！？]["'”’)\]]?$/;
 
 /**
@@ -14,9 +15,10 @@ const ENDS_SENTENCE = /[.!?:。！？]["'”’)\]]?$/;
  * Kindle mark a paragraph by indenting its first line, often with no wider gap.
  */
 export function paragraphsOf(page: RecognizedPage): string[] {
-  const pieces = page.lines
+  const read = page.lines
     .filter((l) => l.text.trim() !== "" && !KINDLE_FURNITURE.test(l.text.trim()))
     .map((l): Line => ({ ...l, text: l.text.trim(), right: l.left + l.width, middle: l.top + l.height / 2 }));
+  const pieces = withoutRunningTitle(read);
   if (pieces.length === 0) return [];
   const height = median(pieces.map((l) => l.height));
 
@@ -24,16 +26,26 @@ export function paragraphsOf(page: RecognizedPage): string[] {
   let unfinished = false;
   for (const column of columnsOf(pieces, page.width)) {
     const lines = joinRows(column, height);
-    const { groups, startsIndented } = splitColumn(lines, height);
+    const groups = splitColumn(lines, height);
     groups.forEach((group, i) => {
       const text = group.reduce((all, line) => join(all, line.text), "");
       // A paragraph cut off at the foot of a column goes on at the top of the next one.
-      if (i === 0 && unfinished && !startsIndented) paragraphs.push(join(paragraphs.pop() ?? "", text));
+      // Only when it goes on in the middle of a sentence: a column may as well begin with a figure.
+      if (i === 0 && unfinished && /^\p{Ll}/u.test(text)) paragraphs.push(join(paragraphs.pop() ?? "", text));
       else paragraphs.push(text);
     });
     unfinished = !ENDS_SENTENCE.test(paragraphs[paragraphs.length - 1]);
   }
   return paragraphs;
+}
+
+/** Leaves out the book's title that is printed small, in capitals, above the text of every page. */
+function withoutRunningTitle(lines: Line[]): Line[] {
+  const [first, second] = [...lines].sort((a, b) => a.middle - b.middle);
+  if (!first || !second) return lines;
+  const small = first.height < median(lines.map((l) => l.height)) * 0.9;
+  const apart = second.middle - first.middle > first.height * 2;
+  return small && apart && !/\p{Ll}/u.test(first.text) ? lines.filter((l) => l !== first) : lines;
 }
 
 /** The left column, then the right one, when the page has two; otherwise all of it as one. */
@@ -73,30 +85,47 @@ function joinRows(pieces: Line[], height: number): Line[] {
   });
 }
 
-function splitColumn(lines: Line[], height: number): { groups: Line[][]; startsIndented: boolean } {
+function splitColumn(lines: Line[], height: number): Line[][] {
   // Line to line, measured between middles: tops and heights vary with the letters in the line.
   const pitch = median(lines.slice(1).map((l, i) => l.middle - lines[i].middle)) || height * 1.4;
-  const edge = median(lines.map((l) => l.left));
-  const end = Math.max(...lines.map((l) => l.right));
-  const indented = (l: Line) => l.left - edge > height * 0.6;
-
-  const groups: Line[][] = [];
+  // Runs of lines with no wider gap between them. How far a line could have gone is told from its
+  // own run: a list or a box beside a figure can be narrower than the rest of the column.
+  const runs: Line[][] = [];
   for (const line of lines) {
-    const group = groups[groups.length - 1];
-    const previous = group?.[group.length - 1];
-    const finished = previous !== undefined && ENDS_SENTENCE.test(previous.text);
-    const startsNew =
-      !previous ||
-      line.middle - previous.middle > pitch * 1.4 ||
-      startsListItem(line.text, group.map((l) => l.text).join(" ")) ||
-      // An indented line begins a paragraph, but not each line of a passage that is all indented.
-      (indented(line) && (!indented(previous) || finished)) ||
-      // A line that stops well short of the edge was the last of its paragraph.
-      (finished && end - previous.right > (end - edge) * 0.25);
-    if (startsNew) groups.push([line]);
-    else group.push(line);
+    const run = runs[runs.length - 1];
+    if (run && line.middle - run[run.length - 1].middle <= pitch * 1.4) run.push(line);
+    else runs.push([line]);
   }
-  return { groups, startsIndented: lines.length > 0 && indented(lines[0]) };
+  return runs.flatMap((run) => splitRun(run, height));
+}
+
+function splitRun(run: Line[], height: number): Line[][] {
+  const end = Math.max(...run.map((l) => l.right));
+  const groups: Line[][] = [];
+  for (const line of run) {
+    const group = groups[groups.length - 1];
+    if (group && continues(group, line)) group.push(line);
+    else groups.push([line]);
+  }
+  return groups;
+
+  function continues(group: Line[], line: Line): boolean {
+    const first = group[0];
+    const previous = group[group.length - 1];
+    if (startsListItem(line.text, group.map((l) => l.text).join(" "))) return false;
+    // A line is only broken where the next word no longer fits. If it would have, the line was
+    // ended on purpose: a heading, an item of a list, the last line of a paragraph.
+    const word = line.text.split(" ")[0].length + 1;
+    const wordWidth = (line.width / line.text.length) * word;
+    if (previous.right + wordWidth * 1.2 < end) return false;
+    // The further lines of a list's item stand under its words, not under its bullet.
+    if (startsListItem(first.text, "")) return line.left > first.left + height * 0.5;
+    // After a finished sentence, an indented line begins a paragraph. In the middle of one it does
+    // not: bullets are sometimes not read, and this is then the second line of an item.
+    if (ENDS_SENTENCE.test(previous.text) && line.left - previous.left > height * 0.6) return false;
+    // A passage that is all indented goes on until the lines move back out.
+    return !(ENDS_SENTENCE.test(previous.text) && group.length > 1 && previous.left - line.left > height * 0.6);
+  }
 }
 
 /** Adds the next line, putting a word broken across the two back together. */
