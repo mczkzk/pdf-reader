@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "kindle",
+  "description": "Capability for the Kindle translation window, which only listens for the app's events",
+  "windows": [
+    "kindle"
+  ],
+  "permissions": [
+    "core:event:default"
+  ]
+}

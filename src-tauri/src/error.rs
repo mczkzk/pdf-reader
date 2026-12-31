@@ -64,6 +64,12 @@ pub enum AppError {
 
     #[error("アプリのデータを置くフォルダが見つかりません: {0}")]
     AppDataDir(String),
+
+    #[error(transparent)]
+    Kindle(#[from] crate::kindle::KindleError),
+
+    #[error("アプリの内部でエラーが起きました: {0}")]
+    App(#[from] tauri::Error),
 }
 
 // Tauri sends command errors to the UI as JSON, so the error is sent as its message text.

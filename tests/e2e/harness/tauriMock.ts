@@ -11,6 +11,8 @@ import type { Commands } from "@/lib/api/commands";
 import { sortLikeLibrary, type DocumentEntry } from "@/lib/api/documents";
 import type { ReadingProgress } from "@/lib/api/readingProgress";
 import type { Cover } from "@/lib/api/covers";
+import type { ModelNote } from "@/lib/ai/translate";
+import type { RecognizedPage } from "@/lib/api/kindle";
 import type { Summary } from "@/lib/api/summaries";
 import type { PageTranslation } from "@/lib/api/translations";
 
@@ -36,6 +38,20 @@ const backedUp = new Map<string, number>();
 const SETTINGS_FILE = "settings-file";
 const settingsFile = (): { autoBackup?: { folder: string | null } } => JSON.parse(localStorage.getItem(SETTINGS_FILE) ?? "{}");
 const testWindow = window as unknown as { calls: string[]; copiedPictures: number[] };
+// What the reader picks in macOS's window chooser and what is then read from the window. Tests set
+// it as `window.kindle`: `picks` is the title of the window, `null` for a closed chooser, or the
+// error of a refused pick.
+export type FakeKindle = { picks: string | null | { refused: string }; page?: RecognizedPage | { refused: string } };
+const kindle = () => (window as unknown as { kindle?: FakeKindle }).kindle ?? { picks: null };
+let kindleWatched = false;
+const KINDLE_FILE = "kindle-file";
+const kindleFile = (): Record<string, string[]> => JSON.parse(localStorage.getItem(KINDLE_FILE) ?? "{}");
+const KINDLE_NOTES = "kindle-notes";
+const kindleNotes = (): Record<string, ModelNote[]> => JSON.parse(localStorage.getItem(KINDLE_NOTES) ?? "{}");
+function kindleFingerprint(paragraph: string): string {
+  const words = paragraph.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  return `${words.length}-${[...words].reduce((sum, ch, i) => (sum * 31 + ch.charCodeAt(0) + i) % 1_000_000_007, 7)}`;
+}
 // The sizes in bytes of the page pictures saved for copying.
 const pictures: number[] = [];
 testWindow.calls = [];
@@ -269,6 +285,49 @@ const handlers: Handlers = {
   copy_page_pictures() {
     testWindow.copiedPictures = [...pictures];
     return pictures.length;
+  },
+
+  // Tests that are about it set `window.macTranslation`: what some sentences become (others get a
+  // plain stand-in). Without it, this is a Mac that cannot translate.
+  translate_with_mac(_s, { sentences }) {
+    const { macTranslation } = window as unknown as { macTranslation?: Record<string, string> };
+    return macTranslation ? sentences.map((s) => macTranslation[s] ?? "Mac の訳。") : null;
+  },
+
+  open_kindle_window: () => null,
+  pick_kindle_window() {
+    const { picks } = kindle();
+    if (picks !== null && typeof picks === "object") throw picks.refused;
+    if (picks !== null) kindleWatched = true;
+    return picks;
+  },
+  read_kindle_page() {
+    if (!kindleWatched) throw "Kindle のウィンドウが選ばれていません";
+    const { page } = kindle();
+    if (page && "refused" in page) throw page.refused;
+    return page ?? { width: 1800, height: 1200, lines: [] };
+  },
+  stop_kindle() {
+    kindleWatched = false;
+    return null;
+  },
+  recall_kindle_notes(_s, { paragraphs }) {
+    const saved = kindleNotes();
+    return paragraphs.map((p) => saved[kindleFingerprint(p)] ?? null);
+  },
+  keep_kindle_notes(_s, { paragraph, notes }) {
+    localStorage.setItem(KINDLE_NOTES, JSON.stringify({ ...kindleNotes(), [kindleFingerprint(paragraph)]: notes }));
+    return null;
+  },
+  // Stands in for the file of its own beside the library. Rust saves a fingerprint made of the
+  // letters and digits; here it is their number and sum, which also cannot be read back.
+  recall_kindle_translations(_s, { paragraphs }) {
+    const saved = kindleFile();
+    return paragraphs.map((p) => saved[kindleFingerprint(p)] ?? null);
+  },
+  keep_kindle_translation(_s, { paragraph, translations }) {
+    localStorage.setItem(KINDLE_FILE, JSON.stringify({ ...kindleFile(), [kindleFingerprint(paragraph)]: translations }));
+    return null;
   },
 
   // No real files here: the tests only check that these are called, and with what.

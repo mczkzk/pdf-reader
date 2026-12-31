@@ -340,3 +340,20 @@ test("clicking a translation brings its sentence into view sideways too", async 
     .toBe(true);
   expect(await area.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
 });
+
+test("a large number that came out wrong is marked, also in a translation saved before", async ({ page }) => {
+  await page.keyboard.press("Meta+t");
+  await expect(pane(page).getByText("訳1。").first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("store")!).translations?.length ?? 0)).toBeGreaterThan(1);
+  await page.evaluate(() => {
+    const store = JSON.parse(localStorage.getItem("store")!);
+    const [first, second] = store.translations.find((t: { pageNumber: number }) => t.pageNumber === 1).data.paragraphs[1].sentences;
+    Object.assign(first, { source: "It has 100 million users.", translation: "1000万人が使います。" });
+    Object.assign(second, { source: "It stores 500 million photos.", translation: "5億枚の写真があります。" });
+    localStorage.setItem("store", JSON.stringify(store));
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Plain book", exact: true }).click();
+  await expect(pane(page).locator("p.text-sm").nth(1)).toContainText("1000万人が使います。(数字は原文で確認)5億枚の写真があります。");
+  await expect(pane(page).getByText("(数字は原文で確認)")).toHaveCount(1);
+});

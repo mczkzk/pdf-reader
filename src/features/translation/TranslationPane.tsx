@@ -1,7 +1,8 @@
-import { memo, useEffect, useRef, type ReactNode } from "react";
+import { Fragment, memo, useEffect, useRef, type ReactNode } from "react";
 import { Check, Ellipsis, Loader2, RefreshCw } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 
+import { NumberMark } from "@/components/NumberMark";
 import { Button } from "@/components/ui/button";
 import type { BookLanguage } from "@/lib/api/documents";
 import type { ExpressionNote } from "@/lib/api/translations";
@@ -168,7 +169,9 @@ export const TranslationPane = memo(function TranslationPane({
             {state.writingNotes && <Loader2 className="size-3 animate-spin" />}
             {state.writingNotes
               ? "難しい英語の表現の解説を作っています…"
-              : "難しい英語の表現の解説は、このページを開いている間に作られます。"}
+              : state.notesMessage
+                ? `難しい英語の表現の解説は、まだ作れません。${state.notesMessage}`
+                : "難しい英語の表現の解説は、このページを開いている間に作られます。"}
           </p>
         )}
         {paragraphs?.map((paragraph, p) => {
@@ -176,6 +179,8 @@ export const TranslationPane = memo(function TranslationPane({
           // next to the sentence that needs it.
           const from = paragraph.sentences[0]?.start ?? 0;
           const to = paragraph.sentences[paragraph.sentences.length - 1]?.end ?? 0;
+          // Without a translation of its own, a sentence is in the one of the first.
+          const paired = paragraph.sentences.every((s) => s.translation !== "");
           const here = notes?.filter((n) => n.start !== undefined && n.start >= from && n.start < to) ?? [];
           return (
             <div key={p} className="mb-3">
@@ -188,23 +193,25 @@ export const TranslationPane = memo(function TranslationPane({
                     (hovered?.from === "page" ? activeKey >= s.start && activeKey < s.end : activeKey === s.start);
                   const sentence: HoveredSentence = { pageNumber, start: s.start, end: s.end, from: "translation" };
                   return (
-                    <span
-                      key={s.start}
-                      ref={active ? activeRef : undefined}
-                      className={cn(
-                        "cursor-pointer rounded-sm transition-colors",
-                        active && "bg-blue-500/20",
-                        s.translation === "" && "text-muted-foreground italic",
-                      )}
-                      title={s.source}
-                      onMouseEnter={() => onHover(sentence)}
-                      onClick={() => onJump(sentence)}
-                    >
-                      {/* Until a sentence is translated, its original stands in for it. Japanese puts no
-                          space after 。, but the original's English does need one. */}
-                      {s.translation || s.source}
-                      {/[。！？」』）]$/.test(s.translation) ? "" : " "}
-                    </span>
+                    <Fragment key={s.start}>
+                      <span
+                        ref={active ? activeRef : undefined}
+                        className={cn(
+                          "cursor-pointer rounded-sm transition-colors",
+                          active && "bg-blue-500/20",
+                          s.translation === "" && "text-muted-foreground italic",
+                        )}
+                        title={s.source}
+                        onMouseEnter={() => onHover(sentence)}
+                        onClick={() => onJump(sentence)}
+                      >
+                        {/* Until a sentence is translated, its original stands in for it. Japanese puts no
+                            space after 。, but the original's English does need one. */}
+                        {s.translation || s.source}
+                        {/[。！？」』）]$/.test(s.translation) ? "" : " "}
+                      </span>
+                      {paired && <NumberMark source={s.source} translation={s.translation} />}
+                    </Fragment>
                   );
                 })}
               </p>

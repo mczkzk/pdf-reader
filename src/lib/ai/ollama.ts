@@ -93,6 +93,16 @@ export function canThink(model: string): Promise<boolean> {
   return answer.catch(() => false);
 }
 
+/** The model to work with, and whether to tell it not to think first. */
+export type Ai = { model: string; skipThinking: boolean };
+
+/** The model chosen in the AI column if it is still installed, otherwise the first one. */
+export async function chooseModel(): Promise<Ai> {
+  const model = pickModel(await listModels(AbortSignal.timeout(3000)));
+  if (!model) throw new OllamaError("noModel", "no model installed");
+  return { model, skipThinking: await canThink(model) };
+}
+
 function chatRequest(model: string, messages: ChatMessage[], skipThinking: boolean, extra: object): RequestInit {
   return {
     method: "POST",

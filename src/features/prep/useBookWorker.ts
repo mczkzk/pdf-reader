@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { canThink, listModels, OllamaError, pickModel } from "@/lib/ai/ollama";
-import { explainExpressions, translateParagraph } from "@/lib/ai/translate";
+import { MAC, translateFast } from "@/lib/ai/fastTranslate";
+import { chooseModel, OllamaError, type Ai } from "@/lib/ai/ollama";
+import { explainExpressions } from "@/lib/ai/translate";
+import { macCanTranslate } from "@/lib/api/macTranslation";
 import { listSummaries } from "@/lib/api/summaries";
 import {
   getPageTranslation,
@@ -26,7 +28,7 @@ import { chapterSummary } from "./chapterSummary";
 
 export type PageTranslationState =
   | { status: "translating"; paragraphs: TranslatedParagraph[]; done: number }
-  | { status: "done"; data: TranslationData; model: string; writingNotes: boolean }
+  | { status: "done"; data: TranslationData; model: string; writingNotes: boolean; notesMessage?: string }
   | { status: "error"; message: string };
 
 export type WorkerProgress = {
@@ -39,7 +41,7 @@ export type WorkerProgress = {
   /** What is being worked on now, for the status line. */
   working: string | null;
   paused: boolean;
-  /** Why the AI cannot be used, when it cannot; the worker tries again every so often. */
+  /** Why nothing can be translated, when that is so; the worker tries again every so often. */
   unavailable: string | null;
 };
 
@@ -60,7 +62,8 @@ const OFFLINE_RETRY_MS = 15000;
 const BUSY_CHECK_MS = 500;
 
 /**
- * Prepares a book with the local AI while it is open, one job at a time:
+ * Prepares a book while it is open, one job at a time. The Mac translates where it can, the local
+ * AI does the rest; without the AI, translating still goes on.
  * 1. the page on screen and the next one, translated with notes on hard English, when the
  *    translation is open. Work done only to get ahead is dropped for these (see `schedule`),
  *    so they wait at most for a job the reader asked for themselves;
@@ -80,6 +83,7 @@ export function useBookWorker({
   shownPages,
   translationOpen,
   isChatBusy,
+  kindleTranslating,
 }: {
   pdf: PDFDocumentProxy | null;
   documentId: number | null;
@@ -95,6 +99,11 @@ export function useBookWorker({
   shownPages: number[];
   translationOpen: boolean;
   isChatBusy: () => boolean;
+  /**
+   * A Kindle page is being translated in the other window. The AI takes one request at a time, so
+   * each paragraph there would wait behind a job here (a chapter summary: about a minute).
+   */
+  kindleTranslating: boolean;
 }) {
   // The first page on screen: it is translated with the one after it, which in an open book is
   // the page beside it.
@@ -122,6 +131,8 @@ export function useBookWorker({
   // so one broken page cannot stop the rest.
   const failed = useRef(new Set<string>());
   const urgent = useRef<Task[]>([]);
+  // Until when jobs that need the AI wait, after it could not be reached.
+  const aiAwayUntil = useRef(0);
   const wake = useRef<(() => void) | null>(null);
   // The job under way when it may be dropped for something the reader needs sooner: a page
   // translated only to get ahead, or notes for a page (the reader may have turned away from it).
@@ -134,6 +145,8 @@ export function useBookWorker({
   shownPagesRef.current = shownPages;
   const isChatBusyRef = useRef(isChatBusy);
   isChatBusyRef.current = isChatBusy;
+  const kindleTranslatingRef = useRef(kindleTranslating);
+  kindleTranslatingRef.current = kindleTranslating;
   const pagesRef = useRef(pages);
   pagesRef.current = pages;
 
@@ -197,6 +210,7 @@ export function useBookWorker({
       const pageWaiting = tasks.some((task) => task.kind === "translate");
       if (!stillWanted && (!running.background || pageWaiting)) running.stop();
     }
+    aiAwayUntil.current = 0;
     wake.current?.();
   }, []);
 
@@ -217,8 +231,9 @@ export function useBookWorker({
     urgent.current = [];
     setSummaryWork(null);
 
-    const translatePage = async (page: number, fresh: boolean, ai: Ai, job: AbortSignal, as?: PageLanguage) => {
+    const translatePage = async (page: number, fresh: boolean, ai: Ai | null, job: AbortSignal, as?: PageLanguage) => {
       const shown = () => pagesRef.current.has(page) || shownPagesRef.current.includes(page);
+      let model = ai?.model ?? MAC;
       const saved = await getPageTranslation(documentId, page);
       if (job.aborted) return;
       // What the reader said about this page's language stands, now and when it is done again.
@@ -250,9 +265,9 @@ export function useBookWorker({
         // takes the local AI hours, and the reader may say the guess was wrong, or change
         // their mind about the book, and must then find the translations still there.
         const keepsTranslation = !byReader && saved !== null && !saved.data.alreadyJapanese;
-        if (!keepsTranslation) await savePageTranslation(documentId, page, ai.model, data);
+        if (!keepsTranslation) await savePageTranslation(documentId, page, model, data);
         translated.current.add(page);
-        if (shown()) setPage(page, { status: "done", data, model: ai.model, writingNotes: false });
+        if (shown()) setPage(page, { status: "done", data, model, writingNotes: false });
         return;
       }
       const segments = await segmentPage(pdf, page);
@@ -262,20 +277,16 @@ export function useBookWorker({
       if (shown()) setPage(page, { status: "translating", paragraphs, done: 0 });
       for (let i = 0; i < paragraphs.length; i++) {
         const sentences = paragraphs[i].sentences;
-        const translations = await translateParagraph({
-          model: ai.model,
-          sentences: sentences.map((s) => s.source),
-          skipThinking: ai.skipThinking,
-          signal: job,
-        });
-        if (job.aborted) return;
+        const result = await translateFast(sentences.map((s) => s.source), job, ai);
+        const { translations } = result;
+        model = result.model;
         paragraphs[i] = { sentences: sentences.map((s, j) => ({ ...s, translation: translations[j] ?? "" })) };
         if (shown()) setPage(page, { status: "translating", paragraphs: [...paragraphs], done: i + 1 });
       }
       const data: TranslationData = { paragraphs, ...(byReader && { languageByReader: true }) };
-      await savePageTranslation(documentId, page, ai.model, data);
+      await savePageTranslation(documentId, page, model, data);
       translated.current.add(page);
-      if (shown()) setPage(page, { status: "done", data, model: ai.model, writingNotes: false });
+      if (shown()) setPage(page, { status: "done", data, model, writingNotes: false });
     };
 
     const writeNotes = async (page: number, ai: Ai, job: AbortSignal) => {
@@ -318,8 +329,8 @@ export function useBookWorker({
       setSummariesSaved((n) => n + 1);
     };
 
-    const nextBackgroundTask = (): Task | null => {
-      const chapter = chapters.current.find(
+    const nextBackgroundTask = (withAi: boolean): Task | null => {
+      const chapter = withAi && chapters.current.find(
         (c) => !summarized.current.has(chapterKey(c)) && !failed.current.has(`summary:${chapterKey(c)}`),
       );
       if (chapter) return { kind: "summary", chapter };
@@ -362,22 +373,34 @@ export function useBookWorker({
       countProgress(null);
 
       while (!signal.aborted) {
-        const fromReader = urgent.current.shift();
+        const macTranslates = await macCanTranslate().catch(() => false);
+        if (signal.aborted) break;
+        const needsAi = (task: Task) => task.kind !== "translate" || !macTranslates;
+        // With the AI away, what the Mac can do goes on past what has to wait for it.
+        const withAi = !macTranslates || Date.now() >= aiAwayUntil.current;
+        const next = urgent.current.findIndex((task) => withAi || !needsAi(task));
+        const fromReader = next === -1 ? undefined : urgent.current.splice(next, 1)[0];
+        // Everything but a page or summary waited for here gives way to the page in Kindle.
+        if (kindleTranslatingRef.current && (!fromReader || fromReader.kind === "notes")) {
+          if (fromReader) urgent.current.unshift(fromReader);
+          await idle(BUSY_CHECK_MS);
+          continue;
+        }
         // Background work gives way to the reader's own questions to the AI.
         if (!fromReader && isChatBusyRef.current()) {
           await idle(BUSY_CHECK_MS);
           continue;
         }
-        const task = fromReader ?? (pausedRef.current ? null : nextBackgroundTask());
+        const task = fromReader ?? (pausedRef.current ? null : nextBackgroundTask(withAi));
         if (!task) {
           countProgress(null);
-          await idle();
+          await idle(withAi ? undefined : Math.max(0, aiAwayUntil.current - Date.now()));
           continue;
         }
 
-        let ai: Ai;
+        let ai: Ai | null = null;
         try {
-          ai = await chooseModel();
+          if (needsAi(task)) ai = await chooseModel();
         } catch (e) {
           // The book was closed while waiting: its jobs must not reach the next book's queue.
           if (signal.aborted) break;
@@ -388,6 +411,14 @@ export function useBookWorker({
           // look as if it were being written. (The screen shows one at a time: the last asked for.)
           const summary = urgent.current.filter((t) => t.kind === "summary").pop();
           if (summary) setSummaryWork({ chapter: chapterKey(summary.chapter), status: "error", message });
+          if (macTranslates) {
+            if (task.kind === "notes") {
+              const state = pagesRef.current.get(task.page);
+              if (state?.status === "done") setPage(task.page, { ...state, writingNotes: false, notesMessage: message });
+            }
+            aiAwayUntil.current = Date.now() + OFFLINE_RETRY_MS;
+            continue;
+          }
           countProgress(null, message);
           await idle(OFFLINE_RETRY_MS);
           continue;
@@ -395,6 +426,11 @@ export function useBookWorker({
 
         // The book was closed while the model was looked up: nothing of it may run any more.
         if (signal.aborted) break;
+        // Kindle began in the meantime: back to the top, where the task waits its turn.
+        if (kindleTranslatingRef.current && (!fromReader || fromReader.kind === "notes")) {
+          if (fromReader) urgent.current.unshift(fromReader);
+          continue;
+        }
 
         countProgress(describe(task));
         const job = new AbortController();
@@ -406,6 +442,7 @@ export function useBookWorker({
         }
         try {
           if (task.kind === "translate") await translatePage(task.page, task.fresh, ai, job.signal, task.as);
+          else if (!ai) throw new Error("looked up above for every other job");
           else if (task.kind === "notes") await writeNotes(task.page, ai, job.signal);
           else await writeSummary(task.chapter, ai, task.fresh ?? false, job.signal);
         } catch (e) {
@@ -416,6 +453,8 @@ export function useBookWorker({
             if (task.kind === "notes") {
               const state = pagesRef.current.get(task.page);
               if (state?.status === "done") setPage(task.page, { ...state, writingNotes: false });
+              // The reader has not left this page: its notes only make room for the one in Kindle.
+              if (kindleTranslatingRef.current) urgent.current.push(task);
             } else if (task.kind === "translate") {
               // Half a translation would otherwise stay on the page, counted as under way.
               if (pagesRef.current.get(task.page)?.status === "translating") forgetPage(task.page);
@@ -441,6 +480,11 @@ export function useBookWorker({
 
     return () => controller.abort();
   }, [pdf, documentId, bookLanguage, translateEveryPage, setPage, forgetPage, countProgress]);
+
+  // What is under way and can be done later makes room at once.
+  useEffect(() => {
+    if (kindleTranslating) droppable.current?.stop();
+  }, [kindleTranslating]);
 
   // The table of contents arrives a moment after the book opens. It only adds chapters to
   // summarize, so the work already under way goes on.
@@ -533,10 +577,10 @@ export function useBookWorker({
     // Shown as being written from the click on, so the wait behind other work is not taken
     // for a button that does nothing.
     setSummaryWork({ chapter: chapterKey(chapter), status: "writing" });
-    // Asked for again while still waiting: once is enough.
-    if (urgent.current.some((other) => taskKey(other) === taskKey(task))) return;
-    // Added to what the reader is already waiting for, not in place of it.
-    urgent.current = [...urgent.current, task];
+    // Added to what the reader is already waiting for, not in place of it, and only once.
+    if (!urgent.current.some((other) => taskKey(other) === taskKey(task))) urgent.current = [...urgent.current, task];
+    // Tried at once, also when it only waits for the AI to come back.
+    aiAwayUntil.current = 0;
     wake.current?.();
   }, []);
 
@@ -563,15 +607,6 @@ async function takenForJapanese(
 ): Promise<boolean> {
   if (bookLanguage === "japanese") return true;
   return !translateEveryPage && isJapanese(await getPageText(pdf, page));
-}
-
-type Ai = { model: string; skipThinking: boolean };
-
-/** The model chosen in the AI column if it is still installed, otherwise the first one. */
-async function chooseModel(): Promise<Ai> {
-  const model = pickModel(await listModels(AbortSignal.timeout(3000)));
-  if (!model) throw new OllamaError("noModel", "no model installed");
-  return { model, skipThinking: await canThink(model) };
 }
 
 /** Why no model could be chosen, and what gets the work going again. */

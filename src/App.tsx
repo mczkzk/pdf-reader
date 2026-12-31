@@ -32,6 +32,7 @@ import { ReadAloudButton, ReadAloudPlayer } from "@/features/speech/ReadAloudCon
 import { useReadAloud } from "@/features/speech/useReadAloud";
 import { PdfViewer, type PdfViewerHandle } from "@/features/viewer/PdfViewer";
 import type { Bookmark } from "@/lib/api/bookmarks";
+import { watchKindleTranslating } from "@/lib/api/kindle";
 import { watchIncomingFiles } from "@/lib/api/incomingFiles";
 import { setDocumentLanguage, type BookLanguage, type DocumentEntry } from "@/lib/api/documents";
 import type { ReadingProgress } from "@/lib/api/readingProgress";
@@ -54,6 +55,7 @@ function App() {
     addPaths,
     relinkFromDialog,
     removeWithConfirm,
+    openKindle,
     replaceDocument,
     markRead,
     dismissError,
@@ -95,6 +97,8 @@ function App() {
   const [translationOpen, toggleTranslation] = useRememberedToggle("translation-open", false);
   const [aiOpen, toggleAi] = useRememberedToggle("ai-open", false);
   const assistantWritingRef = useRef(false);
+  const [kindleTranslating, setKindleTranslating] = useState(false);
+  useEffect(() => watchKindleTranslating(setKindleTranslating), []);
   const translation = useBookWorker({
     pdf,
     documentId: selected?.fileExists ? selected.id : null,
@@ -104,6 +108,7 @@ function App() {
     shownPages,
     translationOpen,
     isChatBusy: () => assistantWritingRef.current,
+    kindleTranslating,
   });
   // The chapter being read, for its summary beside the table of contents.
   const chapter = useMemo(
@@ -366,6 +371,7 @@ function App() {
                 error={error}
                 onSelect={setSelectedId}
                 onAdd={() => void handleAdd()}
+                onOpenKindle={() => void openKindle()}
                 onLocate={(doc) => void handleLocate(doc)}
                 onRemove={(doc) => void handleRemove(doc)}
                 onDismissError={dismissError}

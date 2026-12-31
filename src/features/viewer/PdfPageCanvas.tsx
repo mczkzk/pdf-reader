@@ -12,6 +12,7 @@ import { AnnotationControls, AnnotationShapes, type PageAnnotations } from "@/fe
 import { PageLinkLayer } from "./PageLinkLayer";
 import type { RevealSpot } from "./PdfViewer";
 import "@/lib/pdf/textLayer.css";
+import { keepSelectionTidy } from "@/lib/pdf/selectionEnd";
 import { readerMessage } from "@/lib/errors";
 
 type Props = {
@@ -112,6 +113,7 @@ export const PdfPageCanvas = memo(function PdfPageCanvas({
 
     let cancelled = false;
     let textLayer: TextLayer | null = null;
+    let stopTidying: (() => void) | null = null;
 
     (async () => {
       try {
@@ -124,12 +126,9 @@ export const PdfPageCanvas = memo(function PdfPageCanvas({
           viewport: page.getViewport({ scale: scaleRef.current }),
         });
         await textLayer.render();
-        // Text PDF.js leaves at the end; dragging over it keeps a selection that runs past the
-        // last line from jumping to the start of the page.
-        const end = document.createElement("div");
-        end.className = "endOfContent";
-        container.append(end);
-        if (!cancelled) setTextVersion((v) => v + 1);
+        if (cancelled) return;
+        stopTidying = keepSelectionTidy(container);
+        setTextVersion((v) => v + 1);
       } catch {
         // Without text the page can still be read, only not selected.
       }
@@ -138,6 +137,7 @@ export const PdfPageCanvas = memo(function PdfPageCanvas({
     return () => {
       cancelled = true;
       textLayer?.cancel();
+      stopTidying?.();
     };
     // Not rebuilt when the scale changes: the layer sizes itself from --total-scale-factor (set
     // where it is drawn), so zooming keeps the same text, and with it the reader's selection.
@@ -226,22 +226,6 @@ export const PdfPageCanvas = memo(function PdfPageCanvas({
       container.removeEventListener("mouseleave", onLeave);
     };
   }, [onTextHover, pageNumber, textMap]);
-
-  // While dragging a selection, the empty part of the page joins in, as in the PDF.js viewer.
-  useEffect(() => {
-    const container = textLayerRef.current;
-    if (!container) return;
-    const stop = () => container.classList.remove("selecting");
-    const start = () => {
-      container.classList.add("selecting");
-      window.addEventListener("pointerup", stop, { once: true });
-    };
-    container.addEventListener("pointerdown", start);
-    return () => {
-      container.removeEventListener("pointerdown", start);
-      window.removeEventListener("pointerup", stop);
-    };
-  }, []);
 
   return (
     <>

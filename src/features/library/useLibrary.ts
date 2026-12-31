@@ -1,5 +1,6 @@
 import { confirm, open } from "@tauri-apps/plugin-dialog";
 import { readerMessage } from "@/lib/errors";
+import { openKindleWindow } from "@/lib/api/kindle";
 import { useCallback, useEffect, useState } from "react";
 
 import {
@@ -107,6 +108,14 @@ export function useLibrary() {
     }
   }, []);
 
+  const openKindle = useCallback(async () => {
+    try {
+      await openKindleWindow();
+    } catch (e) {
+      setError(readerMessage(e));
+    }
+  }, []);
+
   /** Moves a book to where its new "last read" time puts it, without asking the database again. */
   const markRead = useCallback((id: number, lastReadAt: string | null) => {
     setDocuments((current) =>
@@ -126,6 +135,7 @@ export function useLibrary() {
     addPaths,
     relinkFromDialog,
     removeWithConfirm,
+    openKindle,
     replaceDocument,
     markRead,
     dismissError: () => setError(null),

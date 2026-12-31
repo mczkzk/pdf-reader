@@ -4,7 +4,7 @@
 
 <h1 align="center">PDF Reader</h1>
 
-A local-first PDF reader for macOS, made for reading English books beside their Japanese translation. Translation, summaries and quick questions run on an AI model on your own Mac, so the book never leaves the machine unless you press a button to ask an outside AI.
+A local-first PDF reader for macOS, made for reading English books beside their Japanese translation. Translation, summaries and quick questions run on your own Mac, so the book never leaves the machine unless you press a button to ask an outside AI.
 
 The interface is in Japanese.
 
@@ -15,6 +15,7 @@ The interface is in Japanese.
 - **Chapter summaries** - Written in the background and shown at the top of the table of contents
 - **Ask about the page** - Quick questions to the local AI about selected words or the page
 - **Ask an outside AI** - Hand a page, a framed part or several pages to Claude, ChatGPT or Gemini as pictures. Only when you press the button
+- **Kindle for Mac** - Translates the page Kindle shows, in a narrow window beside it, and follows as you turn pages. You pick the Kindle window in macOS's own chooser, so the app needs no Screen Recording permission. The text is read on your Mac. Only the translations and the notes on hard expressions are saved, not the pictures or the English text. Needs macOS 15.2 or later
 - **Annotations** - Highlighter, pen, sticky notes, eraser, undo and redo, bookmarks, and a list of everything you marked
 - **Reading aloud** - Sentence by sentence with the Mac's own voices, the sentence being read marked on the page
 - **Getting around** - Search, thumbnails, table of contents, links, going back after a jump, and the page numbers printed in the book
@@ -35,7 +36,7 @@ The interface is in Japanese.
 npm install
 ```
 
-Translation, summaries and questions need [Ollama](https://ollama.com/) with at least one model pulled. Reading, searching and annotating work without it.
+Translation uses macOS itself (macOS 26 or later, with English and Japanese downloaded under System Settings > General > Language & Region > Translation Languages). Summaries, notes on hard expressions and questions need [Ollama](https://ollama.com/) with at least one model pulled, which also translates where macOS cannot. Reading, searching and annotating work without either.
 
 ```bash
 ollama pull qwen3:8b    # the model the app was built with; any other can be chosen in the AI column

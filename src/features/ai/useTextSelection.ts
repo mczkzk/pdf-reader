@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { mapTextLayer, offsetOf } from "@/lib/pdf/textLayerMap";
+import { edgeOf, mapTextLayer } from "@/lib/pdf/textLayerMap";
 
 export type PageSelection = {
   text: string;
@@ -61,8 +61,8 @@ export function useTextSelection() {
 
 function textAround(layer: HTMLElement, range: Range): string | null {
   const map = mapTextLayer(layer);
-  const start = offsetOf(map, range.startContainer, range.startOffset);
-  const end = offsetOf(map, range.endContainer, range.endOffset);
+  const start = edgeOf(map, range, "start");
+  const end = edgeOf(map, range, "end");
   if (start === null || end === null || end <= start) return null;
   const before = map.text.slice(Math.max(0, start - AROUND_CHARS), start);
   const after = map.text.slice(end, end + AROUND_CHARS);

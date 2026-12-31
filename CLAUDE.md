@@ -69,8 +69,25 @@ The `sqlite3` CLI does not enable foreign keys by default, so `ON DELETE CASCADE
   machine only when the reader presses a button in "外部の AI に聞く" (`src/features/ask/`): the app
   then opens Claude, ChatGPT or Gemini with the question, and copies a picture for the reader to
   paste. No API keys, no requests of its own.
-- Two kinds of AI, on purpose: the local one for work that runs unattended and free (translation,
-  chapter summaries), outside services for studying a passage in depth (fast, read pictures, build
+- **Kindle for Mac** (`src-tauri/src/kindle/`, `src/features/kindle/`) is a way in of its own, in
+  a second window (label `kindle`), and shares only the sentence splitting and the AI with the PDF
+  side. The window is picked in macOS's own chooser and watched as a stream, which needs no Screen
+  Recording permission; never ask for that permission, which would open the whole screen to the
+  app. Only a window of Kindle is taken. Pictures and the English are never saved; translations
+  and notes (which quote a few words) are, by a fingerprint of their paragraph, in `kindle-translations.db` beside the library, because
+  the library is backed up into a folder of the reader's choice. If Kindle ever hides its pages
+  from capture, that is not to be worked around.
+- **The Mac's own translation** (`src-tauri/src/mac_translation.rs`, Apple's Translation framework,
+  macOS 26 or later) translates PDF and Kindle pages (`src/lib/ai/fastTranslate.ts`), about four
+  times as fast as qwen3:8b and about as well. It can only be called from Swift, so `build.rs` compiles
+  `swift/translation.swift` in. It answers only while the main thread handles events, so its test
+  has a `main` of its own (`tests/mac_translation.rs`). Both it and the AI now and then get large
+  numbers wrong ("100 million" as 1000万), so every sentence is checked (`src/lib/ai/numbers.ts`),
+  translated again another way, and marked if the number is still wrong. The languages are never
+  downloaded by the app; without them the AI translates. Without Ollama, translating goes on and
+  only notes and summaries wait.
+- Two kinds of AI, on purpose: the local one for work that runs unattended and free (notes on hard
+  English, chapter summaries, translation where the Mac cannot), outside services for studying a passage in depth (fast, read pictures, build
   interactive demos). How each service takes a question differs and is not all official; see the
   comments in `src/features/ask/services.ts` before changing it.
 
@@ -168,13 +185,23 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
       time, not scrolled. The translation column shows both pages, the left above the right; the AI
       follows one page, the one last turned to or touched. Not done: two pages side by side
       while scrolling
+- [x] Translating the page shown in Kindle for Mac (library tab, "Kindle の画面を翻訳…"), following
+      it as pages are turned (`src-tauri/src/kindle/turns.rs`). Paragraphs already translated are
+      saved, so a page seen before is shown at once. Every paragraph has its English below it,
+      with notes on hard expressions, written one paragraph at a time from the top (a click
+      closes both). Work the main
+      window does ahead with the AI stops while a Kindle page is translated, because the AI takes
+      one request at a time. Translating was tried with the real Kindle 7.72, following and going
+      back not yet. A sentence that runs over to the next page is translated whole on both, once
+      both were seen since the window was opened (`acrossPages.ts`). Next, if wanted: leaving
+      out the words inside figures. Not wanted: asking an outside AI from the Kindle window
 - Built on 2026-12-15 and 16 and only tried in the test harness, not yet in the real app with
   a real book. Take an entry out when it has been tried:
   - Marks (marker, search) ran past the ends of lines and sat beside the words in the test
     books. Taken to come from those books' font (Helvetica that is not embedded, the text layer
     16% wider than the drawn line); if a real book shows it too, it is a bug of its own
-  - `ai.spec.ts` "a question about a few selected words…" failed 2 times in about 220 runs with
-    the open-book change in, 0 in 120 without. No cause found. Watch selecting text in the app
+  - Selecting text past the ends of lines (`src/lib/pdf/selectionEnd.ts`): it used to take
+    everything down to the end of the page. Try it on a page with two columns too
   - Cmd+[ and Cmd+] on a Japanese keyboard; the buttons at the bottom of the pages
   - The box for the printed page number, on a real book whose numbers differ from the PDF's
   - The open book and its two translations, with real page lengths
