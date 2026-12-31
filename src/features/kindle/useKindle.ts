@@ -28,6 +28,8 @@ export type KindlePage =
 
 // For one paragraph; a whole page gets up to 8.
 const MAX_NOTES = 3;
+// Headings and labels have nothing to explain, and each would take the AI several seconds.
+const FEWEST_WORDS = 6;
 
 /** What tells a paragraph from others. Spaces and marks are read a little differently each time. */
 const keyOf = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
@@ -69,11 +71,14 @@ export function useKindle() {
   const [message, setMessage] = useState<string | null>(null);
   /** Goes up with every page put on screen. */
   const [turn, setTurn] = useState(0);
-  const [explaining, setExplaining] = useState(0);
+  // Not saved with the translations: they quote the book's English.
+  const [notes, setNotes] = useState<ReadonlyMap<string, ModelNote[]>>(new Map());
+  const knownNotes = useRef(notes);
+  /** The paragraph whose notes are being written. */
+  const [explaining, setExplaining] = useState<string | null>(null);
+  const [notesMessage, setNotesMessage] = useState<string | null>(null);
   const job = useRef<AbortController | null>(null);
   const lastLook = useRef(0);
-  // Not saved with the translations: they quote the book's English.
-  const notes = useRef(new Map<string, ModelNote[]>());
   /** The paragraphs of the page on screen, as they were read. `null`: none, or it failed. */
   const shownTexts = useRef<string[] | null>(null);
 
@@ -89,13 +94,44 @@ export function useKindle() {
   );
   useEffect(() => () => job.current?.abort(), []);
 
-  const busy = page?.status === "reading" || page?.status === "translating" || explaining > 0;
+  const busy = page?.status === "reading" || page?.status === "translating" || explaining !== null;
   useEffect(() => tellKindleTranslating(busy), [busy]);
+
+  /**
+   * Notes on the expressions that are hard for a learner, one paragraph after the other from the
+   * top. Each takes the AI over ten seconds, so they come in while the page is being read, and
+   * turning the page gives up the rest.
+   */
+  const explain = useCallback(async (texts: string[], signal: AbortSignal) => {
+    const waiting = texts.filter((text) => text.split(/\s+/).length >= FEWEST_WORDS);
+    setNotesMessage(null);
+    try {
+      for (const text of waiting) {
+        const key = keyOf(text);
+        if (knownNotes.current.has(key)) continue;
+        setExplaining(key);
+        const ai = await chooseModel();
+        const found = await explainExpressions({ ...ai, text, max: MAX_NOTES, signal });
+        if (signal.aborted) return;
+        // The AI was told to copy the expression from the text, so one that is not there was made up.
+        const real = found.filter((note) => text.toLowerCase().includes(note.expression.trim().toLowerCase()));
+        knownNotes.current = new Map(knownNotes.current).set(key, real);
+        setNotes(knownNotes.current);
+      }
+    } catch (e) {
+      if (!signal.aborted) setNotesMessage(readerMessage(e));
+    } finally {
+      // Given up, it is the next page that says what is being written.
+      if (!signal.aborted) setExplaining(null);
+    }
+  }, []);
 
   const translate = useCallback(async (texts: string[], fresh: boolean) => {
     job.current?.abort();
     const { signal } = (job.current = new AbortController());
     shownTexts.current = texts;
+    setExplaining(null);
+    setNotesMessage(null);
     // Not being able to look them up only means translating again.
     const saved = fresh ? [] : await recallKindleTranslations(texts).catch(() => []);
     if (signal.aborted) return;
@@ -117,7 +153,9 @@ export function useKindle() {
           setPage({ status: "translating", paragraphs: [...paragraphs], done });
         }
       }
-      if (!signal.aborted) setPage({ status: "done", paragraphs });
+      if (signal.aborted) return;
+      setPage({ status: "done", paragraphs });
+      void explain(texts, signal);
     } catch (e) {
       if (signal.aborted) return;
       // What was translated before it failed stays readable, and the rest can be tried again.
@@ -125,7 +163,7 @@ export function useKindle() {
       setPage({ status: "done", paragraphs });
       setMessage(readerMessage(e));
     }
-  }, []);
+  }, [explain]);
 
   /** Reads what Kindle shows now, and translates it if it is another page than the one shown. */
   const look = useCallback(async (fresh = false) => {
@@ -177,25 +215,13 @@ export function useKindle() {
     await look(shownTexts.current !== null);
   }, [look]);
 
-  /**
-   * The expressions in a paragraph that are hard for a learner. Only for a paragraph the reader
-   * opened: for a whole page they take most of a minute, and the next page is not known ahead.
-   */
-  const explain = useCallback(async (text: string, signal: AbortSignal): Promise<ModelNote[]> => {
-    const known = notes.current.get(keyOf(text));
-    if (known) return known;
-    setExplaining((n) => n + 1);
-    try {
-      const ai = await chooseModel();
-      const found = await explainExpressions({ ...ai, text, max: MAX_NOTES, signal });
-      // The AI was told to copy the expression from the text, so one that is not there was made up.
-      const real = found.filter((note) => text.toLowerCase().includes(note.expression.trim().toLowerCase()));
-      notes.current.set(keyOf(text), real);
-      return real;
-    } finally {
-      setExplaining((n) => n - 1);
-    }
-  }, []);
+  const notesOf = useCallback(
+    (text: string) => notes.get(keyOf(text)) ?? (explaining === keyOf(text) ? "writing" : null),
+    [notes, explaining],
+  );
+  const retryNotes = useCallback(() => {
+    if (shownTexts.current && job.current) void explain(shownTexts.current, job.current.signal);
+  }, [explain]);
 
-  return { explain, watching, page, message, choose, stop, again, turn };
+  return { notesOf, notesMessage, retryNotes, watching, page, message, choose, stop, again, turn };
 }

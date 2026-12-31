@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Request } from "@playwright/test";
 
 import type { RecognizedLine, RecognizedPage } from "@/lib/api/kindle";
 
@@ -30,13 +30,14 @@ const turnTo = (page: Page, shown: RecognizedPage) =>
     },
     { picks: TITLE, page: shown } satisfies FakeKindle,
   );
+const asksToTranslate = (request: Request) =>
+  request.url().endsWith("/api/chat") && (request.postData()?.includes('"translations"') ?? false);
 const paragraphs = (page: Page) => page.locator("button[aria-expanded]");
 
 /** The English each paragraph was put together from, in order. */
 async function sources(page: Page, count: number): Promise<string[]> {
   await expect(paragraphs(page)).toHaveCount(count);
   await expect(page.getByText("訳しています…")).toHaveCount(0);
-  for (let i = 0; i < count; i++) await paragraphs(page).nth(i).click();
   return page.locator("button[aria-expanded] + p").allTextContents();
 }
 
@@ -46,7 +47,7 @@ test("the library opens the Kindle window", async ({ page }) => {
   await expect.poll(() => page.evaluate(() => (window as unknown as { calls: string[] }).calls)).toContain("open_kindle_window");
 });
 
-test("the page is translated paragraph by paragraph, and a click shows the English", async ({ page }) => {
+test("the page is translated paragraph by paragraph, with the English below", async ({ page }) => {
   await openWatching(
     page,
     pageOf(
@@ -194,7 +195,7 @@ test("neither the English nor anything in the library is saved from Kindle", asy
 test("the translation follows the page, and a page seen before comes back without the AI", async ({ page }) => {
   const asked: string[] = [];
   page.on("request", (request) => {
-    if (request.url().endsWith("/api/chat")) asked.push(request.postData() ?? "");
+    if (asksToTranslate(request)) asked.push(request.postData() ?? "");
   });
   const first = pageOf(line("The first page has one sentence.", 0));
   const second = pageOf(line("The second page has two. This is the other.", 0));
@@ -218,7 +219,7 @@ test("the translation follows the page, and a page seen before comes back withou
 test("translations are still there after stopping, and after the window was closed", async ({ page }) => {
   let asked = 0;
   page.on("request", (request) => {
-    if (request.url().endsWith("/api/chat")) asked++;
+    if (asksToTranslate(request)) asked++;
   });
   const shown = pageOf(line("The first page has one sentence.", 0));
   await openWatching(page, shown);
@@ -237,11 +238,12 @@ test("a menu over the same page changes nothing on screen", async ({ page }) => 
   const text = line("A long enough sentence that fills the only line of this page.", 5);
   await openWatching(page, pageOf(text));
   await paragraphs(page).first().click();
+  await expect(paragraphs(page).first()).toHaveAttribute("aria-expanded", "false");
   await turnTo(page, pageOf(line("Aa Search", 0, { left: 1500 }), text));
   await page.waitForTimeout(500);
   await expect(paragraphs(page)).toHaveCount(1);
-  // The English the reader had opened is still open.
-  await expect(paragraphs(page).first()).toHaveAttribute("aria-expanded", "true");
+  // The English the reader had closed is still closed.
+  await expect(paragraphs(page).first()).toHaveAttribute("aria-expanded", "false");
 });
 
 test("turning the page drops the one being translated, and turning back takes it up where it was", async ({ page }) => {
@@ -249,6 +251,7 @@ test("turning the page drops the one being translated, and turning back takes it
   const asked: string[] = [];
   await page.route("**/api/chat", async (route) => {
     const prompt = route.request().postData() ?? "";
+    if (!asksToTranslate(route.request())) return route.continue();
     asked.push(prompt);
     // The second paragraph takes long.
     if (hold && prompt.includes("Paragraph two")) return;
@@ -269,51 +272,79 @@ test("turning the page drops the one being translated, and turning back takes it
   expect(asked.filter((prompt) => prompt.includes("Paragraph one"))).toHaveLength(1);
 });
 
-test("an opened paragraph has its sentences paired and notes on its hard English, written once", async ({ page }) => {
-  let notesAsked = 0;
+/** The paragraphs that notes were asked for, in order. */
+function notesAsked(page: Page): string[] {
+  const asked: string[] = [];
   page.on("request", (request) => {
-    if (request.url().endsWith("/api/chat") && request.postData()?.includes('"notes"')) notesAsked++;
+    const body = request.url().endsWith("/api/chat") ? (request.postData() ?? "") : "";
+    if (body.includes('"notes"')) asked.push(/\\"\\"\\"\\n(.*?)\\n\\"\\"\\"/.exec(body)?.[1] ?? body);
   });
-  await openWatching(page, pageOf(line("This is an open-ended question. You should watch out for it.", 0), line("Plain words.", 5)));
-  await expect(paragraphs(page)).toHaveCount(2);
-  // Nothing is written for a paragraph that is only read in translation.
-  await page.waitForTimeout(300);
-  expect(notesAsked).toBe(0);
+  return asked;
+}
+const notes = (page: Page) => page.locator("dl[aria-label='英語の表現'] > div");
 
-  await paragraphs(page).first().click();
-  const english = page.locator("button[aria-expanded] + p").first();
+test("every paragraph is open, its sentences paired and its hard English explained", async ({ page }) => {
+  const asked = notesAsked(page);
+  const first = "This is an open-ended question. You should watch out for it.";
+  await openWatching(page, pageOf(line(first, 0), line("Plain words.", 5, { right: 500 }), line("There is nothing hard in this one.", 10)));
+  await expect(paragraphs(page)).toHaveCount(3);
+  const english = page.locator("button[aria-expanded] + p");
+  await expect(english).toHaveCount(3);
   await paragraphs(page).first().locator("span").nth(1).hover();
-  await expect(english.locator("span.bg-blue-500\\/20")).toHaveText("You should watch out for it.");
-  await english.locator("span").first().hover();
+  await expect(english.first().locator("span.bg-blue-500\\/20")).toHaveText("You should watch out for it.");
+  await english.first().locator("span").first().hover();
   await expect(paragraphs(page).first().locator("span.bg-blue-500\\/20")).toHaveText("訳1。");
 
-  const notes = page.locator("dl[aria-label='英語の表現'] > div");
-  await expect(notes).toHaveCount(2);
-  await notes.filter({ hasText: "答えが決まっていない" }).hover();
-  await expect(english.locator("mark")).toHaveText("open-ended");
+  await expect(notes(page)).toHaveCount(2);
+  await notes(page).filter({ hasText: "答えが決まっていない" }).hover();
+  await expect(english.first().locator("mark")).toHaveText("open-ended");
 
-  // Closed and opened again, they are still there.
-  await paragraphs(page).first().click();
-  await expect(notes).toHaveCount(0);
-  await paragraphs(page).first().click();
-  await expect(notes).toHaveCount(2);
-  expect(notesAsked).toBe(1);
+  // From the top, and not for a few words like a heading.
+  await expect.poll(() => asked).toEqual([first, "There is nothing hard in this one."]);
+  await expect(page.getByText("解説を作っています…")).toHaveCount(0);
 
-  await paragraphs(page).nth(1).click();
-  await expect(page.getByText("解説するほど難しい表現はありませんでした。")).toBeVisible();
+  // A click leaves only the translation, and another brings everything back.
+  await paragraphs(page).first().click();
+  await expect(english).toHaveCount(2);
+  await expect(notes(page)).toHaveCount(0);
+  await paragraphs(page).first().click();
+  await expect(notes(page)).toHaveCount(2);
+  expect(asked).toHaveLength(2);
 });
 
-test("notes that cannot be written say why and can be tried again", async ({ page }) => {
+test("notes are written one at a time, and turning the page gives up the rest", async ({ page }) => {
+  const asked = notesAsked(page);
+  await page.route("**/api/chat", (route) => {
+    // The first never comes back.
+    if (route.request().postData()?.includes('"notes"') && route.request().postData()?.includes("The first paragraph")) return;
+    return route.continue();
+  });
+  const first = "The first paragraph has quite some words.";
+  await openWatching(page, pageOf(line(first, 0, { right: 600 }), line("The second paragraph has them as well.", 5, { right: 600 })));
+  await expect(page.getByText("解説を作っています…")).toHaveCount(1);
+  await page.waitForTimeout(300);
+  expect(asked).toEqual([first]);
+  // The page can be translated again meanwhile.
+  await expect(page.getByRole("button", { name: "訳し直す" })).toBeEnabled();
+
+  const next = "This page has an open-ended question on it.";
+  await turnTo(page, pageOf(line(next, 0)));
+  await expect(notes(page)).toHaveCount(1);
+  await expect(page.getByText("解説を作っています…")).toHaveCount(0);
+  expect(asked).toEqual([first, next]);
+});
+
+test("notes that cannot be written say why once and can be tried again", async ({ page }) => {
   let fail = true;
   await page.route("**/api/chat", (route) =>
     fail && route.request().postData()?.includes('"notes"') ? route.fulfill({ status: 500, body: "broken", headers: { "Access-Control-Allow-Origin": "*" } }) : route.continue(),
   );
-  await openWatching(page, pageOf(line("An open-ended question.", 0)));
-  await paragraphs(page).first().click();
-  await expect(page.getByText(/Ollama がエラーを返しました/)).toBeVisible();
+  await openWatching(page, pageOf(line("This is quite an open-ended question.", 0, { right: 600 }), line("This is another open-ended question here.", 5)));
+  await expect(page.getByText(/Ollama がエラーを返しました/)).toHaveCount(1);
   fail = false;
   await page.getByRole("button", { name: "もう一度試す" }).click();
-  await expect(page.locator("dl[aria-label='英語の表現'] > div")).toHaveCount(1);
+  await expect(notes(page)).toHaveCount(2);
+  await expect(page.getByText(/Ollama がエラーを返しました/)).toHaveCount(0);
 });
 
 /** A Mac with a translation of its own: what some sentences become. */
@@ -322,19 +353,15 @@ const withMac = (page: Page, macTranslation: Record<string, string>) =>
 
 test("the Mac translates sentence by sentence, without the AI", async ({ page }) => {
   // Also with no AI installed.
-  let asked = 0;
-  await page.route(/\/api\/(tags|show|chat)$/, (route) => {
-    asked++;
-    return route.abort();
-  });
+  await page.route(/\/api\/(tags|show|chat)$/, (route) => route.abort());
   await withMac(page, { "The first one.": "一つ目。", "The second one.": "二つ目。", "It has 1億 users.": "1億人います。" });
   await openWatching(page, pageOf(line("The first one. The second one.", 0, { right: 900 }), line("It has 100 million users.", 5)));
   await expect(paragraphs(page)).toHaveText(["一つ目。二つ目。", "1億人います。"]);
   await expect(page.getByRole("alert")).toHaveCount(0);
-  expect(asked).toBe(0);
+  // Only the notes need it.
+  await expect(page.getByText("英語の解説を作れませんでした。")).toBeVisible();
   // The English is shown as it is in the book.
-  await paragraphs(page).nth(1).click();
-  await expect(page.locator("button[aria-expanded] + p")).toHaveText("It has 100 million users.");
+  await expect(page.locator("button[aria-expanded] + p").nth(1)).toHaveText("It has 100 million users.");
 });
 
 test("a sentence whose number came out wrong is translated again, and marked if it stays wrong", async ({ page }) => {

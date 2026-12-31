@@ -186,8 +186,9 @@ viewer basics first, then annotations (sticky notes and pen are a must), then th
       while scrolling
 - [x] Translating the page shown in Kindle for Mac (library tab, "Kindle の画面を翻訳…"), following
       it as pages are turned (`src-tauri/src/kindle/turns.rs`). Paragraphs already translated are
-      saved, so a page seen before is shown at once. A click on a paragraph opens its English, with
-      notes on hard expressions written then, for that paragraph only. The Mac translates, not the
+      saved, so a page seen before is shown at once. Every paragraph has its English below it,
+      with notes on hard expressions, written one paragraph at a time from the top (a click
+      closes both). The Mac translates, not the
       AI (not yet tried in the real app); if it does well, the PDF side is to follow. Work the main
       window does ahead with the AI stops while a Kindle page is translated, because the AI takes
       one request at a time. Translating was tried with the real Kindle 7.72, following and going

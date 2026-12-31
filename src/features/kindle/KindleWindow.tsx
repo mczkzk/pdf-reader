@@ -5,14 +5,13 @@ import { Button } from "@/components/ui/button";
 import { numbersAgree } from "@/lib/ai/numbers";
 import type { ModelNote } from "@/lib/ai/translate";
 import type { TranslatedParagraph } from "@/lib/api/translations";
-import { readerMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
 import { useKindle } from "./useKindle";
 
 /** A narrow window to stand beside Kindle, with the translation of the page Kindle shows. */
 export function KindleWindow() {
-  const { watching, page, message, choose, stop, again, explain, turn } = useKindle();
+  const { watching, page, message, choose, stop, again, notesOf, notesMessage, retryNotes, turn } = useKindle();
   const top = useRef<HTMLDivElement>(null);
   const busy = page?.status === "reading" || page?.status === "translating";
 
@@ -69,24 +68,34 @@ export function KindleWindow() {
               : `訳しています… ${page.done}/${page.paragraphs.length} 段落`}
           </p>
         )}
+        {notesMessage && (
+          <div className="mb-3 flex flex-col items-start gap-1.5 text-xs">
+            <p className="text-destructive">英語の解説を作れませんでした。{notesMessage}</p>
+            <Button size="xs" variant="outline" onClick={retryNotes}>
+              <RefreshCw />
+              もう一度試す
+            </Button>
+          </div>
+        )}
         {page?.status === "done" && page.paragraphs.length === 0 && (
           <p className="text-muted-foreground text-sm">このページには、読み取れる文字がありませんでした。</p>
         )}
-        {page && page.status !== "reading" && page.paragraphs.map((paragraph, i) => <Paragraph key={`${turn}-${i}`} paragraph={paragraph} explain={explain} />)}
+        {page && page.status !== "reading" && page.paragraphs.map((paragraph, i) => <Paragraph key={`${turn}-${i}`} paragraph={paragraph} notesOf={notesOf} />)}
       </div>
     </div>
   );
 }
 
-type Explain = (text: string, signal: AbortSignal) => Promise<ModelNote[]>;
+/** The notes on a paragraph, or `null` while there are none and none are being written. */
+type NotesOf = (text: string) => ModelNote[] | "writing" | null;
 
 /**
- * A paragraph's translation. A click opens the English it was made from, with notes on its hard
- * expressions. Words are now and then misread from the picture, and the English is also where a
+ * A paragraph's translation, the English it was made from, and notes on its hard expressions. A
+ * click leaves only the translation. Words are now and then misread from the picture, and the English is also where a
  * strange translation can be checked.
  */
-function Paragraph({ paragraph, explain }: { paragraph: TranslatedParagraph; explain: Explain }) {
-  const [open, setOpen] = useState(false);
+function Paragraph({ paragraph, notesOf }: { paragraph: TranslatedParagraph; notesOf: NotesOf }) {
+  const [open, setOpen] = useState(true);
   /** The sentence pointed at, on either side. */
   const [active, setActive] = useState<number | null>(null);
   /** The expression of the note pointed at. */
@@ -136,7 +145,7 @@ function Paragraph({ paragraph, explain }: { paragraph: TranslatedParagraph; exp
           <p className="text-muted-foreground mt-1 border-l-2 pl-2.5 text-xs leading-relaxed">
             {sentences.flatMap((s, i) => [i > 0 && " ", sentence(i, <Marked text={s.source} expression={expression} />)])}
           </p>
-          <Notes text={source} explain={explain} onPoint={setExpression} />
+          <Notes notes={notesOf(source)} onPoint={setExpression} />
         </>
       )}
     </div>
@@ -157,35 +166,9 @@ function Marked({ text, expression }: { text: string; expression: string | null 
   );
 }
 
-/** Notes on the hard expressions of one paragraph, written when it is opened. */
-function Notes({ text, explain, onPoint }: { text: string; explain: Explain; onPoint: (expression: string | null) => void }) {
-  const [notes, setNotes] = useState<ModelNote[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
-
-  // Closing the paragraph or turning the page gives them up, so the AI is free for what is next.
-  useEffect(() => {
-    const controller = new AbortController();
-    setError(null);
-    explain(text, controller.signal).then(
-      (found) => !controller.signal.aborted && setNotes(found),
-      (e) => !controller.signal.aborted && setError(readerMessage(e)),
-    );
-    return () => controller.abort();
-  }, [text, explain, attempt]);
-
-  if (error !== null) {
-    return (
-      <div className="mt-1.5 flex flex-col items-start gap-1.5 text-xs">
-        <p className="text-destructive">{error}</p>
-        <Button size="xs" variant="outline" onClick={() => setAttempt((n) => n + 1)}>
-          <RefreshCw />
-          もう一度試す
-        </Button>
-      </div>
-    );
-  }
-  if (notes === null) {
+/** Notes on the hard expressions of one paragraph. */
+function Notes({ notes, onPoint }: { notes: ReturnType<NotesOf>; onPoint: (expression: string | null) => void }) {
+  if (notes === "writing") {
     return (
       <p className="text-muted-foreground mt-1.5 flex items-center gap-1.5 text-xs">
         <Loader2 className="size-3 shrink-0 animate-spin" />
@@ -193,7 +176,7 @@ function Notes({ text, explain, onPoint }: { text: string; explain: Explain; onP
       </p>
     );
   }
-  if (notes.length === 0) return <p className="text-muted-foreground mt-1.5 text-xs">解説するほど難しい表現はありませんでした。</p>;
+  if (notes === null || notes.length === 0) return null;
   return (
     <dl aria-label="英語の表現" className="mt-1.5 flex flex-col gap-1 border-l-2 border-amber-400/70 pl-2.5 text-xs">
       {notes.map((note, i) => (
