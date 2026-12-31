@@ -3,6 +3,9 @@ mod content_hash;
 mod db;
 mod error;
 mod kindle;
+// Public only for its test, which needs a main thread of its own.
+#[doc(hidden)]
+pub mod mac_translation;
 mod page_pictures;
 mod settings;
 
@@ -72,6 +75,7 @@ pub fn run() {
             page_pictures::clear_page_pictures,
             page_pictures::save_page_picture,
             page_pictures::copy_page_pictures,
+            mac_translation::translate_with_mac,
             kindle::open_kindle_window,
             kindle::pick_kindle_window,
             kindle::read_kindle_page,

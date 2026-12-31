@@ -123,6 +123,6 @@ function isNote(value: unknown): value is ModelNote {
 }
 
 /** Words broken across lines ("transla- tion") are joined again before translating. */
-function readable(sentence: string): string {
+export function readable(sentence: string): string {
   return sentence.replace(/(\p{Ll})- (\p{Ll})/gu, "$1$2");
 }

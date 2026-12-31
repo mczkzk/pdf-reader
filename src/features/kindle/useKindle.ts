@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { translateFast } from "@/lib/ai/fastTranslate";
 import { chooseModel } from "@/lib/ai/ollama";
-import { explainExpressions, translateParagraph, type ModelNote } from "@/lib/ai/translate";
+import { explainExpressions, type ModelNote } from "@/lib/ai/translate";
 import {
   keepKindleTranslation,
   pickKindleWindow,
@@ -106,13 +107,12 @@ export function useKindle() {
       let done = texts.length - waiting.length;
       if (waiting.length > 0) {
         setPage({ status: "translating", paragraphs: [...paragraphs], done });
-        const ai = await chooseModel();
         for (const i of waiting) {
           const sentences = paragraphs[i].sentences.map((s) => s.source);
-          const translations = await translateParagraph({ ...ai, sentences, signal });
+          const { translations, model } = await translateFast(sentences, signal);
           if (signal.aborted) return;
           paragraphs[i] = withTranslations(texts[i], translations);
-          keepKindleTranslation(texts[i], ai.model, translations).catch((e) => console.error("Could not save a translation", e));
+          keepKindleTranslation(texts[i], model, translations).catch((e) => console.error("Could not save a translation", e));
           done++;
           setPage({ status: "translating", paragraphs: [...paragraphs], done });
         }

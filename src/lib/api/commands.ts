@@ -75,6 +75,8 @@ export type Commands = {
   save_page_picture: { args: Uint8Array; result: null };
   copy_page_pictures: { args: Record<string, never>; result: number };
 
+  translate_with_mac: { args: { sentences: string[] }; result: string[] | null };
+
   // Reading the page shown in Kindle for Mac (src-tauri/src/kindle).
   open_kindle_window: { args: Record<string, never>; result: null };
   pick_kindle_window: { args: Record<string, never>; result: string | null };

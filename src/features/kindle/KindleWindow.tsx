@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Loader2, RefreshCw, ScanText, Square } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { numbersAgree } from "@/lib/ai/numbers";
 import type { ModelNote } from "@/lib/ai/translate";
 import type { TranslatedParagraph } from "@/lib/api/translations";
 import { readerMessage } from "@/lib/errors";
@@ -93,6 +94,7 @@ function Paragraph({ paragraph, explain }: { paragraph: TranslatedParagraph; exp
   const { sentences } = paragraph;
   const source = sentences.map((s) => s.source).join(" ");
   const translated = sentences.some((s) => s.translation !== "");
+  const paired = sentences.every((s) => s.translation !== "");
   // Until it is translated, the original stands in for it.
   if (!translated) return <p className="text-muted-foreground mb-3 text-sm leading-relaxed italic">{source}</p>;
 
@@ -119,7 +121,15 @@ function Paragraph({ paragraph, explain }: { paragraph: TranslatedParagraph; exp
           if (window.getSelection()?.isCollapsed !== false) setOpen(!open);
         }}
       >
-        {sentences.map((s, i) => sentence(i, s.translation))}
+        {sentences.map((s, i) => [
+          sentence(i, s.translation),
+          // Without a translation of its own, it is in the one of the first sentence.
+          paired && !numbersAgree(s.source, s.translation) && (
+            <span key={`${i}-number`} className="mx-1 text-xs text-amber-700 select-none dark:text-amber-400">
+              (数字は原文で確認)
+            </span>
+          ),
+        ])}
       </button>
       {open && (
         <>

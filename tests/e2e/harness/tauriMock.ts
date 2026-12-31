@@ -284,6 +284,13 @@ const handlers: Handlers = {
     return pictures.length;
   },
 
+  // Tests that are about it set `window.macTranslation`: what some sentences become (others get a
+  // plain stand-in). Without it, this is a Mac that cannot translate.
+  translate_with_mac(_s, { sentences }) {
+    const { macTranslation } = window as unknown as { macTranslation?: Record<string, string> };
+    return macTranslation ? sentences.map((s) => macTranslation[s] ?? "Mac の訳。") : null;
+  },
+
   open_kindle_window: () => null,
   pick_kindle_window() {
     const { picks } = kindle();

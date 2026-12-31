@@ -44,6 +44,11 @@ objc2-foundation = { version = "0.3", features = ["NSArray", "NSDictionary", "NS
 objc2-screen-capture-kit = "0.3"
 objc2-vision = { version = "0.3", default-features = false, features = ["std", "VNObservation", "VNRecognizeTextRequest", "VNRequest", "VNRequestHandler", "VNTypes", "objc2-core-foundation", "objc2-core-video"] }
 
+# The Mac's translation needs a main thread that handles events, which the usual tests do not have.
+[[test]]
+name = "mac_translation"
+harness = false
+
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
 codegen-units = 1

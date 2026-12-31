@@ -315,3 +315,37 @@ test("notes that cannot be written say why and can be tried again", async ({ pag
   await page.getByRole("button", { name: "もう一度試す" }).click();
   await expect(page.locator("dl[aria-label='英語の表現'] > div")).toHaveCount(1);
 });
+
+/** A Mac with a translation of its own: what some sentences become. */
+const withMac = (page: Page, macTranslation: Record<string, string>) =>
+  page.addInitScript((given) => Object.assign(window, { macTranslation: given }), macTranslation);
+
+test("the Mac translates sentence by sentence, without the AI", async ({ page }) => {
+  // Also with no AI installed.
+  let asked = 0;
+  await page.route(/\/api\/(tags|show|chat)$/, (route) => {
+    asked++;
+    return route.abort();
+  });
+  await withMac(page, { "The first one.": "一つ目。", "The second one.": "二つ目。", "It has 1億 users.": "1億人います。" });
+  await openWatching(page, pageOf(line("The first one. The second one.", 0, { right: 900 }), line("It has 100 million users.", 5)));
+  await expect(paragraphs(page)).toHaveText(["一つ目。二つ目。", "1億人います。"]);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(asked).toBe(0);
+  // The English is shown as it is in the book.
+  await paragraphs(page).nth(1).click();
+  await expect(page.locator("button[aria-expanded] + p")).toHaveText("It has 100 million users.");
+});
+
+test("a sentence whose number came out wrong is translated again, and marked if it stays wrong", async ({ page }) => {
+  await withMac(page, {
+    // Right only as it was written.
+    "There are 2億 shops.": "20億の店があります。",
+    "There are 200 million shops.": "2億の店があります。",
+    // Wrong both ways, and the stand-in for the AI knows no numbers.
+    "It stores 5億 photos.": "50億枚の写真があります。",
+    "It stores 500 million photos.": "5000万枚の写真があります。",
+  });
+  await openWatching(page, pageOf(line("There are 200 million shops.", 0, { right: 900 }), line("It stores 500 million photos.", 5)));
+  await expect(paragraphs(page)).toHaveText(["2億の店があります。", "50億枚の写真があります。(数字は原文で確認)"]);
+});
